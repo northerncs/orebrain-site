@@ -9,6 +9,8 @@
   The app also applies them at start-up (`Seeder.RunAsync`). Runtime plain-SQL tables (made on first use, like KG):
   PartnerEvents, PartnerVisits, UserWelcome, UserLastUsed, UserHistoryReset.
 - **Run:** `dotnet run --no-launch-profile --urls http://localhost:5300` with `ASPNETCORE_ENVIRONMENT=Development`.
+  **Start it only when Graham says to** (2026-12-18: "i tell you when to start each site"). Once he has, leave it running and give him
+  the link; if a rebuild stops it, start it again.
   Port 5300 is not reserved; stop only a server you started. `--DevOwner=true` = localhost is the Owner view (dev only).
 - **First admin:** on a fresh DB start-up creates `Seed:AdminEmail` (info@webdesignnorth.ca, Super since it is in Access:Super)
   and writes its password to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
