@@ -27,8 +27,9 @@ public static class Seeder
         foreach (var r in new[] { SuperRole, AdminRole, DataRoomRole })
             if (!await roles.RoleExistsAsync(r)) await roles.CreateAsync(new IdentityRole(r));
 
-        // with named Super users (Access:Super) no shared first-owner login is made; without them one is made (SeedAdminAsync)
-        if (cfg.GetSection("Access:Super").Get<string[]>() is not { Length: > 0 }) await SeedAdminAsync(scope.ServiceProvider, env, cfg);
+        // Ore Brain (Graham 2026-12-18): the first login is Seed:AdminEmail with a generated password (SeedAdminAsync); when that
+        // email is also in Access:Super it starts as Super user. Runs only while that login doesn't exist yet.
+        await SeedAdminAsync(scope.ServiceProvider, env, cfg);
         await SeedAccessAsync(scope.ServiceProvider, env, cfg);
         await ResetSuperFromFileAsync(scope.ServiceProvider, db, env);
     }
@@ -82,7 +83,7 @@ public static class Seeder
                 $"{DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC – one-time links (they expire in a day; read, use, then delete this file):\n{string.Join("\n", links)}\n");
 
         // the shared mailbox login stops being an Owner once a Super user can sign in
-        var mailbox = cfg["Seed:AdminEmail"] ?? "admin@orebrain.ca";
+        var mailbox = cfg["Seed:AdminEmail"] ?? "info@webdesignnorth.ca";
         if (super.Contains(mailbox, StringComparer.OrdinalIgnoreCase) || owners.Contains(mailbox, StringComparer.OrdinalIgnoreCase)) return;
         bool superCanSignIn = false;
         foreach (var e in super) if (await users.FindByEmailAsync(e) is { } s && await users.HasPasswordAsync(s)) superCanSignIn = true;
@@ -159,7 +160,7 @@ public static class Seeder
     static async Task SeedAdminAsync(IServiceProvider sp, IWebHostEnvironment env, IConfiguration cfg)
     {
         var users = sp.GetRequiredService<UserManager<IdentityUser>>();
-        var email = cfg["Seed:AdminEmail"] ?? "admin@orebrain.ca";
+        var email = cfg["Seed:AdminEmail"] ?? "info@webdesignnorth.ca";
         if (await users.FindByEmailAsync(email) is not null) return;
 
         var password = cfg["Seed:AdminPassword"];
@@ -172,7 +173,8 @@ public static class Seeder
         var user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
         var res = await users.CreateAsync(user, password);
         if (!res.Succeeded) throw new InvalidOperationException(string.Join("; ", res.Errors.Select(e => e.Description)));
-        await users.AddToRolesAsync(user, [AdminRole, DataRoomRole]);
+        var isSuper = cfg.GetSection("Access:Super").Get<string[]>()?.Any(e => string.Equals(e.Trim(), email, StringComparison.OrdinalIgnoreCase)) == true;
+        await users.AddToRolesAsync(user, isSuper ? [SuperRole, AdminRole, DataRoomRole] : [AdminRole, DataRoomRole]);
     }
 }
 
