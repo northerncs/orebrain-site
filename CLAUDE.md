@@ -23,3 +23,8 @@
   Admin › Highlight sets (`Pages/Admin/Sets.cshtml`). Demo rows: `Data/Seed/highlight-sets.json`, loaded only into an empty table.
   Rules: Admins see all; others see granted sets (+ "everyone signed in" sets); **set documents need a grant, always**, and live in
   `App_Data\set-docs\{setId}\`. The set that is on replaces the site name, logo letters and colours in `_Layout`.
+- **MLAS + map** (2026-12-18): `Services/Mlas.cs` (query code copied from KG's CampClaims) pulls tenure per property rule - MLAS client
+  number + townships (own ground) or + near km (neighbours) - plus typed-in numbers (kept with no holder), into `MlasTenures`, and
+  builds `HighlightProperty.Outline` (geography; outer rings CCW). Admin › Highlight sets › Refresh from MLAS (~1 min a set). Clients:
+  Stardust Metal 400249, Orecap Invest 413247, Agnico Eagle 101233. `/map` = Leaflet 1.9.4 (`wwwroot/lib`, from KG) + OSM tiles +
+  `/api/set/map` (names and outlines only, never holders). The parked `_todo/ClaimWatch.cs.txt` still needs KG's CampClaims - not wired.

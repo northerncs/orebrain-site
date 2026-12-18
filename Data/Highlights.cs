@@ -32,6 +32,8 @@ public class HighlightSet
     public int SortOrder { get; set; }
     public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? PulledUtc { get; set; }                                  // last MLAS pull for this set
+    [MaxLength(4000)] public string? PullNote { get; set; }                   // what it found that no property took (admin only)
 
     public List<HighlightProperty> Properties { get; set; } = [];
 }
@@ -57,6 +59,13 @@ public class HighlightProperty
     public double? Lat { get; set; }                                          // rough centre for the map until the outline exists
     public double? Lon { get; set; }
     public int SortOrder { get; set; }
+    // MLAS matching rule (data, edited in Admin): the holder's MLAS client number, and either the townships its ground is in or,
+    // for a neighbour, how close to the set's own ground (km). No rule = only the numbers typed in by hand.
+    [MaxLength(20)] public string? MlasClient { get; set; }
+    [MaxLength(400)] public string? MlasTownships { get; set; }
+    public double? MlasNearKm { get; set; }
+    [MaxLength(1000)] public string? MatchNote { get; set; }                  // what the last MLAS pull found (or why it found nothing)
+    public DateTime? MatchedUtc { get; set; }
 
     public List<HighlightClaim> Claims { get; set; } = [];
 }
@@ -68,7 +77,25 @@ public class HighlightClaim
     public int PropertyId { get; set; }
     public HighlightProperty? Property { get; set; }
     [Required, MaxLength(40)] public string Number { get; set; } = "";
-    [MaxLength(20)] public string Kind { get; set; } = "claim";              // claim / lease / patent
+    [MaxLength(20)] public string Kind { get; set; } = "claim";              // claim / lease / patent / licence
+    [MaxLength(10)] public string Source { get; set; } = "manual";           // manual (typed in Admin) / mlas (the pull's rule)
+}
+
+/// <summary>A piece of Ontario mining land tenure from MLAS (public), kept only for the holders and areas the highlight sets ask for.
+/// Holder lines are kept only for companies' client numbers; numbers typed in by hand are stored with no holder.</summary>
+public class MlasTenure
+{
+    [Key, MaxLength(20)] public string TenureId { get; set; } = "";          // MLAS id: "123456" (claim), "LEA-…", "PAT-…", "MLO-…"
+    [MaxLength(20)] public string Kind { get; set; } = "claim";
+    [MaxLength(20)] public string? Client { get; set; }                       // the MLAS client number it was pulled for
+    [MaxLength(400)] public string? Holder { get; set; }
+    [MaxLength(60)] public string? Status { get; set; }
+    [MaxLength(80)] public string? Township { get; set; }
+    [MaxLength(10)] public string? IssueDate { get; set; }
+    [MaxLength(10)] public string? DueDate { get; set; }
+    public double? AreaHa { get; set; }
+    public Geometry? Outline { get; set; }                                    // geography, WGS84
+    public DateTime PulledUtc { get; set; } = DateTime.UtcNow;
 }
 
 /// <summary>One of the client's own files - private to its set. Stored under App_Data\set-docs\{SetId}\ (never in wwwroot).</summary>
@@ -128,6 +155,11 @@ public static class HighlightModel
             e.HasMany(p => p.Claims).WithOne(c => c.Property!).HasForeignKey(c => c.PropertyId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<HighlightClaim>().HasIndex(c => new { c.PropertyId, c.Number }).IsUnique();
+        b.Entity<MlasTenure>(e =>
+        {
+            e.Property(t => t.Outline).HasColumnType("geography");
+            e.HasIndex(t => t.Client);
+        });
         b.Entity<HighlightDoc>(e =>
         {
             e.HasOne(d => d.Set).WithMany().HasForeignKey(d => d.SetId).OnDelete(DeleteBehavior.Cascade);

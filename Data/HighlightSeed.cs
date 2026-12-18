@@ -8,7 +8,7 @@ namespace OreBrain.Data;
 public static class HighlightSeed
 {
     record PropSeed(string Name, string? Operator, string? Ticker, string? Commodity, string? Stage, string? Area, string? Blurb,
-        bool IsNeighbour, bool Confirmed, string? SourceNote);
+        bool IsNeighbour, bool Confirmed, string? SourceNote, string? MlasClient, string? MlasTownships, double? MlasNearKm, string? Claims);
     record SetSeed(string Slug, string Name, string? Client, string? Blurb, string? LogoText, string? ColourMain, string? ColourAccent,
         string? ColourNeighbour, string? Visibility, bool IsDefault, bool Confirmed, string? Note, List<PropSeed>? Properties);
     record FileSeed(List<SetSeed> Sets);
@@ -37,6 +37,8 @@ public static class HighlightSeed
                 {
                     Name = p.Name, Operator = p.Operator, Ticker = p.Ticker, Commodity = p.Commodity, Stage = p.Stage, Area = p.Area,
                     Blurb = p.Blurb, IsNeighbour = p.IsNeighbour, Confirmed = p.Confirmed, SourceNote = p.SourceNote, SortOrder = po += 10,
+                    MlasClient = p.MlasClient, MlasTownships = p.MlasTownships, MlasNearKm = p.MlasNearKm,
+                    Claims = OreBrain.Services.HighlightSets.ParseClaims(p.Claims),
                 });
             db.HighlightSets.Add(set);
         }

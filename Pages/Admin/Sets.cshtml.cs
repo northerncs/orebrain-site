@@ -88,7 +88,8 @@ public class SetsModel(AppDbContext db, UserManager<IdentityUser> users, IWebHos
     }
 
     public async Task<IActionResult> OnPostSavePropertyAsync(int propId, string name, string? operatorName, string? ticker, string? commodity, string? stage,
-        string? area, string? blurb, bool isNeighbour, bool confirmed, string? sourceNote, string? claims, double? lat, double? lon, int sortOrder)
+        string? area, string? blurb, bool isNeighbour, bool confirmed, string? sourceNote, string? claims, double? lat, double? lon, int sortOrder,
+        string? mlasClient, string? mlasTownships, double? mlasNearKm)
     {
         if (await db.HighlightSets.FindAsync(Id) is null) return NotFound();
         if (string.IsNullOrWhiteSpace(name)) return Back("A property needs a name.", "props");
@@ -97,17 +98,33 @@ public class SetsModel(AppDbContext db, UserManager<IdentityUser> users, IWebHos
         p.Name = T(name, 160)!; p.Operator = T(operatorName, 160); p.Ticker = T(ticker, 20); p.Commodity = T(commodity, 120); p.Stage = T(stage, 60);
         p.Area = T(area, 160); p.Blurb = T(blurb, 2000); p.IsNeighbour = isNeighbour; p.Confirmed = confirmed; p.SourceNote = T(sourceNote, 1000);
         p.Lat = lat is >= 41 and <= 57.5 ? lat : null; p.Lon = lon is >= -95.5 and <= -74 ? lon : null;   // Ontario's box, roughly
+        p.MlasClient = T(new string((mlasClient ?? "").Where(char.IsDigit).ToArray()), 20);
+        p.MlasTownships = T(mlasTownships, 400);
+        p.MlasNearKm = mlasNearKm is > 0 and <= 50 ? mlasNearKm : null;
         p.SortOrder = propId == 0 && sortOrder == 0 ? (await db.HighlightProperties.Where(x => x.SetId == Id).MaxAsync(x => (int?)x.SortOrder) ?? 0) + 10 : sortOrder;
+        // the typed-in numbers only; the MLAS pull keeps its own ("mlas") numbers
         var want = HighlightSets.ParseClaims(claims);
-        db.HighlightClaims.RemoveRange(p.Claims.Where(c => !want.Any(w => w.Number.Equals(c.Number, StringComparison.OrdinalIgnoreCase))));
+        db.HighlightClaims.RemoveRange(p.Claims.Where(c => c.Source != "mlas" && !want.Any(w => w.Number.Equals(c.Number, StringComparison.OrdinalIgnoreCase))));
         foreach (var w in want)
         {
             var have = p.Claims.FirstOrDefault(c => c.Number.Equals(w.Number, StringComparison.OrdinalIgnoreCase));
-            if (have is null) p.Claims.Add(w); else have.Kind = w.Kind;
+            if (have is null) p.Claims.Add(w); else { have.Kind = w.Kind; have.Source = "manual"; }
         }
         if (propId == 0) db.HighlightProperties.Add(p);
         await db.SaveChangesAsync();
         return Back(propId == 0 ? $"Added {p.Name}." : $"Saved {p.Name}.", "props");
+    }
+
+    /// <summary>Refresh from MLAS: pulls the set's tenure by its rules and rebuilds the outlines (a minute or two).</summary>
+    public async Task<IActionResult> OnPostPullAsync()
+    {
+        if (await db.HighlightSets.FindAsync(Id) is null) return NotFound();
+        try
+        {
+            var r = await Mlas.PullAsync(db, Id, HttpContext.RequestAborted);
+            return Back("MLAS pull done. " + string.Join(" ", r.Select(x => x.Report)), "props");
+        }
+        catch (Exception e) { return Back("MLAS pull failed, nothing changed: " + e.Message, "props"); }
     }
 
     public async Task<IActionResult> OnPostDeletePropertyAsync(int propId)

@@ -3,57 +3,125 @@
 @inject OreBrain.Data.AppDbContext Db
 @using Microsoft.EntityFrameworkCore
 @{
-    // PLACEHOLDER (Modify, 2026-12-18): the map viewer. kirklandgold.com's Property Viewer is one property; Ore Brain's will be all of
-    // Ontario with tiled data, the highlight set's ground glowing, and a set switch (ore-brain-plan.md §2, §6). Signed-in partners and
-    // owners only (the demo sits behind a sign-in). Sign-in, welcome links and saved views already point here.
-    // Until the map exists it lists the set that is on: its properties, neighbours to watch, and its private documents (granted only).
+    // The map, stage 1 (2026-12-18): a low-detail Ontario base (OpenStreetMap tiles, Leaflet 1.9.4 as kirklandgold.com uses) with the
+    // highlight set that is on drawn on top - its own ground glowing in the set's accent colour and labelled, neighbours to watch in its
+    // neighbour colour. Outlines come from MLAS (Services/Mlas.cs, Admin › Highlight sets › Refresh from MLAS); data from /api/set/map.
+    // Not yet: 3D, geology, the heat map, Ask the Brain (ore-brain-plan.md §2). Signed-in partners and owners only.
     ViewData["Title"] = "Map – Ore Brain";
     var set = await OreBrain.Services.HighlightSets.CurrentAsync(HttpContext, Db);
-    var props = set is null ? [] : await Db.HighlightProperties.AsNoTracking().Include(p => p.Claims)
+    var props = set is null ? [] : await Db.HighlightProperties.AsNoTracking()
         .Where(p => p.SetId == set.Id).OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).ToListAsync();
     var docsOk = set is not null && await OreBrain.Services.HighlightSets.CanSeeDocsAsync(HttpContext, Db, set.Id);
     var docs = docsOk ? await Db.HighlightDocs.AsNoTracking().Where(d => d.SetId == set!.Id && !d.Hidden).OrderByDescending(d => d.UploadedUtc).ToListAsync() : [];
 }
-<div class="wrap" style="padding:30px 0 60px">
-  <h1>Map</h1>
-  <p class="lead">The Ontario map is being built.</p>
-  @if (set is null)
-  {
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <style>
+    .ob-map-wrap { display:flex; height:calc(100vh - 56px - 60px); min-height:480px; }
+    #obmap { flex:1; background:#dfe6ea; }
+    .ob-side { width:320px; flex:none; overflow:auto; background:#fff; border-left:1px solid var(--line); padding:14px 16px; }
+    .ob-side h2 { margin:0 0 4px; font-size:20px; } .ob-side h3 { font-size:14px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
+    .ob-side ul { list-style:none; margin:0; padding:0; }
+    .ob-side li { padding:6px 8px; border-left:4px solid var(--gold); margin:0 0 6px; background:#fafbfc; cursor:pointer; border-radius:3px; }
+    .ob-side li.nbr { border-left-color:var(--nbr, #3d8bd9); }
+    .ob-side li.off { cursor:default; opacity:.65; }
+    .ob-side li small { display:block; color:var(--muted); }
+    .ob-glow { filter:drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 10px var(--gold)); }
+    .ob-label { background:rgba(22,35,47,.85); color:#fff; border:0; box-shadow:none; font-weight:600; padding:2px 7px; }
+    .ob-label.nbr { background:rgba(255,255,255,.9); color:#1d2730; font-weight:500; }
+    .ob-label::before { display:none; }
+    @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; } #obmap { height:70vh; } .ob-side { width:auto; border-left:0; } }
+  </style>
+}
+@if (set is null)
+{
+  <div class="wrap" style="padding:30px 0 60px">
+    <h1>Map</h1>
     <p class="muted">No highlight set is open for your login yet. Questions? Use "? Ask" at the bottom right.</p>
-  }
-  else
-  {
-    <h2>@set.Name</h2>
-    @if (!string.IsNullOrEmpty(set.Blurb)) { <p>@set.Blurb</p> }
-    @if (!set.Confirmed) { <p class="note-box">Draft list – properties still to be confirmed.</p> }
-    <h3>Properties</h3>
-    <ul class="props">
-      @foreach (var p in props.Where(p => !p.IsNeighbour))
-      {
-        <li><b>@p.Name</b>
-          <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Stage, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
-          @if (!string.IsNullOrEmpty(p.Blurb)) { <span>@p.Blurb</span> }
-          <small>@(p.Claims.Count > 0 ? $"{p.Claims.Count} claim/lease numbers" : "Outline: from MLAS (to come)")@(p.Confirmed ? "" : " · unconfirmed")</small></li>
-      }
-    </ul>
-    @if (props.Any(p => p.IsNeighbour))
-    {
-      <h3>Neighbours to watch</h3>
-      <ul class="props">
-        @foreach (var p in props.Where(p => p.IsNeighbour))
+  </div>
+}
+else
+{
+  <div class="ob-map-wrap">
+    <div id="obmap" role="application" aria-label="Map of Ontario with @set.Name's properties"></div>
+    <aside class="ob-side">
+      <h2>@set.Name</h2>
+      @if (!string.IsNullOrEmpty(set.Blurb)) { <p class="muted" style="margin-top:0">@set.Blurb</p> }
+      @if (!set.Confirmed) { <p class="note-box" style="font-size:14px">Draft list – properties still to be confirmed.</p> }
+      <h3>Properties</h3>
+      <ul id="ob-own">
+        @foreach (var p in props.Where(p => !p.IsNeighbour))
         {
-          <li class="nbr"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small></li>
+          <li data-name="@p.Name" class="@(p.Lat is null ? "off" : "")"><b>@p.Name</b>
+            <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
+            @if (p.Lat is null) { <small>Not on the map yet</small> }</li>
         }
       </ul>
-    }
-    @if (docsOk)
-    {
-      <h3>@set.Name documents <small class="muted">(private to this set)</small></h3>
-      @if (docs.Count == 0) { <p class="muted">None yet.</p> }
-      else
+      @if (props.Any(p => p.IsNeighbour))
       {
-        <ul>@foreach (var d in docs) { <li><a href="/set-docs/@d.Id">@d.Title</a> <small class="muted">@d.Kind · @(d.Size / 1024) KB</small></li> }</ul>
+        <h3>Neighbours to watch</h3>
+        <ul>
+          @foreach (var p in props.Where(p => p.IsNeighbour))
+          {
+            <li data-name="@p.Name" class="nbr @(p.Lat is null ? "off" : "")"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
+              @if (p.Lat is null) { <small>Not on the map yet</small> }</li>
+          }
+        </ul>
       }
-    }
-  }
-</div>
+      @if (docsOk)
+      {
+        <h3>Documents <small>(private to this set)</small></h3>
+        @if (docs.Count == 0) { <p class="muted">None yet.</p> }
+        else { <ul>@foreach (var d in docs) { <li class="off"><a href="/set-docs/@d.Id">@d.Title</a><small>@d.Kind · @(d.Size / 1024) KB</small></li> }</ul> }
+      }
+      <p class="muted" style="font-size:12px;margin-top:18px">Ground outlines: Ontario MLAS (public). Base map © OpenStreetMap contributors.</p>
+    </aside>
+  </div>
+}
+@section Scripts {
+@if (set is not null)
+{
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script>
+  (function () {
+    // Ontario first, then the set's own ground (ore-brain-plan.md §2 step 1); a click on a list row zooms to that property
+    var ON = [[41.6, -95.2], [56.9, -74.3]];
+    var map = L.map('obmap', { zoomSnap: 0.5, minZoom: 4, maxBounds: [[38, -102], [60, -68]] }).fitBounds(ON);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    var byName = {};
+    fetch('/api/set/map', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return;
+      var accent = d.set.accent || '#d9a441', nbr = d.set.neighbour || '#3d8bd9', own = L.featureGroup().addTo(map);
+      d.geo.features.forEach(function (f) {
+        if (!f.geometry) return;
+        var p = f.properties, col = p.nbr ? nbr : accent, layer;
+        if (f.geometry.type === 'Point') {
+          layer = L.circleMarker([f.geometry.coordinates[1], f.geometry.coordinates[0]], { radius: 8, color: col, weight: 2, fillColor: col, fillOpacity: .6, className: p.nbr ? '' : 'ob-glow' });
+        } else {
+          layer = L.geoJSON(f, { style: { color: col, weight: p.nbr ? 1.5 : 2.5, fillColor: col, fillOpacity: p.nbr ? .15 : .4, className: p.nbr ? '' : 'ob-glow', dashArray: p.nbr ? '4 3' : null } });
+        }
+        // a dot at the centre too, so small ground still shows at province scale
+        var dot = (p.lat != null && f.geometry.type !== 'Point') ? L.circleMarker([p.lat, p.lon], { radius: p.nbr ? 4 : 6, color: col, weight: 2, fillColor: col, fillOpacity: .9, className: p.nbr ? '' : 'ob-glow' }) : null;
+        var label = '<b>' + esc(p.name) + '</b>' + (p.op ? '<br>' + esc(p.op) + (p.ticker ? ' (' + esc(p.ticker) + ')' : '') : '') + (p.commodity ? '<br>' + esc(p.commodity) : '') + (p.confirmed ? '' : '<br><i>unconfirmed</i>');
+        var g = L.featureGroup([layer].concat(dot ? [dot] : [])).bindPopup(label);
+        if (!p.nbr) g.bindTooltip(esc(p.name), { permanent: true, direction: 'right', className: 'ob-label', offset: [8, 0] });
+        else g.bindTooltip(esc(p.name), { direction: 'right', className: 'ob-label nbr' });
+        g.addTo(map);
+        if (!p.nbr) own.addLayer(L.featureGroup([layer]));
+        byName[p.name] = g;
+      });
+      if (own.getLayers().length) setTimeout(function () { map.flyToBounds(own.getBounds().pad(0.4), { maxZoom: 11, duration: 1.5 }); }, 700);
+    });
+    document.querySelectorAll('.ob-side li[data-name]').forEach(function (li) {
+      li.addEventListener('click', function () {
+        var g = byName[li.getAttribute('data-name')];
+        if (g) { map.flyToBounds(g.getBounds().pad(0.6), { maxZoom: 13 }); g.openPopup(); }
+      });
+    });
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  })();
+  </script>
+}
+}

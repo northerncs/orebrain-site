@@ -14,7 +14,16 @@
   <label for="ps-@k">Stage</label><input id="ps-@k" type="text" name="stage" value="@p.Stage" maxlength="60">
   <label for="pa-@k">Area</label><input id="pa-@k" type="text" name="area" value="@p.Area" maxlength="160" placeholder="camp, district or township">
   <label for="pb-@k">About it</label><textarea id="pb-@k" name="blurb" rows="2" maxlength="2000">@p.Blurb</textarea>
-  <label for="pcl-@k">Claim numbers</label><textarea id="pcl-@k" name="claims" rows="3">@OreBrain.Services.HighlightSets.ClaimsText(p.Claims)</textarea>
+  <label for="pcl-@k">Numbers typed in</label><textarea id="pcl-@k" name="claims" rows="3">@OreBrain.Services.HighlightSets.ClaimsText(p.Claims)</textarea>
+  <label for="pmc-@k">MLAS client no.</label><span><input id="pmc-@k" type="text" name="mlasClient" value="@p.MlasClient" maxlength="20" style="max-width:9em" placeholder="e.g. 400249">
+    <small class="muted">the holder's client number in MLAS; the pull takes its tenure…</small></span>
+  <label for="pmt-@k">…in townships</label><input id="pmt-@k" type="text" name="mlasTownships" value="@p.MlasTownships" maxlength="400" placeholder="Teck, Eby, Otto (blank = all of that client's ground)">
+  <label for="pmk-@k">…or near (km)</label><span><input id="pmk-@k" type="number" step="0.1" min="0" max="50" name="mlasNearKm" value="@p.MlasNearKm" style="max-width:7em">
+    <small class="muted">neighbours only: within this distance of the set's own ground</small></span>
+  @if (p.Id != 0)
+  {
+    <label>Last MLAS match</label><span class="muted">@(p.MatchNote ?? "not pulled yet") @if (p.Claims.Any(c => c.Source == "mlas")) { <br><span>@(p.Claims.Count(c => c.Source == "mlas")) numbers from the pull@(p.Outline is null ? "" : ", outline built")</span> }</span>
+  }
   <label>Rough centre</label><span>lat <input type="number" step="any" name="lat" value="@p.Lat" style="max-width:9em"> lon <input type="number" step="any" name="lon" value="@p.Lon" style="max-width:9em">
     <small class="muted">until the MLAS outline exists</small></span>
   <label>Flags</label><span><label><input type="checkbox" name="isNeighbour" value="true" checked="@p.IsNeighbour"> Neighbour to watch (not the client's ground)</label>

@@ -70,6 +70,36 @@ public static class HighlightSets
             return Results.Redirect(back);
         }).RequireAuthorization();
 
+        // the map's data for the set that is on: each property's outline (simplified) or centre, name and kind - never holders
+        app.MapGet("/api/set/map", async (HttpContext h, AppDbContext db) =>
+        {
+            var set = await CurrentAsync(h, db);
+            if (set is null) return Results.NotFound();
+            var props = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id).OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).ToListAsync();
+            var feats = new System.Text.Json.Nodes.JsonArray();
+            foreach (var p in props)
+            {
+                var geom = p.Outline is { IsEmpty: false } o
+                    ? GeoJson(NetTopologySuite.Simplify.TopologyPreservingSimplifier.Simplify(o, 0.0002))
+                    : p.Lat is { } lat && p.Lon is { } lon ? new System.Text.Json.Nodes.JsonObject { ["type"] = "Point", ["coordinates"] = new System.Text.Json.Nodes.JsonArray(lon, lat) } : null;
+                feats.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["type"] = "Feature", ["geometry"] = geom,
+                    ["properties"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["name"] = p.Name, ["nbr"] = p.IsNeighbour, ["op"] = p.Operator, ["ticker"] = p.Ticker, ["commodity"] = p.Commodity,
+                        ["area"] = p.Area, ["confirmed"] = p.Confirmed, ["lat"] = p.Lat, ["lon"] = p.Lon,
+                    },
+                });
+            }
+            h.Response.Headers.CacheControl = "private, no-store";
+            return Results.Json(new
+            {
+                set = new { set.Name, set.Slug, main = CleanColour(set.ColourMain), accent = CleanColour(set.ColourAccent), neighbour = CleanColour(set.ColourNeighbour) },
+                geo = new System.Text.Json.Nodes.JsonObject { ["type"] = "FeatureCollection", ["features"] = feats },
+            });
+        }).RequireAuthorization("DataRoom");
+
         // a set's private document: only with a grant for that set (or Admin); hidden ones only for Admins
         app.MapGet("/set-docs/{id:int}", async (int id, HttpContext h, AppDbContext db, IWebHostEnvironment env) =>
         {
@@ -80,6 +110,27 @@ public static class HighlightSets
             h.Response.Headers.CacheControl = "private, no-store";
             return Results.File(file, d.ContentType ?? "application/octet-stream", d.FileName);
         }).RequireAuthorization();
+    }
+
+    /// <summary>Polygon / MultiPolygon → GeoJSON geometry ([lon, lat], 5 decimals ≈ 1 m).</summary>
+    static System.Text.Json.Nodes.JsonObject? GeoJson(NetTopologySuite.Geometries.Geometry g)
+    {
+        System.Text.Json.Nodes.JsonArray Ring(NetTopologySuite.Geometries.LineString r) =>
+            new(r.Coordinates.Select(c => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonArray(Math.Round(c.X, 5), Math.Round(c.Y, 5))).ToArray());
+        System.Text.Json.Nodes.JsonArray Poly(NetTopologySuite.Geometries.Polygon p) =>
+            new(new[] { (System.Text.Json.Nodes.JsonNode)Ring(p.Shell) }.Concat(p.Holes.Select(x => (System.Text.Json.Nodes.JsonNode)Ring(x))).ToArray());
+        var polys = g switch
+        {
+            NetTopologySuite.Geometries.Polygon p => [p],
+            NetTopologySuite.Geometries.GeometryCollection c => c.Geometries.OfType<NetTopologySuite.Geometries.Polygon>().ToList(),
+            _ => new List<NetTopologySuite.Geometries.Polygon>(),
+        };
+        if (polys.Count == 0) return null;
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["type"] = "MultiPolygon",
+            ["coordinates"] = new System.Text.Json.Nodes.JsonArray(polys.Select(p => (System.Text.Json.Nodes.JsonNode)Poly(p)).ToArray()),
+        };
     }
 
     /// <summary>Claim numbers typed in Admin: one per line or comma separated; "lease 123" / "patent 123" set the kind.</summary>
@@ -99,7 +150,7 @@ public static class HighlightSets
     }
 
     public static string ClaimsText(IEnumerable<HighlightClaim> claims) =>
-        string.Join("\n", claims.OrderBy(c => c.Kind).ThenBy(c => c.Number).Select(c => c.Kind == "claim" ? c.Number : $"{c.Kind} {c.Number}"));
+        string.Join("\n", claims.Where(c => c.Source != "mlas").OrderBy(c => c.Kind).ThenBy(c => c.Number).Select(c => c.Kind == "claim" ? c.Number : $"{c.Kind} {c.Number}"));
 
     /// <summary>A colour typed in Admin: #rgb or #rrggbb only (it goes into a style attribute).</summary>
     public static string? CleanColour(string? c) =>

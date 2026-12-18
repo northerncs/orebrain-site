@@ -1,0 +1,2 @@
+Leaflet 1.9.4 (https://leafletjs.com) - BSD 2-Clause License, (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade.
+Copied from kirklandgold.com Site/wwwroot/assets/vendor/leaflet-1.9.4 on 2026-12-18.

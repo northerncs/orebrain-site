@@ -69,13 +69,19 @@
     </form>
 
     <h3 id="props">Properties and neighbours to watch</h3>
+    <form method="post" asp-page-handler="Pull" asp-route-id="@s.Id" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Pulling from MLAS… (a minute or two)'">
+      <button class="btn gold sm" type="submit"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh from MLAS</button>
+      <small class="muted">@(s.PulledUtc is null ? "Not pulled yet." : $"Last pull {s.PulledUtc:yyyy-MM-dd HH:mm} UTC.") Public Ontario claim data; builds each property's outline from its rule and numbers.</small>
+    </form>
+    @if (!string.IsNullOrEmpty(s.PullNote)) { <p class="note-box" style="white-space:pre-line"><b>Not placed in any property yet:</b> @s.PullNote</p> }
     <p class="muted">Claim numbers: one per line (or commas); write <code>lease 123</code> or <code>patent 123</code> for those. The outline on the map
       will be built from them by the MLAS refresh (not built yet).</p>
     @foreach (var p in s.Properties)
     {
       <details class="prop">
         <summary>@p.Name @if (p.IsNeighbour) { <span class="tag">neighbour</span> } @if (!p.Confirmed) { <span class="tag red">unconfirmed</span> }
-          <small class="muted">@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x))) · @p.Claims.Count numbers</small></summary>
+          <small class="muted">@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x))) · @p.Claims.Count numbers@(p.Outline is null ? " · no outline" : " · outline")</small>
+          @if (p.MatchNote is not null) { <br><small class="@(p.MatchNote.StartsWith("Not matched") ? "tag red" : "muted")">@p.MatchNote</small> }</summary>
         @await Html.PartialAsync("_SetPropertyForm", (s.Id, p))
         <form method="post" asp-page-handler="DeleteProperty" asp-route-id="@s.Id" onsubmit="return confirm('Remove @p.Name from this set?')">
           <input type="hidden" name="propId" value="@p.Id"><button class="linkbtn" type="submit">Remove from set</button></form>

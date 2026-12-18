@@ -1,5 +1,5 @@
 {
-  "_comment": "Demo highlight sets, loaded by Data/HighlightSeed.cs only into an EMPTY HighlightSets table (Admin › Highlight sets edits them after that). Draft facts from Knowledge Base/ore-brain-plan.md §4 (Ore Group) and kirklandgold.com's public notes (Kirkland Gold). confirmed=false = still to check with Graham and company filings. Colours are placeholders, not the clients' brand colours. No claim numbers yet: they come from MLAS.",
+  "_comment": "Demo highlight sets, loaded by Data/HighlightSeed.cs only into an EMPTY HighlightSets table (Admin › Highlight sets edits them after that). Draft facts from Knowledge Base/ore-brain-plan.md §4 (Ore Group) and kirklandgold.com's public notes (Kirkland Gold). confirmed=false = still to check with Graham and company filings. Colours are placeholders, not the clients' brand colours. No claim numbers yet: they come from MLAS. MLAS rules (2026-12-18): mlasClient = the holder's MLAS client number (Stardust Metal 400249, Orecap Invest 413247, Agnico Eagle 101233), with mlasTownships for own ground or mlasNearKm for neighbours; claims = numbers typed in (Eby-Otto's, from kirklandgold.com's public tenure list).",
   "sets": [
     {
       "slug": "ore-group",
@@ -15,15 +15,87 @@
       "confirmed": false,
       "note": "Draft list from ore-brain-plan.md §4. Ontario only: Opemiska (QC), NAK (BC), Athabasca (SK), Manibridge (MB), Awalé (West Africa) and Golden Lion (BC) are left out. Confirm every row from company filings before the demo.",
       "properties": [
-        { "name": "Kirkland West", "operator": "Stardust Metal", "ticker": "ZIGY", "commodity": "Gold", "area": "Kirkland Lake", "sourceNote": "Plan §4 draft - confirm name, ticker and claims." },
-        { "name": "Omega", "operator": "Stardust Metal", "ticker": "ZIGY", "commodity": "Gold", "area": "Kirkland Lake / Larder Lake", "sourceNote": "Plan §4 draft - confirm." },
-        { "name": "McGarry", "operator": "Stardust Metal", "ticker": "ZIGY", "commodity": "Gold", "area": "Kirkland Lake / Larder Lake", "sourceNote": "Plan §4 draft - confirm." },
-        { "name": "Kerr-Addison tailings", "operator": "Stardust Metal", "ticker": "ZIGY", "commodity": "Gold (tailings)", "area": "Larder Lake", "sourceNote": "Plan §4 draft - confirm." },
-        { "name": "Shebandowan gold district ground", "operator": "Mistango River", "commodity": "Gold", "area": "Shebandowan", "sourceNote": "Plan §4 draft - check whether Mistango River is still separate from Stardust." },
-        { "name": "SourceRock lithium", "operator": "Metal Energy", "ticker": "MERG", "commodity": "Lithium", "area": "Near Thunder Bay", "sourceNote": "Plan §4 draft - confirm." },
-        { "name": "Thierry copper project", "operator": "XXIX", "commodity": "Copper", "area": "Northwestern Ontario", "sourceNote": "Plan §4 draft - confirm." },
-        { "name": "Shining Tree land package (Orefinders legacy)", "operator": "To confirm", "commodity": "Gold", "area": "Shining Tree", "sourceNote": "Orefinders consolidated it in 2017 - check who holds it now." },
-        { "name": "Agnico Eagle ground next to Kirkland West", "operator": "Agnico Eagle", "commodity": "Gold", "area": "Kirkland Lake", "isNeighbour": true, "sourceNote": "Neighbour to watch (plan §3 example) - confirm where it touches." }
+        {
+          "name": "Kirkland West",
+          "operator": "Stardust Metal",
+          "ticker": "ZIGY",
+          "commodity": "Gold",
+          "area": "Kirkland Lake",
+          "sourceNote": "Plan §4 draft - confirm name, ticker and claims.",
+          "mlasClient": "400249",
+          "mlasTownships": "Teck, Eby, Otto, Grenfell"
+        },
+        {
+          "name": "Omega",
+          "operator": "Stardust Metal",
+          "ticker": "ZIGY",
+          "commodity": "Gold",
+          "area": "Kirkland Lake / Larder Lake",
+          "sourceNote": "Plan §4 draft. MLAS rule: Stardust Metal (client 400249) ground in McVittie township, where the old Omega mine is - my match, to confirm.",
+          "mlasClient": "400249",
+          "mlasTownships": "McVittie"
+        },
+        {
+          "name": "McGarry",
+          "operator": "Stardust Metal",
+          "ticker": "ZIGY",
+          "commodity": "Gold",
+          "area": "Kirkland Lake / Larder Lake",
+          "sourceNote": "Plan §4 draft - confirm.",
+          "mlasClient": "400249",
+          "mlasTownships": "McGarry"
+        },
+        {
+          "name": "Kerr-Addison tailings",
+          "operator": "Stardust Metal",
+          "ticker": "ZIGY",
+          "commodity": "Gold (tailings)",
+          "area": "Larder Lake",
+          "sourceNote": "Plan §4 draft - confirm."
+        },
+        {
+          "name": "Shebandowan gold district ground",
+          "operator": "Mistango River",
+          "commodity": "Gold",
+          "area": "Shebandowan",
+          "sourceNote": "Plan §4 draft - check whether Mistango River is still separate from Stardust.",
+          "mlasClient": "400249",
+          "mlasTownships": "Hagey, Conacher, Goldie, Blackwell, Haines, Kashabowie Lake Area, Dawson Road Lots, Forbes"
+        },
+        {
+          "name": "SourceRock lithium",
+          "operator": "Metal Energy",
+          "ticker": "MERG",
+          "commodity": "Lithium",
+          "area": "Near Thunder Bay",
+          "sourceNote": "Plan §4 draft - confirm."
+        },
+        {
+          "name": "Thierry copper project",
+          "operator": "XXIX",
+          "commodity": "Copper",
+          "area": "Northwestern Ontario",
+          "sourceNote": "Plan §4 draft - confirm."
+        },
+        {
+          "name": "Shining Tree land package (Orefinders legacy)",
+          "operator": "To confirm",
+          "commodity": "Gold",
+          "area": "Shining Tree",
+          "sourceNote": "Orefinders consolidated it in 2017 - check who holds it now.",
+          "mlasClient": "413247",
+          "mlasTownships": "Tyrrell, Knight, Churchill"
+        },
+        {
+          "name": "Agnico Eagle ground next to Kirkland West",
+          "operator": "Agnico Eagle",
+          "commodity": "Gold",
+          "area": "Kirkland Lake",
+          "isNeighbour": true,
+          "sourceNote": "Neighbour to watch (plan §3 example) - confirm where it touches.",
+          "mlasClient": "101233",
+          "mlasNearKm": 1
+        }
       ]
     },
     {
@@ -40,9 +112,36 @@
       "confirmed": false,
       "note": "Public facts only, from kirklandgold.com's notes (about 285 ha, gold, Kirkland Lake camp). No Kirkland Gold data, targets or images copied. Claim and lease numbers to come from MLAS.",
       "properties": [
-        { "name": "Eby-Otto", "operator": "Kirkland Gold", "commodity": "Gold", "stage": "Exploration", "area": "Kirkland Lake camp (Eby and Otto townships)", "blurb": "About 285 ha of claims and leases.", "sourceNote": "kirklandgold.com public facts - confirm township names and claims from MLAS." },
-        { "name": "Agnico Eagle - Macassa mine ground", "operator": "Agnico Eagle", "commodity": "Gold", "area": "Kirkland Lake", "isNeighbour": true, "sourceNote": "Touches Eby-Otto (kirklandgold.com, public)." },
-        { "name": "Stardust Metals - Baldwin", "operator": "Stardust Metals", "commodity": "Gold", "area": "Kirkland Lake", "isNeighbour": true, "sourceNote": "Touches Eby-Otto (kirklandgold.com, public). Also in the Ore Group set's company list." }
+        {
+          "name": "Eby-Otto",
+          "operator": "Kirkland Gold",
+          "commodity": "Gold",
+          "stage": "Exploration",
+          "area": "Kirkland Lake camp (Eby and Otto townships)",
+          "blurb": "About 285 ha of claims and leases.",
+          "sourceNote": "kirklandgold.com public facts - confirm township names and claims from MLAS.",
+          "claims": "122210, 141080, 192312, 207124, 209176, 247630, 266415, 290927, 310340, 327167, lease 108929, lease 108930, lease 108931, lease 108932, lease 109272"
+        },
+        {
+          "name": "Agnico Eagle - Macassa mine ground",
+          "operator": "Agnico Eagle",
+          "commodity": "Gold",
+          "area": "Kirkland Lake",
+          "isNeighbour": true,
+          "sourceNote": "Touches Eby-Otto (kirklandgold.com, public).",
+          "mlasClient": "101233",
+          "mlasNearKm": 0.5
+        },
+        {
+          "name": "Stardust Metals - Baldwin",
+          "operator": "Stardust Metals",
+          "commodity": "Gold",
+          "area": "Kirkland Lake",
+          "isNeighbour": true,
+          "sourceNote": "Touches Eby-Otto (kirklandgold.com, public). Also in the Ore Group set's company list.",
+          "mlasClient": "400249",
+          "mlasNearKm": 0.5
+        }
       ]
     }
   ]

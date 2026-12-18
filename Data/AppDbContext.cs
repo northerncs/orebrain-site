@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<HighlightDoc> HighlightDocs => Set<HighlightDoc>();
     public DbSet<HighlightView> HighlightViews => Set<HighlightView>();
     public DbSet<HighlightSetAccess> HighlightSetAccess => Set<HighlightSetAccess>();
+    public DbSet<MlasTenure> MlasTenures => Set<MlasTenure>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

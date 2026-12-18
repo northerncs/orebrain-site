@@ -318,6 +318,11 @@ namespace OreBrain.Migrations
                     b.Property<int>("PropertyId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PropertyId", "Number")
@@ -415,6 +420,24 @@ namespace OreBrain.Migrations
 
                     b.Property<double?>("Lon")
                         .HasColumnType("float");
+
+                    b.Property<string>("MatchNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("MatchedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("MlasClient")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double?>("MlasNearKm")
+                        .HasColumnType("float");
+
+                    b.Property<string>("MlasTownships")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -514,6 +537,13 @@ namespace OreBrain.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("PullNote")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTime?>("PulledUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -594,6 +624,57 @@ namespace OreBrain.Migrations
                     b.HasIndex("SetId");
 
                     b.ToTable("HighlightViews");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.MlasTenure", b =>
+                {
+                    b.Property<string>("TenureId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double?>("AreaHa")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Client")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("DueDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Holder")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("IssueDate")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Geometry>("Outline")
+                        .HasColumnType("geography");
+
+                    b.Property<DateTime>("PulledUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("Township")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("TenureId");
+
+                    b.HasIndex("Client");
+
+                    b.ToTable("MlasTenures");
                 });
 
             modelBuilder.Entity("OreBrain.Data.PartnerAccess", b =>
