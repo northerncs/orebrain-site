@@ -285,6 +285,7 @@ public static class Mlas
 
     // ---------- geometry ----------
     /// <summary>Esri rings (outer rings clockwise, holes counter-clockwise) → a valid polygon / multipolygon, SRID 4326.</summary>
+    public static Geometry? PolygonFromRings(List<List<double[]>> rings) => Polygon(rings);
     static Geometry? Polygon(List<List<double[]>> rings)
     {
         var shells = new List<(LinearRing Ring, List<LinearRing> Holes)>();

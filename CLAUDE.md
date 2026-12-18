@@ -28,3 +28,8 @@
   builds `HighlightProperty.Outline` (geography; outer rings CCW). Admin › Highlight sets › Refresh from MLAS (~1 min a set). Clients:
   Stardust Metal 400249, Orecap Invest 413247, Agnico Eagle 101233. `/map` = Leaflet 1.9.4 (`wwwroot/lib`, from KG) + OSM tiles +
   `/api/set/map` (names and outlines only, never holders). The parked `_todo/ClaimWatch.cs.txt` still needs KG's CampClaims - not wired.
+- **Public geology layers** (2026-12-18): `Data/PublicLayers.cs` (GeoSource, OgsBedrock, OgsFault, MdiOccurrence; geography + spatial
+  indexes), `Services/PublicGeo.cs` (loads from the GeologyOntario MapServer layers 57/54/46; serves `/api/geo/{bedrock|faults|mdi}?bbox&z`
+  from memory with an STR-tree, simplified per zoom, tiny pieces dropped, gzip), Admin › Public map layers (`Pages/Admin/Layers`) to
+  reload (~1-2 min for all three). /map draws them on a canvas under the set, with a layer switch, legend and popups that cite the source.
+  Rock colour groups are simple keyword rules (`PublicGeo.GroupOf`) - the popup has the full OGS text.

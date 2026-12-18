@@ -6,7 +6,9 @@
     // The map, stage 1 (2026-12-18): a low-detail Ontario base (OpenStreetMap tiles, Leaflet 1.9.4 as kirklandgold.com uses) with the
     // highlight set that is on drawn on top - its own ground glowing in the set's accent colour and labelled, neighbours to watch in its
     // neighbour colour. Outlines come from MLAS (Services/Mlas.cs, Admin › Highlight sets › Refresh from MLAS); data from /api/set/map.
-    // Not yet: 3D, geology, the heat map, Ask the Brain (ore-brain-plan.md §2). Signed-in partners and owners only.
+    // Stage 2 (2026-12-18): public OGS layers under the set - bedrock geology, faults, Mineral Deposit Inventory - from /api/geo/*
+    // (Services/PublicGeo.cs), drawn on a canvas, fetched for the view and simplified to the zoom; a layer switch and a legend.
+    // Not yet: 3D, the heat map, Ask the Brain (ore-brain-plan.md §2). Signed-in partners and owners only.
     ViewData["Title"] = "Map – Ore Brain";
     var set = await OreBrain.Services.HighlightSets.CurrentAsync(HttpContext, Db);
     var props = set is null ? [] : await Db.HighlightProperties.AsNoTracking()
@@ -30,6 +32,11 @@
     .ob-label { background:rgba(22,35,47,.85); color:#fff; border:0; box-shadow:none; font-weight:600; padding:2px 7px; }
     .ob-label.nbr { background:rgba(255,255,255,.9); color:#1d2730; font-weight:500; }
     .ob-label::before { display:none; }
+    .ob-legend { background:rgba(255,255,255,.92); padding:6px 9px; border-radius:4px; font-size:12px; line-height:1.5; box-shadow:0 1px 4px rgba(0,0,0,.25); max-width:210px; }
+    .ob-legend i { display:inline-block; width:12px; height:10px; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); }
+    .ob-legend b { display:block; margin-top:2px; } .ob-legend .dot { border-radius:50%; width:9px; height:9px; }
+    .ob-pop small { color:#555; } .ob-pop .src { display:block; margin-top:6px; font-size:11px; color:#666; border-top:1px solid #ddd; padding-top:4px; }
+    .ob-busy { background:rgba(255,255,255,.9); padding:2px 8px; border-radius:3px; font-size:12px; display:none; } .ob-busy.on { display:block; }
     @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; } #obmap { height:70vh; } .ob-side { width:auto; border-left:0; } }
   </style>
 }
@@ -74,7 +81,8 @@ else
         @if (docs.Count == 0) { <p class="muted">None yet.</p> }
         else { <ul>@foreach (var d in docs) { <li class="off"><a href="/set-docs/@d.Id">@d.Title</a><small>@d.Kind · @(d.Size / 1024) KB</small></li> }</ul> }
       }
-      <p class="muted" style="font-size:12px;margin-top:18px">Ground outlines: Ontario MLAS (public). Base map © OpenStreetMap contributors.</p>
+      <p class="muted" style="font-size:12px;margin-top:18px">Ground outlines: Ontario MLAS (public). Geology, faults and mineral occurrences: Ontario Geological Survey (public; see
+        each popup). Base map © OpenStreetMap contributors.</p>
     </aside>
   </div>
 }
@@ -90,6 +98,77 @@ else
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
     }).addTo(map);
+    // ---- public Ontario layers, under the set (Services/PublicGeo.cs) ----
+    map.createPane('geo'); map.getPane('geo').style.zIndex = 350;
+    map.createPane('faults'); map.getPane('faults').style.zIndex = 360;
+    map.createPane('mdi'); map.getPane('mdi').style.zIndex = 380;
+    var GROUPS = {
+      maficvolc: ['#3f8f4f', 'Mafic-intermediate volcanic (greenstone)'], felsicvolc: ['#9bd27a', 'Felsic volcanic'], ultramafic: ['#7a3e8f', 'Ultramafic'],
+      ironfm: ['#c0392b', 'Iron formation'], maficintr: ['#2f6f86', 'Mafic-intermediate intrusive, sills'], alkalic: ['#d46fb0', 'Alkalic, carbonatite'],
+      granitic: ['#f2b8a2', 'Granitic intrusive'], gneiss: ['#e8d3c0', 'Gneiss, migmatite'], sediment: ['#d6c36a', 'Sedimentary (Precambrian)'],
+      paleozoic: ['#a9c9e8', 'Paleozoic and younger'], other: ['#cfcfcf', 'Other']
+    };
+    var MDI = { 'Producing Mine': '#d62728', 'Past Producing Mine': '#8c2d04', 'Past Producing Mine (Low Tonnage)': '#b35806', 'Deposit': '#ff7f0e', 'Prospect': '#1f77b4', 'Occurrence': '#555', 'Discretionary Occurrence': '#888', 'Producing Quarry': '#6a51a3', 'Past Producing Quarry': '#9e9ac8' };
+    var sources = {};
+    fetch('/api/geo/sources', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).then(function (l) { l.forEach(function (s) { sources[s.key] = s; }); });
+    function cite(k) {
+      var s = sources[k]; if (!s) return '';
+      return '<span class="src">Source: ' + esc(s.name) + '. ' + esc(s.publisher || '') + ', ' + esc(s.licence || '') + '. Loaded ' + esc((s.retrieved || '').slice(0, 10)) +
+        '. <a href="' + esc(s.url) + '" target="_blank" rel="noopener">Service</a></span>';
+    }
+    var canvas = L.canvas({ padding: 0.3, tolerance: 4 });
+    var bedrock = L.geoJSON(null, { pane: 'geo', renderer: canvas, style: function (f) { var g = GROUPS[f.properties.g] || GROUPS.other; return { color: '#555', weight: .3, opacity: .5, fillColor: g[0], fillOpacity: .55 }; } });
+    var faults = L.geoJSON(null, { pane: 'faults', renderer: canvas, style: function () { return { color: '#1b1b1b', weight: 1, opacity: .75 }; } });
+    var mdi = L.geoJSON(null, { pane: 'mdi', renderer: canvas, pointToLayer: function (f, ll) {
+      var p = f.properties; return L.circleMarker(ll, { pane: 'mdi', renderer: canvas, radius: p.big ? 4.5 : 3, color: '#fff', weight: p.big ? 1 : .5, fillColor: MDI[p.s] || '#555', fillOpacity: .95 });
+    } });
+    bedrock.on('click', function (e) {
+      var id = e.layer.feature.properties.id;
+      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      fetch('/api/geo/bedrock/' + id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+        pop.setContent('<div class="ob-pop"><b>' + esc(d.rockType || 'Bedrock unit') + '</b>' + (d.unitName && d.unitName.trim() ? '<br>' + esc(d.unitName) : '') +
+          (d.strat && d.strat.trim() ? '<br><small>' + esc(d.strat) + '</small>' : '') + '<br><small>' + esc([d.eon, d.era, d.period].filter(function (x) { return x && x.trim(); }).join(' · ')) + '</small>' +
+          (d.province && d.province.trim() ? '<br><small>Province: ' + esc(d.province) + '</small>' : '') + '<br><small>Map unit ' + esc(d.typeAll || '') + '</small>' + cite('bedrock') + '</div>');
+      });
+    });
+    faults.on('click', function (e) { var p = e.layer.feature.properties;
+      L.popup().setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.t || 'Fault') + '</b>' + (p.l ? '<br>' + esc(p.l) : '') + cite('faults') + '</div>').openOn(map); });
+    mdi.on('click', function (e) { var p = e.layer.feature.properties;
+      L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.n || p.id) + '</b><br>' + esc(p.s || '') + (p.c ? '<br>' + esc(p.c) : '') +
+        (p.c2 ? '<br><small>Also: ' + esc(p.c2) + '</small>' : '') + (p.tw ? '<br><small>' + esc(p.tw) + ' township</small>' : '') +
+        '<br><small>' + esc(p.id) + (p.link ? ' · <a href="' + esc(p.link) + '" target="_blank" rel="noopener">MDI record</a>' : '') + '</small>' + cite('mdi') + '</div>').openOn(map); });
+    var overlays = { 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi };
+    bedrock.addTo(map); faults.addTo(map); mdi.addTo(map);
+    L.control.layers(null, overlays, { collapsed: false, position: 'topright' }).addTo(map);
+    var legend = L.control({ position: 'bottomleft' });
+    legend.onAdd = function () {
+      var d = L.DomUtil.create('div', 'ob-legend');
+      d.innerHTML = '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
+        '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
+        '<br><small>Zoom in past the province view for prospects and occurrences.</small>';
+      L.DomEvent.disableClickPropagation(d); return d;
+    };
+    legend.addTo(map);
+    var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
+    var seq = 0, timer = null;
+    function refresh() {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var b = map.getBounds().pad(0.15), z = Math.round(map.getZoom()), my = ++seq;
+        var q = '?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(3); }).join(',') + '&z=' + z;
+        var jobs = [['bedrock', bedrock], ['faults', faults], ['mdi', mdi]].filter(function (x) { return map.hasLayer(x[1]); });
+        if (!jobs.length) return;
+        busy.getContainer().classList.add('on');
+        Promise.all(jobs.map(function (x) {
+          return fetch('/api/geo/' + x[0] + q, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+            if (my !== seq || !d) return; x[1].clearLayers(); x[1].addData(d);
+          });
+        })).finally(function () { if (my === seq) busy.getContainer().classList.remove('on'); });
+      }, 250);
+    }
+    map.on('moveend overlayadd', refresh);
+    refresh();
+
     var byName = {};
     fetch('/api/set/map', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;

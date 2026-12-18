@@ -19,6 +19,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<HighlightView> HighlightViews => Set<HighlightView>();
     public DbSet<HighlightSetAccess> HighlightSetAccess => Set<HighlightSetAccess>();
     public DbSet<MlasTenure> MlasTenures => Set<MlasTenure>();
+    public DbSet<GeoSource> GeoSources => Set<GeoSource>();
+    public DbSet<OgsBedrock> OgsBedrocks => Set<OgsBedrock>();
+    public DbSet<OgsFault> OgsFaults => Set<OgsFault>();
+    public DbSet<MdiOccurrence> MdiOccurrences => Set<MdiOccurrence>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -26,5 +30,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         b.Entity<AccessLog>().HasIndex(a => a.UtcTime);
         SiteTableModel.Configure(b);   // plain-SQL site tables, schema only (Data/SiteTableModels.cs)
         HighlightModel.Configure(b);   // highlight sets (Data/Highlights.cs)
+        PublicLayerModel.Configure(b); // public Ontario geology layers (Data/PublicLayers.cs)
     }
 }

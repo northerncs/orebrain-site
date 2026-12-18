@@ -15,6 +15,7 @@
         "/admin/security" => "security",
         "/admin/activity" => "activity",
         var x when x.StartsWith("/admin/sets") => "sets",
+        "/admin/layers" => "layers",
         _ => "",
     };
     string? Cur(string k) => k == here ? "page" : null;
@@ -33,6 +34,7 @@
 
     <p class="adm-group">Clients</p>
     <a href="/Admin/Sets" aria-current="@Cur("sets")"><i class="fa fa-map-marker" aria-hidden="true"></i> Highlight sets</a>
+    <a href="/Admin/Layers" aria-current="@Cur("layers")"><i class="fa fa-globe" aria-hidden="true"></i> Public map layers</a>
 
     <p class="adm-group">Website</p>
     <a href="/Admin/Site" aria-current="@Cur("site")"><i class="fa fa-sliders" aria-hidden="true"></i> Site settings</a>

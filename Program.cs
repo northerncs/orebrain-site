@@ -117,6 +117,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/Admin", "Admin");
 });
 
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);   // used only for /api/geo (public layers, no secrets in them)
 var app = builder.Build();
 OreBrain.Services.PartnerTracking.UseProtector(app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>());
 
@@ -182,6 +183,7 @@ app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Headers.
                try { await sc.Next(ctx); } finally { ctx.Request.Path = original; }
            }));
 app.UseHttpsRedirection();
+app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/geo"), a => a.UseResponseCompression());
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
@@ -200,6 +202,7 @@ OreBrain.Services.SavedViews.MapSavedViews(app);         // /api/saved-views
 OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email opens and clicks), POST /api/track (kg-track.js)
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
+OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {

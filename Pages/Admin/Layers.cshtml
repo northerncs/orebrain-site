@@ -1,0 +1,27 @@
+@page
+@model OreBrain.Pages.Admin.LayersModel
+@using OreBrain.Services
+@{ ViewData["Title"] = "Public map layers – Admin – Ore Brain"; }
+<section class="wrap admin">
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+  <h2>Public map layers</h2>
+  <p class="muted">Free public Ontario government data under every set's map. Each popup on the map names its source. Loading reads the
+    province's service again and replaces that layer (bedrock takes a few minutes).</p>
+  <div class="tablewrap"><table class="grid" style="width:100%">
+    <thead><tr><th>Layer</th><th>Source</th><th>Rows</th><th>Loaded</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var (key, _, name) in PublicGeo.Layers)
+    {
+      var s = Model.Sources.FirstOrDefault(x => x.Key == key);
+      <tr>
+        <td><b>@name</b>@if (s?.Note is not null) { <br><small class="muted">@s.Note</small> }</td>
+        <td>@if (s is not null) { <a href="@s.Url" rel="noopener" target="_blank">@s.Url</a><br><small class="muted">@s.Publisher · @s.Licence</small> } else { <span class="muted">Not loaded yet</span> }</td>
+        <td>@(s?.Rows.ToString("N0") ?? "–")</td>
+        <td>@(s?.RetrievedUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'") ?? "–")</td>
+        <td><form method="post" asp-page-handler="Load"><input type="hidden" name="key" value="@key"><button class="btn sm" type="submit">Load</button></form></td>
+      </tr>
+    }
+    </tbody>
+  </table></div>
+  <form method="post" asp-page-handler="Load" style="margin-top:1rem"><input type="hidden" name="key" value="all"><button class="btn" type="submit">Load all three</button></form>
+</section>
