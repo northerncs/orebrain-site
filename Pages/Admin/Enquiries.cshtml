@@ -1,0 +1,26 @@
+@page
+@model OreBrain.Pages.Admin.EnquiriesModel
+@{ ViewData["Title"] = "Enquiries – Admin – Ore Brain"; }
+<section class="wrap admin">
+  <h2>Enquiries</h2>
+  <p class="muted">Messages from the public contact form (/contact). Mail goes to Smtp:To once mail is set up; this list is the record either way.</p>
+  @if (Model.Rows.Count == 0) { <p class="muted">None yet.</p> }
+  else
+  {
+    <div class="tablewrap"><table class="grid" style="width:100%">
+      <thead><tr><th>When (UTC)</th><th>From</th><th>Message</th><th></th></tr></thead>
+      <tbody>
+      @foreach (var e in Model.Rows)
+      {
+        <tr style="@(e.Handled ? "opacity:.6" : "")">
+          <td>@e.UtcTime.ToString("yyyy-MM-dd HH:mm")</td>
+          <td><b>@e.Name</b>@if (!string.IsNullOrEmpty(e.Company)) { <br>@e.Company }<br><a href="mailto:@e.Email">@e.Email</a>@if (!string.IsNullOrEmpty(e.Phone)) { <br>@e.Phone }</td>
+          <td style="white-space:pre-wrap">@e.Message</td>
+          <td><form method="post" asp-page-handler="Handled"><input type="hidden" name="id" value="@e.Id"><input type="hidden" name="handled" value="@(!e.Handled)">
+            <button class="btn sm" type="submit">@(e.Handled ? "Reopen" : "Handled")</button></form></td>
+        </tr>
+      }
+      </tbody>
+    </table></div>
+  }
+</section>

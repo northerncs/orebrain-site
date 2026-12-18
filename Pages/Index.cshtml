@@ -1,15 +1,87 @@
 @page
 @{
-    // Placeholder home page (2026-12-18). The real public front page – what Ore Brain is, screenshots or a short video, a contact
-    // button, nothing on how it is built – is step 6 of the handoff (Knowledge Base\2026-12-17-handoff.md).
+    // Public front page (ore-brain-plan.md §10, 2026-12-18): what Ore Brain is, screenshots of the demo (placeholders for now) and a
+    // contact button. Nothing about how it is built - no models, pipeline, data flow or code. The demo itself is behind a sign-in.
+    // The whole site stays noindex until Graham says otherwise.
     var ss = OreBrain.Services.SiteSettings.Now;
-    ViewData["Title"] = ss.SiteName;
+    ViewData["Title"] = ss.SiteName + " – every public exploration record in Ontario, on one map";
+    var signedIn = User.Identity?.IsAuthenticated == true;
 }
-<section class="hero">
+@section Head {
+  <style>
+    .ob-hero { background:radial-gradient(1200px 500px at 75% 20%, #2c4a5f 0%, transparent 60%), linear-gradient(160deg, var(--dark), #1f3344); color:#fff; padding:96px 0 104px; }
+    .ob-hero h1 { font-size:52px; line-height:1.08; margin:0 0 16px; max-width:820px; }
+    .ob-hero .lead { font-size:21px; color:#d5e0e8; max-width:720px; margin:0 0 26px; }
+    .ob-hero .btn { margin-right:10px; }
+    .ob-hero .btn.ghost { background:transparent; color:#fff; border-color:#6f8597; }
+    .ob-sec { padding:64px 0; } .ob-sec.alt { background:#fff; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+    .ob-sec h2 { font-size:30px; margin:0 0 10px; } .ob-sec > .wrap > p.muted { max-width:720px; margin-top:0; }
+    .ob-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:22px; margin-top:28px; }
+    .ob-card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:20px 20px 16px; }
+    .ob-sec.alt .ob-card { background:var(--bg); }
+    .ob-card i.fa { color:var(--gold); font-size:24px; } .ob-card h3 { margin:10px 0 6px; font-size:18px; } .ob-card p { margin:0; color:var(--muted); }
+    .ob-shot { aspect-ratio:16/10; border:2px dashed #b9c4cd; border-radius:8px; background:repeating-linear-gradient(135deg, #eef2f5 0 14px, #e6ebef 14px 28px);
+      display:flex; align-items:center; justify-content:center; color:#6b7a88; font-weight:600; text-align:center; padding:12px; }
+    .ob-shot-cap { margin:8px 2px 0; color:var(--muted); font-size:15px; }
+    .ob-cta { background:linear-gradient(160deg, var(--dark), #24394a); color:#fff; padding:56px 0; text-align:center; }
+    .ob-cta h2 { margin:0 0 10px; font-size:30px; } .ob-cta p { color:#cbd7e0; margin:0 0 22px; }
+    @@media (max-width:640px) { .ob-hero h1 { font-size:36px; } .ob-hero { padding:64px 0 72px; } }
+  </style>
+}
+<section class="ob-hero">
   <div class="wrap">
-    <h1>@ss.SiteName</h1>
-    <p class="lead">@ss.Tagline</p>
-    <p class="muted">Coming soon. This site is private and under construction.</p>
-    @if (User.Identity?.IsAuthenticated != true) { <p><a class="btn gold" href="/Account/Login">Sign in</a></p> }
+    <h1>Every public exploration record in Ontario, on one map.</h1>
+    <p class="lead">Ore Brain reads a century of assessment reports, drill holes and geological surveys, and shows where the next
+      discovery is most likely, with the source behind every answer. Your own properties sit on top, in your colours.</p>
+    <a class="btn gold" href="/contact">Ask for a demo</a>
+    @if (signedIn) { <a class="btn ghost" href="/map">Open the map</a> } else { <a class="btn ghost" href="/Account/Login">Partner sign-in</a> }
+  </div>
+</section>
+
+<section class="ob-sec">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="muted">Built for exploration teams, investors and the people who have to decide where the next dollar of drilling goes.</p>
+    <div class="ob-grid">
+      <div class="ob-card"><i class="fa fa-map-o" aria-hidden="true"></i><h3>All of Ontario at once</h3>
+        <p>Geology, faults, known mines and showings, mining claims, drill holes and assessment work, together on one map.</p></div>
+      <div class="ob-card"><i class="fa fa-book" aria-hidden="true"></i><h3>Reads the files for you</h3>
+        <p>Decades of assessment reports become facts you can search: what was found, where, at what grade, by whom and when.</p></div>
+      <div class="ob-card"><i class="fa fa-crosshairs" aria-hidden="true"></i><h3>Ranks where to look</h3>
+        <p>A heat map of where the next find is most likely, and why: each reason links to the report and page it came from.</p></div>
+      <div class="ob-card"><i class="fa fa-star-o" aria-hidden="true"></i><h3>Your ground, highlighted</h3>
+        <p>Your properties glow on the map with your neighbours in view. Your private documents are seen only by your team.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="ob-sec alt">
+  <div class="wrap">
+    <h2>See it working</h2>
+    <p class="muted">A few views from the demo. The full demo is open to invited partners.</p>
+    <div class="ob-grid">
+      <figure style="margin:0"><div class="ob-shot">Screenshot: Ontario with a company's ground highlighted</div><figcaption class="ob-shot-cap">Your properties across the province.</figcaption></figure>
+      <figure style="margin:0"><div class="ob-shot">Screenshot: geology, faults and drill holes around a property</div><figcaption class="ob-shot-cap">Zoom in: rocks, structure and past drilling.</figcaption></figure>
+      <figure style="margin:0"><div class="ob-shot">Screenshot: an answer with its sources</div><figcaption class="ob-shot-cap">Every answer names its source report and page.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="ob-sec">
+  <div class="wrap">
+    <h2>How partners see it</h2>
+    <div class="ob-grid">
+      <div class="ob-card"><i class="fa fa-lock" aria-hidden="true"></i><h3>Private sign-in</h3><p>Each partner gets their own login. The demo is not public.</p></div>
+      <div class="ob-card"><i class="fa fa-globe" aria-hidden="true"></i><h3>Nothing to install</h3><p>It runs in the browser, on a computer or a tablet.</p></div>
+      <div class="ob-card"><i class="fa fa-handshake-o" aria-hidden="true"></i><h3>Confidential</h3><p>The demo is for evaluation only. See the <a href="/terms">terms</a>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="ob-cta">
+  <div class="wrap">
+    <h2>Want to see your ground on it?</h2>
+    <p>Tell us which company or properties you'd like to see, and we'll set up a sign-in.</p>
+    <a class="btn gold" href="/contact">Contact us</a>
   </div>
 </section>

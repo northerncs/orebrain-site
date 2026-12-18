@@ -1,0 +1,42 @@
+@page "/terms"
+@{
+    // Confidentiality and terms (ore-brain-plan.md §10). Plain words; a lawyer should read it before anything goes live.
+    var ss = OreBrain.Services.SiteSettings.Now;
+    ViewData["Title"] = "Terms and confidentiality – " + ss.SiteName;
+}
+<section class="wrap" style="padding:36px 18px 60px; max-width:820px">
+  <h1>Terms and confidentiality</h1>
+  <p class="muted">Last updated 18 December 2026.</p>
+
+  <h2>1. Who we are</h2>
+  <p>@ss.SiteName is a platform owned and operated by Northern Computer Services ("we", "us"). Using this site means you agree to these terms.</p>
+
+  <h2>2. The demo is confidential</h2>
+  <p>Access to the demo is by invitation, with a personal sign-in. Everything you see after you sign in (the maps, rankings, summaries,
+    reports, screenshots and the way they are put together) is confidential and is shared with you only so that you can evaluate @ss.SiteName.
+    Please do not share your sign-in, or show, copy or pass on what you see to anyone outside your organization without our written agreement.</p>
+
+  <h2>3. Evaluation only</h2>
+  <p>The demo is a working preview. It is not investment, legal or technical advice, and it must not be relied on for a decision to buy,
+    sell or explore. Rankings and summaries are estimates drawn from public and supplied records, which can be incomplete or wrong.
+    Always check the source document named next to each answer.</p>
+
+  <h2>4. No scraping or copying</h2>
+  <p>You may not scrape, download in bulk, copy, record, reverse-engineer or try to rebuild the platform, its data or its results, or use
+    automated tools to access it.</p>
+
+  <h2>5. Who owns what</h2>
+  <p>Northern Computer Services owns the platform: its software, design, databases, methods and results. Public government records stay
+    under their own licences, and we name the source of each one. Your own documents stay yours: we use them only to show them to the
+    people you choose, and never to other partners.</p>
+
+  <h2>6. Separate agreements</h2>
+  <p>These terms cover use of this site. Any licence, partnership or other arrangement is made separately, in writing.</p>
+
+  <h2>7. Access can end</h2>
+  <p>We may suspend or end access at any time. When access ends, these confidentiality terms still apply.</p>
+
+  <h2>8. Privacy and contact</h2>
+  <p>How we handle personal information is in our <a href="/privacy">privacy notice</a>. Questions: use the <a href="/contact">contact form</a>.</p>
+  <p>These terms are governed by the laws of Ontario and the federal laws of Canada that apply there.</p>
+</section>

@@ -1,0 +1,29 @@
+@page "/contact"
+@model OreBrain.Pages.Contact.IndexModel
+@{ var ss = OreBrain.Services.SiteSettings.Now; ViewData["Title"] = "Contact – " + ss.SiteName; }
+<section class="wrap" style="padding:36px 18px 60px; max-width:680px">
+  <h1>Contact us</h1>
+  @if (Model.Sent)
+  {
+    <p class="note-box" role="status">Thank you. Your message is in, and we'll reply by email soon.</p>
+    <p><a href="/">Back to the home page</a></p>
+  }
+  else
+  {
+    <p class="muted">Ask for a demo, or tell us which company or properties you'd like to see on the map. We'll reply by email.</p>
+    <form method="post" class="stack" novalidate>
+      <div asp-validation-summary="ModelOnly" class="err"></div>
+      <label>Your name <input asp-for="Input.Name" autocomplete="name" required></label>
+      <span asp-validation-for="Input.Name" class="err"></span>
+      <label>Company <small class="muted">(optional)</small> <input asp-for="Input.Company" autocomplete="organization"></label>
+      <label>Email <input asp-for="Input.Email" type="email" autocomplete="email" required></label>
+      <span asp-validation-for="Input.Email" class="err"></span>
+      <label>Phone <small class="muted">(optional)</small> <input asp-for="Input.Phone" type="tel" autocomplete="tel"></label>
+      <label>Message <textarea asp-for="Input.Message" rows="6" required></textarea></label>
+      <span asp-validation-for="Input.Message" class="err"></span>
+      <div style="position:absolute;left:-5000px" aria-hidden="true"><label>Website <input asp-for="Input.Website" tabindex="-1" autocomplete="off"></label></div>
+      <p><button class="btn gold" type="submit">Send</button></p>
+      <p class="muted" style="font-size:14px">We use what you send only to reply to you. See our <a href="/privacy">privacy notice</a>.</p>
+    </form>
+  }
+</section>

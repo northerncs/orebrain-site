@@ -38,3 +38,6 @@
   `/api/geo/{drill|afri}` query SQL by box (lat/lon and bbox columns, indexed) and only when zoomed in (drill z>=10, afri z>=9).
   "Performed for" / company names that don't read as a business are shown as "an individual" (`PublicGeo.IsCompany`). The record API
   behind geologyontario.mines.gov.on.ca needs a subscription key - not used. Own labels that collide are stacked (`tidyLabels` in /map).
+- **Public front page** (2026-12-18, plan §10): `Pages/Index.cshtml` (what it is, screenshot placeholders, contact buttons - nothing on how
+  it's built), `/terms` (confidentiality, evaluation only, no scraping, NCS owns the platform - have a lawyer read it), `/contact` (saves an
+  Enquiry, emails Smtp:To when mail is set up; honeypot + 1-minute cookie), Admin › Enquiries. Still noindex; the demo stays behind sign-in.
