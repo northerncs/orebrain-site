@@ -203,6 +203,7 @@ OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email op
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
+OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {

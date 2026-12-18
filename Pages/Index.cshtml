@@ -1,6 +1,6 @@
 @page
 @{
-    // Public front page (ore-brain-plan.md §10, 2026-12-18): what Ore Brain is, screenshots of the demo (placeholders for now) and a
+    // Public front page (ore-brain-plan.md §10, 2026-12-18): what Ore Brain is, screenshots of the demo (public data only, 2026-12-18) and a
     // contact button. Nothing about how it is built - no models, pipeline, data flow or code. The demo itself is behind a sign-in.
     // The whole site stays noindex until Graham says otherwise.
     var ss = OreBrain.Services.SiteSettings.Now;
@@ -22,6 +22,7 @@
     .ob-card i.fa { color:var(--gold); font-size:24px; } .ob-card h3 { margin:10px 0 6px; font-size:18px; } .ob-card p { margin:0; color:var(--muted); }
     .ob-shot { aspect-ratio:16/10; border:2px dashed #b9c4cd; border-radius:8px; background:repeating-linear-gradient(135deg, #eef2f5 0 14px, #e6ebef 14px 28px);
       display:flex; align-items:center; justify-content:center; color:#6b7a88; font-weight:600; text-align:center; padding:12px; }
+    .ob-img { display:block; width:100%; height:auto; object-fit:cover; border:1px solid #c9d2da; background:none; padding:0; }
     .ob-shot-cap { margin:8px 2px 0; color:var(--muted); font-size:15px; }
     .ob-cta { background:linear-gradient(160deg, var(--dark), #24394a); color:#fff; padding:56px 0; text-align:center; }
     .ob-cta h2 { margin:0 0 10px; font-size:30px; } .ob-cta p { color:#cbd7e0; margin:0 0 22px; }
@@ -60,9 +61,9 @@
     <h2>See it working</h2>
     <p class="muted">A few views from the demo. The full demo is open to invited partners.</p>
     <div class="ob-grid">
-      <figure style="margin:0"><div class="ob-shot">Screenshot: Ontario with a company's ground highlighted</div><figcaption class="ob-shot-cap">Your properties across the province.</figcaption></figure>
-      <figure style="margin:0"><div class="ob-shot">Screenshot: geology, faults and drill holes around a property</div><figcaption class="ob-shot-cap">Zoom in: rocks, structure and past drilling.</figcaption></figure>
-      <figure style="margin:0"><div class="ob-shot">Screenshot: an answer with its sources</div><figcaption class="ob-shot-cap">Every answer names its source report and page.</figcaption></figure>
+      <figure style="margin:0"><a href="/assets/shots/ontario.jpg"><img class="ob-shot ob-img" src="/assets/shots/ontario.jpg" alt="Map of Ontario with the province's bedrock geology, faults and mineral showings" loading="lazy"></a><figcaption class="ob-shot-cap">All of Ontario: bedrock, faults, mines and showings on one map.</figcaption></figure>
+      <figure style="margin:0"><a href="/assets/shots/belt-heat.jpg"><img class="ob-shot ob-img" src="/assets/shots/belt-heat.jpg" alt="Where-to-look heat map over the Kirkland Lake–Larder Lake gold belt" loading="lazy"></a><figcaption class="ob-shot-cap">Where to look next: the Kirkland Lake–Larder Lake belt, ranked (first draft).</figcaption></figure>
+      <figure style="margin:0"><a href="/assets/shots/why.jpg"><img class="ob-shot ob-img" src="/assets/shots/why.jpg" alt="A ranked map cell with the evidence behind its score" loading="lazy"></a><figcaption class="ob-shot-cap">Click any spot to see why it ranks where it does.</figcaption></figure>
     </div>
   </div>
 </section>

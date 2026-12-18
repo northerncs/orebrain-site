@@ -41,3 +41,9 @@
 - **Public front page** (2026-12-18, plan §10): `Pages/Index.cshtml` (what it is, screenshot placeholders, contact buttons - nothing on how
   it's built), `/terms` (confidentiality, evaluation only, no scraping, NCS owns the platform - have a lawyer read it), `/contact` (saves an
   Enquiry, emails Smtp:To when mail is set up; honeypot + 1-minute cookie), Admin › Enquiries. Still noindex; the demo stays behind sign-in.
+- **"Where to look" heat map, FIRST DRAFT** (2026-12-18): `Services/Prospect.cs`, KL–LL belt box only (-80.45..-79.45, 47.95..48.30), 250 m
+  cells (46,190). Weights of evidence from six public layers (rock group, fault distance, contact distance, other MDI showings within 1 km,
+  drill holes within 500 m, assessment-work overlap) trained on the 44 MDI gold mines/deposits; a held-out check is stored with the run.
+  Tables ProspectRuns / ProspectCells (the "why" JSON per cell). Admin › Public map layers › Build the heat map (~40 s). /map layer "Where to
+  look – FIRST DRAFT" = one PNG (`/api/geo/prospect/{id}.png`); a click calls `/api/geo/prospect/at`. Front-page shots in
+  `wwwroot/assets/shots` were taken with the highlight-set panes hidden (public data only).

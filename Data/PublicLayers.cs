@@ -79,6 +79,7 @@ public static class PublicLayerModel
             e.Property(x => x.Shape).HasColumnType("geography");
             e.HasIndex(x => x.Status);
         });
+        b.Entity<ProspectCell>(e => { e.HasIndex(x => new { x.RunId, x.Col, x.Row }).IsUnique(); });
         b.Entity<DrillHole>(e => { e.Property(x => x.Shape).HasColumnType("geography"); e.HasIndex(x => new { x.Lon, x.Lat }); e.HasIndex(x => x.TechId); });
         b.Entity<AssessmentFile>(e =>
         {
@@ -134,4 +135,38 @@ public class AssessmentFile
     public double MaxLon { get; set; }
     public double MaxLat { get; set; }
     public Geometry? Shape { get; set; }
+}
+
+/// <summary>One build of the "where to look" heat map (first draft, 2026-12-18): the area, cell size, method, what it learned from and
+/// how well it found deposits it was not shown (held-out check).</summary>
+public class ProspectRun
+{
+    public int Id { get; set; }
+    public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
+    [MaxLength(120)] public string Area { get; set; } = "";
+    public double West { get; set; }
+    public double South { get; set; }
+    public double East { get; set; }
+    public double North { get; set; }
+    public double CellM { get; set; }
+    public int Cols { get; set; }
+    public int Rows { get; set; }
+    public int Deposits { get; set; }
+    [MaxLength(4000)] public string? Weights { get; set; }   // JSON: evidence class -> weight
+    [MaxLength(2000)] public string? Check { get; set; }     // held-out result, plain words
+    public bool Current { get; set; }
+}
+
+/// <summary>One 250 m cell of a heat-map run: its score, its rank in the area, and why (the evidence that added or took away points).</summary>
+public class ProspectCell
+{
+    public long Id { get; set; }
+    public int RunId { get; set; }
+    public int Col { get; set; }
+    public int Row { get; set; }
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    public double Score { get; set; }        // sum of weights (log-odds)
+    public double Pct { get; set; }          // 0-100: share of the area that scores lower
+    [MaxLength(1500)] public string Why { get; set; } = "";   // JSON [{f,c,w}]
 }

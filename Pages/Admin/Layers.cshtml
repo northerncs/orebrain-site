@@ -24,4 +24,13 @@
     </tbody>
   </table></div>
   <form method="post" asp-page-handler="Load" style="margin-top:1rem"><input type="hidden" name="key" value="all"><button class="btn" type="submit">Load all</button></form>
+
+  <h2 style="margin-top:2rem">"Where to look" heat map <span class="tag red">first draft</span></h2>
+  <p class="muted">@Prospect.AreaName only, 250 m cells, scored from the public layers above against the known gold mines and deposits
+    (weights of evidence). Build it again after reloading a layer.</p>
+  @if (Model.Run is { } r)
+  {
+    <p>Current: run @r.Id, built @r.CreatedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"), @r.Cols × @r.Rows cells, learned from @r.Deposits deposits.<br><small class="muted">@r.Check</small></p>
+  }
+  <form method="post" asp-page-handler="Heat"><button class="btn" type="submit">Build the heat map</button></form>
 </section>

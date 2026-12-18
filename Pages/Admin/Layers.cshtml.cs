@@ -13,7 +13,20 @@ public class LayersModel(AppDbContext db) : PageModel
     [TempData] public string? Flash { get; set; }
     public List<GeoSource> Sources { get; private set; } = [];
 
-    public async Task OnGetAsync() => Sources = await db.GeoSources.AsNoTracking().ToListAsync();
+    public async Task OnGetAsync()
+    {
+        Sources = await db.GeoSources.AsNoTracking().ToListAsync();
+        Run = await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+    }
+
+    public ProspectRun? Run { get; private set; }
+
+    public async Task<IActionResult> OnPostHeatAsync(CancellationToken ct)
+    {
+        try { Flash = await Prospect.BuildAsync(db, ct); }
+        catch (Exception ex) { Flash = "Heat map not built: " + ex.Message; }
+        return RedirectToPage();
+    }
 
     public async Task<IActionResult> OnPostLoadAsync(string key, CancellationToken ct)
     {

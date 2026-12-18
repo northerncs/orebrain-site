@@ -1,0 +1,287 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.Index.Strtree;
+using NetTopologySuite.Operation.Distance;
+using OreBrain.Data;
+
+namespace OreBrain.Services;
+
+/// <summary>
+/// The first "where to look" heat map (FIRST DRAFT, 2026-12-18), for the Kirkland Lake–Larder Lake belt only, from public data already
+/// loaded (Services/PublicGeo.cs). Deliberately simple and transparent: "weights of evidence", the classic prospectivity method.
+/// <list type="bullet">
+/// <item>The belt is cut into 250 m cells. Each cell gets six pieces of evidence: its bedrock group, distance to the nearest mapped fault,
+/// distance to the nearest rock contact, MDI showings within 1 km, drill holes within 500 m, and how many assessment-work areas cover it.</item>
+/// <item>Cells at known gold mines and deposits (MDI) are the "yes" examples. For every class of evidence the weight is
+/// ln(share of deposit cells in that class / share of other cells in that class): positive = deposits are found there more often.</item>
+/// <item>A cell's score is the sum of its six weights; the map shows its rank in the belt. The "why" stored per cell is those six weights.</item>
+/// <item>Held-out check: 30% of the deposits are hidden, the weights are learned from the rest, and we see where the hidden ones rank.</item>
+/// </list>
+/// Known limits (said on the map too): drilling and assessment work follow known mines, so they partly measure "already explored";
+/// the six pieces are not independent; MDI coordinates and the 1:250 000 geology are coarse. A first draft to show the idea.
+/// </summary>
+public static class Prospect
+{
+    public const double W = -80.45, E = -79.45, S = 47.95, N = 48.30, CellKm = 0.25;
+    public const string AreaName = "Kirkland Lake–Larder Lake belt";
+    static readonly double Lat0 = (S + N) / 2, Kx = 111.32 * Math.Cos(Lat0 * Math.PI / 180), Ky = 110.57;
+    static readonly GeometryFactory Gf = new();
+    static readonly string[] DepositStatus = ["Producing Mine", "Past Producing Mine", "Past Producing Mine (Low Tonnage)", "Deposit"];
+    public static readonly Dictionary<string, string> RockNames = new()
+    {
+        ["maficvolc"] = "Mafic–intermediate volcanic (greenstone)", ["felsicvolc"] = "Felsic volcanic", ["ultramafic"] = "Ultramafic",
+        ["ironfm"] = "Iron formation", ["maficintr"] = "Mafic–intermediate intrusive", ["alkalic"] = "Alkalic / syenite", ["granitic"] = "Granitic intrusive",
+        ["gneiss"] = "Gneiss, migmatite", ["sediment"] = "Sedimentary (Precambrian)", ["paleozoic"] = "Paleozoic and younger", ["other"] = "Other rock", ["none"] = "No bedrock mapped",
+    };
+    static readonly SemaphoreSlim Gate = new(1, 1);
+
+    static Coordinate P(double lon, double lat) => new((lon - W) * Kx, (lat - S) * Ky);
+    static Geometry Proj(Geometry g)
+    {
+        var c = g.Copy();
+        c.Apply(new ToKm());
+        c.GeometryChanged();
+        return c;
+    }
+    sealed class ToKm : ICoordinateSequenceFilter
+    {
+        public bool Done => false; public bool GeometryChanged => true;
+        public void Filter(CoordinateSequence seq, int i) { seq.SetX(i, (seq.GetX(i) - W) * Kx); seq.SetY(i, (seq.GetY(i) - S) * Ky); }
+    }
+
+    sealed record Cell(int Col, int Row, double Lat, double Lon, string[] Cls);
+    static readonly string[] Features = ["Rock", "Fault", "Contact", "Showings", "Drilling", "Assessment work"];
+
+    /// <summary>Builds a new run, makes it the current one, and returns a plain-words report.</summary>
+    public static async Task<string> BuildAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var t0 = DateTime.UtcNow;
+            double dLon = CellKm / Kx, dLat = CellKm / Ky;
+            int cols = (int)Math.Ceiling((E - W) / dLon), rows = (int)Math.Ceiling((N - S) / dLat);
+            var env = new Envelope(W - 0.05, E + 0.05, S - 0.05, N + 0.05);
+
+            // ---- evidence sources, projected to km ----
+            var rockTree = new STRtree<(Geometry G, Geometry Edge, string Grp)>();
+            foreach (var b in await db.OgsBedrocks.AsNoTracking().Select(x => new { x.Shape, x.Group }).ToListAsync(ct))
+                if (b.Shape is not null && b.Shape.EnvelopeInternal.Intersects(env)) { var g = Proj(b.Shape); rockTree.Insert(g.EnvelopeInternal, (g, g.Boundary, b.Group)); }
+            var faultTree = new STRtree<Geometry>();
+            foreach (var f in await db.OgsFaults.AsNoTracking().Select(x => x.Shape).ToListAsync(ct))
+                if (f is not null && f.EnvelopeInternal.Intersects(env)) { var g = Proj(f); faultTree.Insert(g.EnvelopeInternal, g); }
+            var mdi = await db.MdiOccurrences.AsNoTracking().Where(m => m.Lon >= env.MinX && m.Lon <= env.MaxX && m.Lat >= env.MinY && m.Lat <= env.MaxY)
+                .Select(m => new { m.MdiId, m.Name, m.Status, m.Primary, m.Lat, m.Lon }).ToListAsync(ct);
+            var deposits = mdi.Where(m => DepositStatus.Contains(m.Status) && (m.Primary ?? "").Contains("Gold") && m.Lon is >= W and <= E && m.Lat is >= S and <= N).ToList();
+            var depIds = deposits.Select(d => d.MdiId).ToHashSet();
+            var deps = deposits.Select(d => (Lon: d.Lon, Lat: d.Lat)).ToList();
+            var showTree = new STRtree<Coordinate>();
+            foreach (var m in mdi.Where(m => !depIds.Contains(m.MdiId))) { var c = P(m.Lon, m.Lat); showTree.Insert(new Envelope(c), c); }
+            var drillTree = new STRtree<Coordinate>();
+            foreach (var d in await db.DrillHoles.AsNoTracking().Where(d => d.Lon >= env.MinX && d.Lon <= env.MaxX && d.Lat >= env.MinY && d.Lat <= env.MaxY)
+                         .Select(d => new { d.Lon, d.Lat }).ToListAsync(ct)) { var c = P(d.Lon, d.Lat); drillTree.Insert(new Envelope(c), c); }
+            var afriTree = new STRtree<Geometry>();
+            foreach (var a in await db.AssessmentFiles.AsNoTracking()
+                         .Where(a => a.MinLon <= env.MaxX && a.MaxLon >= env.MinX && a.MinLat <= env.MaxY && a.MaxLat >= env.MinY && a.MaxLon - a.MinLon < 0.5)
+                         .Select(a => a.Shape).ToListAsync(ct))
+                if (a is not null) { var g = Proj(a); if (!g.IsValid) g = g.Buffer(0); afriTree.Insert(g.EnvelopeInternal, g); }
+
+            // ---- the cells and their evidence classes ----
+            var cells = new List<Cell>(cols * rows);
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                {
+                    double lon = W + (c + 0.5) * dLon, lat = N - (r + 0.5) * dLat;
+                    var pc = P(lon, lat); var pt = Gf.CreatePoint(pc);
+                    var near = new Envelope(pc); near.ExpandBy(3);
+                    var rock = rockTree.Query(new Envelope(pc)).FirstOrDefault(x => x.G.Contains(pt));
+                    double fault = faultTree.Query(near).Select(g => DistanceOp.Distance(g, pt)).DefaultIfEmpty(9).Min();
+                    double contact = rock.Edge is null ? 9 : DistanceOp.Distance(rock.Edge, pt);
+                    var e1 = new Envelope(pc); e1.ExpandBy(1);
+                    int shows = showTree.Query(e1).Count(x => x.Distance(pc) <= 1);
+                    var e5 = new Envelope(pc); e5.ExpandBy(0.5);
+                    int drill = drillTree.Query(e5).Count(x => x.Distance(pc) <= 0.5);
+                    int afri = afriTree.Query(new Envelope(pc)).Count(g => g.Contains(pt));
+                    cells.Add(new Cell(c, r, lat, lon,
+                    [
+                        rock.Grp ?? "none",
+                        fault < 0.5 ? "Under 0.5 km from a fault" : fault < 1 ? "0.5–1 km from a fault" : fault < 2 ? "1–2 km from a fault" : "Over 2 km from a fault",
+                        contact < 0.25 ? "Under 250 m from a rock contact" : contact < 0.75 ? "250–750 m from a rock contact" : "Over 750 m from a rock contact",
+                        shows == 0 ? "No other showings within 1 km" : shows == 1 ? "1 other showing within 1 km" : shows < 5 ? "2–4 other showings within 1 km" : "5+ other showings within 1 km",
+                        drill == 0 ? "No drill holes within 500 m" : drill < 10 ? "1–9 drill holes within 500 m" : drill < 50 ? "10–49 drill holes within 500 m" : "50+ drill holes within 500 m",
+                        afri <= 2 ? "0–2 assessment-work areas" : afri < 10 ? "3–9 assessment-work areas" : "10+ assessment-work areas",
+                    ]));
+                }
+
+            // deposit cells: within 250 m of a known gold mine or deposit
+            HashSet<int> DepCells(List<(double Lon, double Lat)> list)
+            {
+                var set = new HashSet<int>();
+                foreach (var d in list)
+                {
+                    var dc = P(d.Lon, d.Lat);
+                    for (int i = 0; i < cells.Count; i++)
+                    {
+                        var c = cells[i]; var cc = P(c.Lon, c.Lat);
+                        if (Math.Abs(cc.X - dc.X) <= 0.4 && Math.Abs(cc.Y - dc.Y) <= 0.4 && cc.Distance(dc) <= 0.25 + 0.177) set.Add(i);
+                    }
+                }
+                return set;
+            }
+            Dictionary<string, double>[] Learn(HashSet<int> yes)
+            {
+                var w = new Dictionary<string, double>[Features.Length];
+                for (int f = 0; f < Features.Length; f++)
+                {
+                    var classes = cells.Select(c => c.Cls[f]).Distinct().ToList();
+                    int nYes = yes.Count, nNo = cells.Count - yes.Count, k = classes.Count;
+                    w[f] = classes.ToDictionary(cl => cl, cl =>
+                    {
+                        int a = 0, b = 0;
+                        for (int i = 0; i < cells.Count; i++) if (cells[i].Cls[f] == cl) { if (yes.Contains(i)) a++; else b++; }
+                        return Math.Round(Math.Log(((a + 0.5) / (nYes + 0.5 * k)) / ((b + 0.5) / (nNo + 0.5 * k))), 2);
+                    });
+                }
+                return w;
+            }
+            double[] Score(Dictionary<string, double>[] w) => cells.Select(c => Enumerable.Range(0, Features.Length).Sum(f => w[f][c.Cls[f]])).ToArray();
+            double[] Pct(double[] s)
+            {
+                var sorted = s.OrderBy(x => x).ToArray();
+                return s.Select(x => Math.Round(100.0 * LowerBound(sorted, x) / sorted.Length, 1)).ToArray();
+            }
+
+            // ---- held-out check: hide 30% of the deposits ----
+            var rnd = new Random(18);
+            var shuffled = deps.OrderBy(_ => rnd.Next()).ToList();
+            int nTest = (int)Math.Round(shuffled.Count * 0.3);
+            var test = shuffled.Take(nTest).ToList(); var train = shuffled.Skip(nTest).ToList();
+            var pctTest = Pct(Score(Learn(DepCells(train))));
+            var testPct = test.Select(d =>
+            {
+                int c = Math.Clamp((int)((d.Lon - W) / dLon), 0, cols - 1), r = Math.Clamp((int)((N - d.Lat) / dLat), 0, rows - 1);
+                return pctTest[r * cols + c];
+            }).OrderByDescending(x => x).ToList();
+            // the same check with geology alone (rock, fault, contact): drilling, showings and assessment work cluster at known mines,
+            // so this second number is the fairer test of whether the rocks themselves point the way
+            var wTrain = Learn(DepCells(train));
+            var geoScore = cells.Select(c => Enumerable.Range(0, 3).Sum(f => wTrain[f][c.Cls[f]])).ToArray();
+            var pctGeo = Pct(geoScore);
+            var geoPct = test.Select(d =>
+            {
+                int c = Math.Clamp((int)((d.Lon - W) / dLon), 0, cols - 1), r = Math.Clamp((int)((N - d.Lat) / dLat), 0, rows - 1);
+                return pctGeo[r * cols + c];
+            }).ToList();
+            string check = testPct.Count == 0 ? "No deposits to hold out." :
+                $"Held-out check: {test.Count} of the {deposits.Count} known gold mines and deposits were hidden and the weights learned from the other {train.Count}. " +
+                $"{testPct.Count(p => p >= 90)} of the {test.Count} hidden ones fall in the top 10% of the belt, {testPct.Count(p => p >= 80)} in the top 20% " +
+                $"(median rank: top {100 - Median(testPct):0}%). By chance it would be about 1 in 10 and 1 in 5. " +
+                $"That is flattered by drilling and showings, which cluster at known mines. With geology alone (rock, fault, contact), " +
+                $"{geoPct.Count(p => p >= 90)} of {test.Count} fall in the top 10% and {geoPct.Count(p => p >= 80)} in the top 20% (median rank: top {100 - Median(geoPct):0}%).";
+
+            // ---- final model on all deposits ----
+            var yesAll = DepCells(deps);
+            var weights = Learn(yesAll);
+            var score = Score(weights); var pct = Pct(score);
+            await db.ProspectRuns.Where(r => r.Current).ExecuteUpdateAsync(u => u.SetProperty(r => r.Current, false), ct);
+            var run = new ProspectRun
+            {
+                Area = AreaName, West = W, South = S, East = E, North = N, CellM = CellKm * 1000, Cols = cols, Rows = rows, Deposits = deposits.Count,
+                Weights = JsonSerializer.Serialize(Enumerable.Range(0, Features.Length).ToDictionary(f => Features[f], f => weights[f].OrderByDescending(x => x.Value).ToDictionary(x => Label(f, x.Key), x => x.Value))),
+                Check = check, Current = true,
+            };
+            db.ProspectRuns.Add(run);
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.AutoDetectChangesEnabled = false;
+            var batch = new List<ProspectCell>(5000);
+            for (int i = 0; i < cells.Count; i++)
+            {
+                var c = cells[i];
+                var why = Enumerable.Range(0, Features.Length).Select(f => new { f = Features[f], c = Label(f, c.Cls[f]), w = weights[f][c.Cls[f]] }).OrderByDescending(x => Math.Abs(x.w));
+                batch.Add(new ProspectCell { RunId = run.Id, Col = c.Col, Row = c.Row, Lat = Math.Round(c.Lat, 5), Lon = Math.Round(c.Lon, 5), Score = Math.Round(score[i], 3), Pct = pct[i], Why = JsonSerializer.Serialize(why) });
+                if (batch.Count == 5000) { db.ProspectCells.AddRange(batch); await db.SaveChangesAsync(ct); db.ChangeTracker.Clear(); batch.Clear(); }
+            }
+            db.ProspectCells.AddRange(batch); await db.SaveChangesAsync(ct); db.ChangeTracker.Clear();
+            db.ChangeTracker.AutoDetectChangesEnabled = true;
+            Png.Clear();
+            return $"Heat map run {run.Id}: {cells.Count:N0} cells ({cols}×{rows}, {CellKm * 1000:0} m), learned from {deposits.Count} known gold mines and deposits, " +
+                   $"{(DateTime.UtcNow - t0).TotalSeconds:N0} s. {check}";
+        }
+        finally { db.ChangeTracker.AutoDetectChangesEnabled = true; Gate.Release(); }
+    }
+
+    static string Label(int f, string cls) => f == 0 ? RockNames.GetValueOrDefault(cls, cls) : cls;
+    static int LowerBound(double[] a, double x) { int lo = 0, hi = a.Length; while (lo < hi) { int m = (lo + hi) / 2; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
+    static double Median(List<double> l) { var s = l.OrderBy(x => x).ToList(); return s.Count == 0 ? 0 : s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2; }
+
+    // ---------- serving ----------
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> Png = new();
+
+    /// <summary>The run as one small picture: a pixel per cell, coloured by rank (bottom 60% clear). Leaflet stretches it over the belt.</summary>
+    static async Task<byte[]> PngAsync(AppDbContext db, ProspectRun run)
+    {
+        if (Png.TryGetValue(run.Id, out var b)) return b;
+        var px = new byte[run.Cols * run.Rows * 4];
+        foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Pct }).ToListAsync())
+        {
+            var (r, g, bl, a) = Colour(c.Pct);
+            int i = (c.Row * run.Cols + c.Col) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = bl; px[i + 3] = a;
+        }
+        return Png[run.Id] = EncodePng(run.Cols, run.Rows, px);
+    }
+    public static (byte, byte, byte, byte) Colour(double pct) => pct switch
+    {
+        >= 99 => (128, 0, 38, 235), >= 95 => (210, 30, 30, 215), >= 90 => (245, 110, 30, 195), >= 80 => (250, 175, 50, 160),
+        >= 60 => (255, 235, 120, 90), _ => (0, 0, 0, 0),
+    };
+
+    static byte[] EncodePng(int w, int h, byte[] rgba)
+    {
+        using var ms = new MemoryStream();
+        ms.Write([137, 80, 78, 71, 13, 10, 26, 10]);
+        void Chunk(string type, byte[] data)
+        {
+            var len = BitConverter.GetBytes(data.Length); Array.Reverse(len); ms.Write(len);
+            var td = System.Text.Encoding.ASCII.GetBytes(type).Concat(data).ToArray(); ms.Write(td);
+            var crc = BitConverter.GetBytes(Crc(td)); Array.Reverse(crc); ms.Write(crc);
+        }
+        var hdr = new byte[13];
+        void Be(int o, int v) { hdr[o] = (byte)(v >> 24); hdr[o + 1] = (byte)(v >> 16); hdr[o + 2] = (byte)(v >> 8); hdr[o + 3] = (byte)v; }
+        Be(0, w); Be(4, h); hdr[8] = 8; hdr[9] = 6;
+        Chunk("IHDR", hdr);
+        using (var raw = new MemoryStream())
+        {
+            using (var z = new ZLibStream(raw, CompressionLevel.Optimal, leaveOpen: true))
+                for (int y = 0; y < h; y++) { z.WriteByte(0); z.Write(rgba, y * w * 4, w * 4); }
+            Chunk("IDAT", raw.ToArray());
+        }
+        Chunk("IEND", []);
+        return ms.ToArray();
+    }
+    static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(n => { uint c = (uint)n; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; return c; }).ToArray();
+    static uint Crc(byte[] d) { uint c = 0xFFFFFFFF; foreach (var x in d) c = CrcTable[(c ^ x) & 0xFF] ^ (c >> 8); return c ^ 0xFFFFFFFF; }
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/api/geo/prospect", async (AppDbContext db) =>
+            await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is { } r
+                ? Results.Json(new { r.Id, r.Area, bounds = new[] { new[] { r.South, r.West }, new[] { r.North, r.East } }, r.CellM, r.Deposits, r.Check, created = r.CreatedUtc, png = $"/api/geo/prospect/{r.Id}.png" })
+                : Results.NotFound()).RequireAuthorization("DataRoom");
+        app.MapGet("/api/geo/prospect/{id:int}.png", async (int id, AppDbContext db, HttpContext h) =>
+        {
+            if (await db.ProspectRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id) is not { } run) return Results.NotFound();
+            h.Response.Headers.CacheControl = "private, max-age=3600";
+            return Results.Bytes(await PngAsync(db, run), "image/png");
+        }).RequireAuthorization("DataRoom");
+        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, AppDbContext db) =>
+        {
+            if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } run) return Results.NotFound();
+            if (lon < run.West || lon > run.East || lat < run.South || lat > run.North) return Results.NoContent();
+            int col = (int)((lon - run.West) / ((run.East - run.West) / run.Cols)), row = (int)((run.North - lat) / ((run.North - run.South) / run.Rows));
+            var cell = await db.ProspectCells.AsNoTracking().FirstOrDefaultAsync(c => c.RunId == run.Id && c.Col == col && c.Row == row);
+            return cell is null ? Results.NoContent() : Results.Json(new { cell.Pct, cell.Score, why = JsonDocument.Parse(cell.Why).RootElement, run.Deposits, run.Check, run.CellM });
+        }).RequireAuthorization("DataRoom");
+    }
+}

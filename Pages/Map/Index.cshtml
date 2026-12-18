@@ -95,6 +95,7 @@ else
     // Ontario first, then the set's own ground (ore-brain-plan.md §2 step 1); a click on a list row zooms to that property
     var ON = [[41.6, -95.2], [56.9, -74.3]];
     var map = L.map('obmap', { zoomSnap: 0.5, minZoom: 4, maxBounds: [[38, -102], [60, -68]] }).fitBounds(ON);
+    window.obMap = map;   // for screenshots and checks
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
     }).addTo(map);
@@ -122,7 +123,7 @@ else
     var mdi = L.geoJSON(null, { pane: 'mdi', renderer: canvas, pointToLayer: function (f, ll) {
       var p = f.properties; return L.circleMarker(ll, { pane: 'mdi', renderer: canvas, radius: p.big ? 4.5 : 3, color: '#fff', weight: p.big ? 1 : .5, fillColor: MDI[p.s] || '#555', fillOpacity: .95 });
     } });
-    bedrock.on('click', function (e) {
+    bedrock.on('click', function (e) { L.DomEvent.stopPropagation(e); if (heatAt(e.latlng)) return;
       var id = e.layer.feature.properties.id;
       var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
       fetch('/api/geo/bedrock/' + id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
@@ -131,9 +132,9 @@ else
           (d.province && d.province.trim() ? '<br><small>Province: ' + esc(d.province) + '</small>' : '') + '<br><small>Map unit ' + esc(d.typeAll || '') + '</small>' + cite('bedrock') + '</div>');
       });
     });
-    faults.on('click', function (e) { var p = e.layer.feature.properties;
+    faults.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties;
       L.popup().setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.t || 'Fault') + '</b>' + (p.l ? '<br>' + esc(p.l) : '') + cite('faults') + '</div>').openOn(map); });
-    mdi.on('click', function (e) { var p = e.layer.feature.properties;
+    mdi.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties;
       L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.n || p.id) + '</b><br>' + esc(p.s || '') + (p.c ? '<br>' + esc(p.c) : '') +
         (p.c2 ? '<br><small>Also: ' + esc(p.c2) + '</small>' : '') + (p.tw ? '<br><small>' + esc(p.tw) + ' township</small>' : '') +
         '<br><small>' + esc(p.id) + (p.link ? ' · <a href="' + esc(p.link) + '" target="_blank" rel="noopener">MDI record</a>' : '') + '</small>' + cite('mdi') + '</div>').openOn(map); });
@@ -146,7 +147,7 @@ else
       return L.circleMarker(ll, { pane: 'drill', renderer: canvas, radius: 2.5, color: '#000', weight: .6, fillColor: '#ffe600', fillOpacity: .9 });
     } });
     function rec(link, label) { return link ? ' · <a href="' + esc(link) + '" target="_blank" rel="noopener">' + label + '</a>' : ''; }
-    drill.on('click', function (e) {
+    drill.on('click', function (e) { L.DomEvent.stopPropagation(e);
       var pop = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
       fetch('/api/geo/drill/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
         pop.setContent('<div class="ob-pop"><b>Drill hole ' + esc(d.companyHoleId || d.id) + '</b>' + (d.year ? ' (' + d.year + ')' : '') +
@@ -156,7 +157,7 @@ else
           '<br><small>Hole ' + d.id + rec(d.infoLink, 'Drill-hole record') + (d.techId ? ' · from assessment file ' + esc(d.techId) : '') + '</small>' + cite('drill') + '</div>');
       });
     });
-    afri.on('click', function (e) {
+    afri.on('click', function (e) { L.DomEvent.stopPropagation(e);
       var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
       fetch('/api/geo/afri/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (a) {
         var yrs = a.yearFrom && a.yearTo && a.yearFrom !== a.yearTo ? a.yearFrom + '–' + a.yearTo : (a.yearTo || a.yearFrom || '');
@@ -166,8 +167,33 @@ else
           (a.township ? '<br><small>' + esc(a.township) + ' township</small>' : '') + '<br><small>' + esc(a.submissionType || '') + rec(a.infoLink, 'Report and PDFs on GeologyOntario') + '</small>' + cite('afri') + '</div>');
       });
     });
+    // ---- first-draft "where to look" heat map (Services/Prospect.cs): one small picture over the belt; a click explains the cell ----
+    map.createPane('heat'); map.getPane('heat').style.zIndex = 355;
+    var heat = L.layerGroup(), heatRun = null;
+    fetch('/api/geo/prospect', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d) return; heatRun = d;
+      heat.addLayer(L.imageOverlay(d.png, d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }));
+      heat.addLayer(L.rectangle(d.bounds, { pane: 'heat', color: '#800026', weight: 1, dashArray: '5 4', fill: false, interactive: false }));
+    });
+    function heatAt(ll) {
+      if (!heatRun || !map.hasLayer(heat) || !L.latLngBounds(heatRun.bounds).contains(ll)) return false;
+      var pop = L.popup({ maxWidth: 340 }).setLatLng(ll).setContent('Loading…').openOn(map);
+      fetch('/api/geo/prospect/at?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5), { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (c) {
+        if (!c) { pop.setContent('Outside the heat-map area.'); return; }
+        var top = Math.max(0.1, 100 - c.pct);
+        var rows = c.why.map(function (w) { return '<tr><td>' + esc(w.c) + '</td><td style="text-align:right;color:' + (w.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (w.w > 0 ? '+' : '') + w.w.toFixed(2) + '</td></tr>'; }).join('');
+        pop.setContent('<div class="ob-pop"><b>Where to look: top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 5px;font-size:11px">FIRST DRAFT</span>' +
+          '<br><small>This ' + Math.round(c.cellM) + ' m cell scores ' + c.score.toFixed(2) + '. Each line is one piece of public evidence: plus = known gold deposits in this belt are found with it more often than not.</small>' +
+          '<table style="width:100%;font-size:12px;margin-top:4px">' + rows + '</table>' +
+          '<span class="src">Learned from ' + c.deposits + ' known gold mines and deposits (MDI) using the bedrock, faults, showings, drill holes and assessment-work layers. ' + esc(c.check) +
+          ' Drilling and assessment work follow known mines, so they partly measure "already explored". A first draft to show the idea, not advice.</span></div>');
+      });
+      return true;
+    }
+    map.on('click', function (e) { heatAt(e.latlng); });
     var overlays = { 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi,
-      'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill };
+      'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill,
+      'Where to look – FIRST DRAFT (KL–LL belt)': heat };
     bedrock.addTo(map); faults.addTo(map); mdi.addTo(map); drill.addTo(map);   // assessment areas start off (busy); one tick shows them
     L.control.layers(null, overlays, { collapsed: false, position: 'topright' }).addTo(map);
     var legend = L.control({ position: 'bottomleft' });
@@ -175,7 +201,7 @@ else
       var d = L.DomUtil.create('div', 'ob-legend');
       d.innerHTML = '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
         '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
-        '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
+        '<b>Where to look (first draft)</b>' + [['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']].map(function (x) { return '<i style="background:' + x[0] + '"></i>' + x[1]; }).join('<br>') + '<br>' + '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
         '<br><small>Prospects and showings appear from city scale, assessment areas and drill holes from township scale.</small>';
       L.DomEvent.disableClickPropagation(d); return d;
     };

@@ -25,6 +25,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<MdiOccurrence> MdiOccurrences => Set<MdiOccurrence>();
     public DbSet<DrillHole> DrillHoles => Set<DrillHole>();
     public DbSet<AssessmentFile> AssessmentFiles => Set<AssessmentFile>();
+    public DbSet<ProspectRun> ProspectRuns => Set<ProspectRun>();
+    public DbSet<ProspectCell> ProspectCells => Set<ProspectCell>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
