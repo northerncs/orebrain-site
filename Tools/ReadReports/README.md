@@ -7,3 +7,6 @@ Ask Claude Code in this repo: "read the next batch of reports with Tools/ReadRep
 4. `python load_reads.py App_Data/reads/<run>/<model> --run <run> --model <model>` loads SourceDocs / SourcePages / Facts (IsTest unless `--live`).
 5. `python compare.py <folder A> <folder B> -v` shows where two readers disagree; settle those on the page itself.
 Check the plan's weekly % before and after, and stop well short of the limit: it is shared with all of Graham's other Claude work.
+
+**Known limit (2026-12-18):** Haiku puts values on the wrong row when typed assay columns drift, and the prompt does not cure it. Re-read drill logs that
+have gold values, and poor scans, with Sonnet before using them.
