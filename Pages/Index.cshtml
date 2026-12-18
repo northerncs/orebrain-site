@@ -1,0 +1,15 @@
+@page
+@{
+    // Placeholder home page (2026-12-18). The real public front page – what Ore Brain is, screenshots or a short video, a contact
+    // button, nothing on how it is built – is step 6 of the handoff (Knowledge Base\2026-12-17-handoff.md).
+    var ss = OreBrain.Services.SiteSettings.Now;
+    ViewData["Title"] = ss.SiteName;
+}
+<section class="hero">
+  <div class="wrap">
+    <h1>@ss.SiteName</h1>
+    <p class="lead">@ss.Tagline</p>
+    <p class="muted">Coming soon. This site is private and under construction.</p>
+    @if (User.Identity?.IsAuthenticated != true) { <p><a class="btn gold" href="/Account/Login">Sign in</a></p> }
+  </div>
+</section>

@@ -1,0 +1,336 @@
+@page
+@* Admin › Requests (phase 1 + 2, 2026-10-22; rebuilt 2026-10-23 from the owner's approved mock-up; a ticket with a conversation
+   since 2026-10-27): Services/UserRequests.cs *@
+@model OreBrain.Pages.Admin.RequestsModel
+@using OreBrain.Services
+@{
+    ViewData["Title"] = "Requests – Admin – Ore Brain";
+    string E(DateTime utc) => SiteTime.ToEastern(utc).ToString("MMM d, yyyy h:mm tt");
+    string Ago(DateTime utc)
+    {
+        var t = DateTime.UtcNow - utc;
+        return t.TotalMinutes < 60 ? $"{Math.Max(1, (int)t.TotalMinutes)} min" : t.TotalHours < 24 ? $"{(int)t.TotalHours} h"
+             : t.TotalDays < 60 ? $"{(int)t.TotalDays} d" : SiteTime.ToEastern(utc).ToString("MMM d");
+    }
+    string Icon(string kind) => kind switch { "feature" => "💡", "problem" => "⚠️", _ => "❓" };
+    string St(string s) => "rq-st rq-" + s;
+    // trust flag (owner 2026-11-04: "Admin is us – high trust. Investor not us – question it")
+    Microsoft.AspNetCore.Html.IHtmlContent Trust(string role) => Html.Raw(role switch
+    {
+        "Owner" => "<b class=\"rq-trust hi\" title=\"Sent by us (Admin) – high trust\">Admin · high trust</b>",
+        "Partner" => "<b class=\"rq-trust lo\" title=\"Not us – check every claim before acting on it\">Investor · question it</b>",
+        _ => "<b class=\"rq-trust pub\" title=\"A public visitor – not us; check every claim before acting on it\">Public · question it</b>",
+    });
+    string Pic(UserRequests.Row x, string n) => $"/Admin/Requests?handler=Picture&id={x.Id}&name={Uri.EscapeDataString(n)}";
+    string FileIcon(string n) => System.IO.Path.GetExtension(n).ToLowerInvariant() switch
+    {
+        ".pdf" => "📕", ".doc" or ".docx" => "📝", ".xls" or ".xlsx" or ".csv" => "📊", ".ppt" or ".pptx" => "📽", ".zip" => "🗜", _ => "📄",
+    };
+    string Preview(string s) { s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim(); return s.Length > 140 ? s[..140] + "…" : s; }
+    string ListUrl(string? show = null, string? type = null, bool keepType = true) =>
+        "/Admin/Requests?" + string.Join("&", new[] {
+            (show ?? Model.Filter) is var f && f != "open" ? "show=" + f : null,
+            Model.Query is { } q ? "q=" + Uri.EscapeDataString(q) : null,
+            (keepType ? type ?? Model.Type : type) is { } t ? "type=" + t : null }.Where(x => x is not null));
+}
+<style>
+  /* trust flag (owner 2026-11-04): Admin = us, high trust; Investor and Public = not us, question it */
+  .rq-trust{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-right:4px;font-style:normal;white-space:nowrap}
+  .rq-trust.hi{background:#1f6f3a;color:#fff} .rq-trust.lo{background:#b26a00;color:#fff} .rq-trust.pub{background:#6b6b6b;color:#fff}
+  .rq-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 6px}
+  .rq-bar input[type=search]{flex:1;min-width:200px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;font:inherit}
+  .rq-bar select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;font:inherit}
+  .rq-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+  .rq-chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:16px;padding:3px 11px;font-size:14px;color:inherit;text-decoration:none}
+  .rq-chip:hover{border-color:var(--gold)}.rq-chip[aria-current]{border-color:var(--gold);box-shadow:inset 0 -2px 0 var(--gold);font-weight:500}
+  .rq-chip small{color:var(--muted)}
+  .rq-list{list-style:none;padding:0;margin:0}
+  .rq-row{display:grid;grid-template-columns:22px 24px minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:9px 6px}
+  .rq-row:hover,.rq-row:focus-within{background:var(--panel)}
+  .rq-row a.rq-main{color:inherit;text-decoration:none;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}.rq-row a.rq-main b{flex:0 1 auto;max-width:60%;overflow:hidden;text-overflow:ellipsis}.rq-row a.rq-main:hover b{color:var(--gold-d)}
+  .rq-row .rq-st{flex:none;margin-left:0}
+  .rq-row .rq-prev{flex:1;min-width:0;color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rq-ico{font-size:18px;text-align:center}
+  .rq-side{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;white-space:nowrap}
+  .rq-side img{width:38px;height:28px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+  .rq-st{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;margin-left:6px;vertical-align:2px;background:#e8e8e8;color:#333}
+  .rq-new{background:#FFF4DC;color:#7a5200}.rq-reviewing{background:#e3eefc;color:#0c447c}.rq-in-progress{background:#ece9fd;color:#3c3489}
+  .rq-replied{background:#fde2d2;color:#8a2e00}.rq-completed{background:#e6f3dc;color:#27500a}.rq-declined{background:#eee;color:#555}
+  .rq-waiting{background:#e0f2f1;color:#00564f}.rq-on-hold{background:#f3e5d0;color:#6b4300}.rq-closed{background:#dcdcdc;color:#333}
+  .rq-bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0;font-size:14px;color:var(--muted)}
+  .rq-two{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:18px;align-items:start;margin-top:10px}
+  .rq-card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .rq-aside{position:sticky;top:72px;display:flex;flex-direction:column;gap:14px}
+  .rq-body{white-space:pre-wrap;background:rgba(127,127,127,.08);border-radius:6px;padding:10px 12px;margin:8px 0 0}
+  .rq-fmt{margin-top:6px;font-size:14px}.rq-mdprev{margin-top:8px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:6px;max-height:420px;overflow:auto;color:#1f2933}
+  .rq-h{font:500 13px Oswald,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 6px}
+  .rq-stats{display:flex;gap:6px;flex-wrap:wrap}
+  .rq-stats label{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:16px;padding:3px 10px;font-size:14px;cursor:pointer}
+  .rq-stats input{position:absolute;opacity:0;pointer-events:none}
+  .rq-stats label:has(input:checked){border-color:var(--gold);background:rgba(242,193,78,.15);font-weight:500}
+  .rq-stats label:has(input:focus-visible){outline:2px solid var(--gold)}
+  .rq-aside textarea,.rq-aside input[type=text],.rq-aside select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg,transparent);color:inherit;font:inherit}
+  .rq-btns{display:flex;gap:8px;margin-top:10px}.rq-btns .btn{flex:1}
+  .rq-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px}
+  .rq-hist{list-style:none;padding:0;margin:0;font-size:14px}.rq-hist li{border-left:2px solid var(--line);padding:2px 0 8px 10px}
+  @@media (max-width:1150px){.rq-two{grid-template-columns:1fr}.rq-aside{position:static}}
+</style>
+<section class="wrap admin">
+  <h2>Requests</h2>
+  @if (Model.Flash is { } f) { <p class="ok">@f</p> }
+
+  @if (Model.Open is { } r)
+  {
+    <div class="rq-nav">
+      <a href="@ListUrl()">← All requests</a>
+      <span>
+        @if (Model.PrevId is { } pv) { <a href="/Admin/Requests?id=@pv" title="Newer open request">‹ Newer</a> }
+        @if (Model.PrevId is not null && Model.NextId is not null) { <text> · </text> }
+        @if (Model.NextId is { } nx) { <a href="/Admin/Requests?id=@nx" title="Older open request">Older ›</a> }
+      </span>
+    </div>
+    <div class="rq-two">
+      <div class="rq-card">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+          <div><span class="muted">@Icon(r.Kind) @UserRequests.KindLabel(r.Kind) · #@r.Id</span>
+            <h3 style="margin:2px 0 0">@r.Subject</h3></div>
+          <span class="@St(r.Status)">@UserRequests.StatusLabel(r.Status)</span>
+        </div>
+        <p class="muted" style="margin:6px 0 0">@Trust(r.Role) @r.UserName (@r.Role)@if (r.UserEmail is { } em) { <text> · </text><a href="mailto:@em?subject=@Uri.EscapeDataString("Re: " + r.Subject)" data-same-tab>@em</a> }@if (r.UserPhone is { Length: > 0 } ph) { <text> · </text><a href="tel:@RequestEmails.Tel(ph)" data-same-tab>@ph</a> }
+          · @E(r.CreatedUtc) · @(r.EmailSent ? "emailed to the owners" : "not emailed (mail is off) – this page is the record")</p>
+        <div class="rq-body">@r.Body</div>
+        @if (r.Role == "Public")
+        {
+          <p class="note-box" style="margin-top:10px">A public visitor (not signed in) – your reply is emailed to them, with a private link to read the conversation and answer.</p>
+        }
+
+        @if (UserRequests.PictureList(r).Any())
+        {
+          <div class="rq-h">Attachments</div>
+          <partial name="_RequestFiles" model="(r, true)" />
+        }
+
+        @if (Model.Messages.Count > 1 || Model.Messages.FirstOrDefault()?.FromOwner == true)
+        {
+          <div class="rq-h">Conversation</div>
+          var oid = r.Id;
+          Func<string, string> msgFile = n => $"/Admin/Requests?handler=Picture&id={oid}&name={Uri.EscapeDataString(n)}";
+          <partial name="_RequestThread" model="new UserRequests.ThreadView(r, Model.Messages, msgFile, true, true)" />
+        }
+        @if (r.Role != "Owner" && !string.IsNullOrWhiteSpace(r.UserEmail) && Model.Messages.LastOrDefault(m => m.FromOwner) is { Emailed: false } unsent)
+        {
+          @* a reply written on the owners' PC and sent up (Deploy & sync › Visitor submissions): not emailed yet *@
+          <form method="post" asp-page-handler="EmailReply" class="rq-unsent" style="margin:6px 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <input type="hidden" name="id" value="@r.Id"><input type="hidden" name="messageId" value="@unsent.Id">
+            <span class="muted">The latest reply (@unsent.Utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")) hasn't been emailed.</span>
+            <button class="btn sm gold">✉ Email this reply to @r.UserEmail</button>
+          </form>
+        }
+
+        <div class="rq-h">Where they were</div>
+        @if (r.MapUrl is not null)
+        {
+          <p style="margin:0 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <a class="btn sm" href="/Admin/Requests?handler=TheirView&id=@r.Id" data-same-tab title="Opens the map exactly as they had it, in the @r.Role view (switch back with the view drop-down)">🗺 Open their view</a>
+            <span>@UserRequests.ViewSummary(r)</span></p>
+          @if (UserRequests.LayersOn(r) is { Count: > 0 } on) { <p class="muted" style="margin:0;font-size:14px">Layers they turned on: @string.Join(", ", on)</p> }
+        }
+        else
+        {
+          <p style="margin:0"><a href="@r.PageUrl" target="_blank" rel="noopener">@(string.IsNullOrWhiteSpace(r.PageTitle) ? r.PageUrl : r.PageTitle)</a> <span class="muted">@r.PageUrl</span></p>
+        }
+
+        @if (Model.Similar.Any())
+        {
+          <div class="rq-h">Similar requests</div>
+          <ul class="rq-hist">
+            @foreach (var (o, score) in Model.Similar)
+            {
+              <li><a href="/Admin/Requests?id=@o.Id">#@o.Id @o.Subject</a> <span class="muted">· @UserRequests.StatusLabel(o.Status) · @score % alike</span></li>
+            }
+          </ul>
+        }
+
+        <div class="rq-h">History</div>
+        <ul class="rq-hist">
+          <li><span class="muted">@E(r.CreatedUtc)</span> · sent by @r.UserName@(r.EmailSent ? ", emailed to the owners" : "")</li>
+          @foreach (var n in Model.Notes)
+          {
+            <li><span class="muted">@E(n.Utc) · @n.Author</span>
+              @if (n.StatusTo is not null) { <b>@UserRequests.StatusLabel(n.StatusFrom ?? "") → @UserRequests.StatusLabel(n.StatusTo)</b> }
+              @if (n.Text is { } t) { <div style="white-space:pre-wrap">@t</div> }</li>
+          }
+        </ul>
+      </div>
+
+      <div class="rq-aside">
+        <form method="post" class="rq-card">
+          <input type="hidden" name="id" value="@r.Id">
+          <div style="font-weight:500;margin-bottom:8px">Answer @if (UserRequests.IsClosed(r.Status)) { <span class="muted" style="font-weight:400">– closed</span> }</div>
+          <div class="rq-stats" role="radiogroup" aria-label="Status">
+            @foreach (var (k, l) in UserRequests.Statuses) { <label><input type="radio" name="status" value="@k" checked="@(k == r.Status)"> @l</label> }
+          </div>
+          @if (r.Role != "Owner")
+          {
+            <div class="rq-h">Reply to the sender <span style="text-transform:none;letter-spacing:0;font-family:inherit">(added to the conversation and emailed, with their link to answer back)</span></div>
+            <select id="kgSaved" aria-label="Insert a saved reply">
+              <option value="">Insert a saved reply…</option>
+              @foreach (var (label, text) in UserRequests.SavedReplies) { <option value="@text">@label</option> }
+            </select>
+            <textarea id="kgReply" name="reply" rows="6" maxlength="@ReplyFormat.MaxLength" style="margin-top:6px" placeholder="Thanks – we're on it."></textarea>
+            <details class="rq-fmt"><summary>Formatting and preview</summary>
+              <p class="muted" style="font-size:13px;margin:6px 0">Start a line with <code>## </code> for a heading, <code>- </code> for a bullet,
+                <code>&gt; </code> for a green answer box, <code>| a | b |</code> for a table row (first row = header; a bold first cell tints the row);
+                <code>**bold**</code> anywhere. The email and My requests show it like this:</p>
+              <button type="button" class="btn sm line" id="kgPrevBtn">Refresh preview</button>
+              <div id="kgPreview" class="rq-mdprev"></div>
+            </details>
+            <label style="display:block;margin-top:6px;font-size:14px">“See it here” link <span class="muted">(optional, a page or map view on this site)</span>
+              <input type="text" name="link" value="@r.ReplyLink" maxlength="500" placeholder="/map?…"></label>
+            <label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" name="emailUser" value="true" checked> Email them the reply (and a closing email when you close it)</label>
+            @if (Model.SenderLink is { } sl)
+            {
+              <details style="margin-top:6px;font-size:14px"><summary class="muted">Their private link to this request</summary>
+                <p class="muted" style="margin:4px 0">The emails carry it. If mail is off, paste it into your own email – it opens the conversation with a reply box, no sign-in.</p>
+                <input type="text" readonly value="@sl" onclick="this.select()" aria-label="The sender's private link"></details>
+            }
+          }
+          else
+          {
+            <input type="hidden" name="link" value="@r.ReplyLink">
+            <p class="muted" style="font-size:14px;margin:10px 0 0">An owner's own request – no reply to send, and no emails.</p>
+          }
+          <div class="rq-h">Internal note <span style="text-transform:none;letter-spacing:0;font-family:inherit">(owners only)</span></div>
+          <textarea name="note" rows="2" maxlength="4000"></textarea>
+          <details style="margin-top:10px" open="@r.FaqOn">
+            <summary>Public FAQ @(r.FaqOn ? "(shown now)" : "") <span class="muted">– on /explore</span></summary>
+            <p class="muted" style="font-size:14px">Write it for any visitor: no names, nothing Investor-only. Ticking the box is your approval.</p>
+            <label style="font-size:14px">Question<input type="text" name="faqQuestion" maxlength="300" value="@(r.FaqQuestion ?? r.Subject)"></label>
+            <label style="font-size:14px">Answer<textarea name="faqAnswer" rows="3" maxlength="2000">@(r.FaqAnswer ?? r.ReplyToUser)</textarea></label>
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="faqOn" value="true" checked="@r.FaqOn"> Show on the public FAQ</label>
+          </details>
+          <div class="rq-btns">
+            <button class="btn">@(r.Role == "Owner" ? "Save" : "Save / send")</button>
+            @if (Model.NextId is { } nid) { <button class="btn line" name="nextId" value="@nid" title="Save, then open the next open request">Save and next ›</button> }
+          </div>
+          <div class="rq-btns">
+            @if (UserRequests.IsClosed(r.Status))
+            {
+              <button class="btn line" name="close" value="reopen" title="Back to Open (no email)">↺ Open again</button>
+            }
+            else
+            {
+              <button class="btn line" name="close" value="completed" title="Close it as done – with the reply above, if any, emailed as the closing note">✓ Resolve</button>
+              <button class="btn line" name="close" value="declined" title="Close it without doing it – with the reply above, if any, emailed as the closing note">Decline</button>
+              <button class="btn line" name="close" value="closed" title="Close it with nothing more to do – a test, spam, a duplicate or no answer. Untick “Email them the reply” first for no email">Close</button>
+            }
+          </div>
+        </form>
+
+        <div class="rq-card">
+          <div style="font-weight:500">Hand to Claude</div>
+          <p class="muted" style="font-size:14px;margin:4px 0 8px">A brief shaped by this request: the task for a @UserRequests.KindLabel(r.Kind).ToLowerInvariant()@(r.Kind == "feature" ? " (a question for you – nothing gets built)" : ""),
+            where they were in plain words, the conversation, the attachments as file paths, the likely source files, the site rules and what to hand back –
+            including a suggested reply to send the sender once the fix is done. No email address.</p>
+          <button type="button" class="btn" style="width:100%" id="kgCopy">📋 Copy brief for Claude</button>
+          <details style="margin-top:8px"><summary class="muted" style="font-size:14px">Show the brief</summary>
+            <textarea id="kgClaude" readonly rows="14" style="width:100%;margin-top:6px;font-family:ui-monospace,monospace;font-size:12px">@Model.Claude</textarea></details>
+        </div>
+      </div>
+    </div>
+    <script>
+      // a saved reply fills the reply box (then edit as needed); the brief goes to the clipboard
+      const saved = document.getElementById("kgSaved");
+      if (saved) saved.onchange = () => { if (!saved.value) return; const t = document.getElementById("kgReply"); t.value = saved.value; saved.selectedIndex = 0; t.focus(); kgPrev(); };
+      // the reply as the sender will see it (rendered on the server, the same code as the email); refreshes as you type
+      const reply = document.getElementById("kgReply"), prev = document.getElementById("kgPreview");
+      let prevT = 0;
+      function kgPrev() {
+        if (!reply || !prev || !prev.closest("details").open) return;
+        const f = new FormData(); f.append("reply", reply.value);
+        f.append("__RequestVerificationToken", reply.form.querySelector("[name=__RequestVerificationToken]").value);
+        fetch("?handler=Preview", { method: "POST", body: f }).then(r => r.ok ? r.text() : "").then(h => { prev.innerHTML = h; });
+      }
+      if (reply && prev) {
+        reply.addEventListener("input", () => { clearTimeout(prevT); prevT = setTimeout(kgPrev, 400); });
+        document.getElementById("kgPrevBtn").onclick = kgPrev;
+        prev.closest("details").addEventListener("toggle", kgPrev);
+      }
+      document.getElementById("kgCopy").onclick = function () {
+        navigator.clipboard.writeText(document.getElementById("kgClaude").value).then(() => { this.textContent = "✓ Copied – paste it into a Claude session"; });
+      };
+    </script>
+  }
+  else
+  {
+    <p class="muted" style="margin:4px 0 0">Questions, feature requests and problem reports sent with the <b>? Ask</b> button. Each keeps the page – on the map, the
+      whole view. Each is a ticket: your reply is emailed to the sender with a private link back, they answer there (investors also on
+      <a href="/DataRoom/Requests">My requests</a>) and it comes back here as <b>Sender replied</b>. A ticket ends as <b>Resolved</b> (done), <b>Declined</b> (won't do) or
+      <b>Closed</b> (nothing more to do: a test, spam, a duplicate, no answer). Attachments stay in
+      <code>App_Data\request-files</code>, never published.</p>
+    <form method="get" class="rq-bar" action="/Admin/Requests">
+      @if (Model.Filter != "open") { <input type="hidden" name="show" value="@Model.Filter"> }
+      <input type="search" name="q" value="@Model.Query" placeholder="Search requests, people, places, or #12" aria-label="Search requests">
+      <select name="type" aria-label="Type" onchange="this.form.submit()">
+        <option value="">All types</option>
+        @foreach (var (k, l) in UserRequests.Kinds) { <option value="@k" selected="@(k == Model.Type)">@Icon(k) @l</option> }
+      </select>
+      <button class="btn sm">Search</button>
+      @if (Model.Query is not null || Model.Type is not null) { <a href="/Admin/Requests@(Model.Filter != "open" ? "?show=" + Model.Filter : "")">Clear</a> }
+    </form>
+    <nav class="rq-chips" aria-label="Status">
+      @foreach (var (k, l) in OreBrain.Pages.Admin.RequestsModel.Filters)
+      {
+        <a class="rq-chip" href="@ListUrl(k)" aria-current="@(k == Model.Filter ? "page" : null)">@l <small>@Model.Counts.GetValueOrDefault(k)</small></a>
+      }
+    </nav>
+    @if (!Model.Rows.Any())
+    {
+      <p class="muted">@(Model.Query is not null || Model.Type is not null ? "Nothing matches – try another word, or Clear." : Model.Filter == "open" ? "No open requests – all answered." : "No requests here.")</p>
+    }
+    else
+    {
+      <form method="post" asp-page-handler="Bulk" id="rqBulk">
+        <input type="hidden" name="show" value="@Model.Filter">
+        <ul class="rq-list">
+          @foreach (var x in Model.Rows)
+          {
+            var files = UserRequests.PictureList(x).ToList();
+            <li class="rq-row">
+              <input type="checkbox" name="ids" value="@x.Id" aria-label="Tick #@x.Id">
+              <span class="rq-ico" title="@UserRequests.KindLabel(x.Kind)">@Icon(x.Kind)</span>
+              <a class="rq-main" href="/Admin/Requests?id=@x.Id"><b>#@x.Id @x.Subject</b><span class="@St(x.Status)">@UserRequests.StatusLabel(x.Status)</span>
+                <span class="rq-prev">@Trust(x.Role) “@Preview(x.Body)” · @x.UserName (@x.Role) · @UserRequests.ViewSummary(x)</span></a>
+              <span class="rq-side">
+                @foreach (var n in files.Take(3))
+                {
+                  if (UserRequests.IsImage(n)) { <img src="@Pic(x, n)" alt="" loading="lazy"> } else { <span title="@UserRequests.ShownName(n)">@FileIcon(n)</span> }
+                }
+                @if (x.MapUrl is not null) { <span title="Sent with their map view">🗺</span> }
+                <span title="@E(x.CreatedUtc)">@Ago(x.CreatedUtc)</span>
+              </span>
+            </li>
+          }
+        </ul>
+        <div class="rq-bulk">With the ticked ones:
+          <button class="btn sm line" name="status" value="reviewing">Open</button>
+          <button class="btn sm line" name="status" value="in-progress">In progress</button>
+          <button class="btn sm line" name="status" value="waiting">Waiting on sender</button>
+          <button class="btn sm line" name="status" value="on-hold">On hold</button>
+          <button class="btn sm line" name="status" value="completed">Resolve</button>
+          <button class="btn sm line" name="status" value="declined">Decline</button>
+          <button class="btn sm line" name="status" value="closed">Close</button>
+          <span>(no emails are sent)</span></div>
+      </form>
+      <script>
+        // ↑ ↓ move between requests, Enter opens (focus stays on each row's link)
+        const links = [...document.querySelectorAll(".rq-main")];
+        document.addEventListener("keydown", e => {
+          if (!["ArrowDown", "ArrowUp"].includes(e.key) || e.target.closest("input,select,textarea")) return;
+          const i = links.indexOf(document.activeElement), j = e.key === "ArrowDown" ? i + 1 : Math.max(0, i - 1);
+          if (links[j]) { e.preventDefault(); links[j].focus(); }
+        });
+      </script>
+    }
+  }
+</section>

@@ -1,0 +1,794 @@
+@page "/Admin/People"
+@model OreBrain.Pages.Admin.UsersModel
+@using L = OreBrain.Pages.Admin.UsersModel.Level
+@{
+    ViewData["Title"] = "People – Admin – Ore Brain";
+    string Local(DateTime? utc) => utc is null ? "—" : utc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+}
+<section class="wrap admin">
+  <h2>People</h2>
+  <partial name="_PeopleTabs" model="@(Model.InviteTab ? "invite" : "logins")" />
+  <style>
+    .linkbox { display:flex; align-items:center; gap:8px; border-left:4px solid var(--gold, #f5c518); padding:6px 10px; margin-top:8px; background:rgba(255,255,255,.04); }
+    .linkbox input { flex:1; min-width:0; margin:0; padding:5px 8px; font-size:13px; }
+    .linkbox .lk-msg { color:#7fd18b; white-space:nowrap; font-size:13px; }
+    .linkbox .lk-msg.no { color:#f0a3a3; }
+  </style>
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+  @if (Model.LinkShown is not null && Model.Editing is not null)
+  {
+    <div class="note-box" role="status">
+      <p><b>One-time link for @Model.LinkFor</b> – send it to them yourself. It lets them choose a new password, works once and for 30 days,
+        and is shown only now.</p>
+      <p><input type="text" readonly value="@Model.LinkShown" style="width:100%" onclick="this.select()" aria-label="One-time link"></p>
+    </div>
+  }
+  @if (Model.Editing is { } ed)
+  {
+    var p = ed.Access;
+    var can = Model.CanManage(ed.Level);
+    @* compact, fields side by side (owner 2026-11-02: "have this side by side … make it a bit more compact"); one column on a phone *@
+    <style>
+      .ue h3 { margin:0 0 2px; }
+      .ue > .muted { margin:0 0 12px; }
+      .ue .two { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 18px; align-items:start; }
+      .ue .two label, .ue .pw label { margin:0; }
+      .ue .two .wide { grid-column:1 / -1; }
+      .ue .two label > .muted { display:inline; margin:0; }
+      .ue .two input, .ue .two select, .ue .two textarea, .ue .pw input { margin-top:4px; padding:7px 10px; }
+      .ue .two textarea { min-height:0; }
+      .ue .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+      .ue .row form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
+      .ue .pw { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)) auto; gap:10px 18px; align-items:end; }
+      .ue .pw h4 { grid-column:1 / -1; margin:0; }
+      .ue .pw p { grid-column:1 / -1; margin:0; }
+      .ue .pw .pw-row { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-top:-4px; }
+      .ue .pw .pw-show { display:flex; flex-direction:row; align-items:center; gap:8px; font-weight:400; cursor:pointer; margin:0; }
+      .ue .pw .pw-show input { width:auto; margin:0; padding:0; }
+      .ue .pw .pw-see { display:flex; align-items:center; gap:10px; padding:6px 12px; border:1px solid var(--btn-line); border-radius:8px; }
+      .ue .pw .pw-see[hidden] { display:none; }
+      .ue .pw .pw-see b { font:700 20px/1.2 ui-monospace, Consolas, monospace; letter-spacing:.06em; user-select:all; word-break:break-all; }
+      .ue .pw .pw-see .pw-no { color:#ff8a80; font-size:13px; }
+      .ue section + section { border-top:1px solid var(--btn-line); margin-top:16px; padding-top:14px; }
+      @@media (max-width:700px) { .ue .two, .ue .pw { grid-template-columns:1fr; } }
+    </style>
+    <div id="edit" class="adm-card ue">
+      <p style="margin:0 0 8px"><a href="/Admin/People#u-@ed.User.Id" data-same-tab>← All logins</a></p>
+      <h3>Edit @ed.User.Email</h3>
+      <p class="muted">@OreBrain.Pages.Admin.UsersModel.Label(ed.Level) · @(ed.HasPassword ? "has a password" : "no password yet") ·
+        two-step sign-in @(ed.TwoStep ? "on" : "off")@(p?.NdaSignedUtc is { } nda ? $" · agreement signed {nda.ToLocalTime():yyyy-MM-dd}" : "")</p>
+      @if (!can) { <p class="note-box">Only the Super admin changes Admin and Super admin logins.@(ed.Level == L.Super ? "" : " You can set this login's password below.")</p> }
+      @if (can) {
+      <section>
+      <form method="post" asp-page-handler="Save" class="form two">
+        <input type="hidden" name="userId" value="@ed.User.Id">
+        <input type="hidden" name="edit" value="@ed.User.Id">
+        <label>Email <input type="email" name="email" value="@ed.User.Email" required></label>
+        <label>Sign-in name <input name="userName" maxlength="256" placeholder="blank = they sign in with their email"
+          value="@(string.Equals(ed.User.UserName, ed.User.Email, StringComparison.OrdinalIgnoreCase) ? "" : ed.User.UserName)"></label>
+        <label>Level
+          @if (ed.LastSuper)
+          {
+            <input type="hidden" name="level" value="@L.Super"><span>Super admin <span class="muted small">(the last one – can't be changed)</span></span>
+          }
+          else
+          {
+            <select name="level">
+              @foreach (var l in Enum.GetValues<L>().Where(Model.CanManage))
+              {
+                <option value="@l" selected="@(l == ed.Level)">@OreBrain.Pages.Admin.UsersModel.Label(l)</option>
+              }
+            </select>
+          }
+        </label>
+        <label>Company <input name="company" maxlength="160" value="@p?.Company"></label>
+        <label>Access ends <span class="muted small">(blank = no end)</span> <input type="date" name="expires" value="@(p?.ExpiresUtc?.ToLocalTime().ToString("yyyy-MM-dd"))"></label>
+        <label class="wide">Notes <textarea name="notes" rows="2" maxlength="1000">@p?.Notes</textarea></label>
+        <div class="wide"><button class="btn gold sm" type="submit">Save</button></div>
+      </form>
+      @if (ed.Level != L.Public)
+      {
+        <form method="post" asp-page-handler="Send" class="row">
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <button class="btn line sm" type="submit" disabled="@Model.OnThisPc">@(ed.HasPassword ? "Send sign-in email" : "Send welcome")</button>
+          <button class="btn line sm" type="submit" asp-page-handler="Link" data-kg-copylink>Copy link</button>
+          <span class="muted small">a one-time “choose a password” link (works once, for 30 days)</span>
+        </form>
+      }
+      @if (can && ed.Level is L.Investor or L.Public)
+      {
+        @* Reset history (owner 2026-11-21): looks like a login that has never been used – Users.cshtml.cs OnPostResetHistoryAsync *@
+        <form method="post" asp-page-handler="ResetHistory" class="row"
+              onsubmit="return confirm('Reset history for @ed.User.Email?\n\nTheir password is removed and they are signed out everywhere; the /map welcome shows again and Last used starts blank. Their records (visits, sign-in log, offers, requests, chat) are kept.\n\nTo sign in again they need a new welcome email or link.')">
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <button class="btn line sm" type="submit">Reset history</button>
+          <span class="muted small">make it look like they've never signed in@(Model.ResetUtc is { } rs ? $" · last reset {rs.ToLocalTime():yyyy-MM-dd HH:mm}" : "")</span>
+        </form>
+      }
+      </section>
+      }
+      @if (can && ed.Level != L.Public)
+      {
+        var wr = Model.WelcomeRow;
+        @* the /map first-visit welcome (owner 2026-11-20, "Welcome Stardust you will find…"): Services/Welcome.cs, kg-welcome.js *@
+        <section>
+        <form method="post" asp-page-handler="Welcome" class="form two">
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <h4 class="wide" style="margin:0">Welcome on /map</h4>
+          <p class="wide muted small" style="margin:0">Their first visit to the Ore Brain map opens on the demo screen with this message.
+            Blank = the generic welcome (“@OreBrain.Services.Welcome.Text(null, p?.Company).Title” and how to use the map).
+            The first line is the heading. Investors only – Admins see it only with Preview.
+            @(wr?.SeenUtc is { } seen ? $"Seen {seen.ToLocalTime():yyyy-MM-dd HH:mm}." : "Not seen yet.")</p>
+          <label class="wide">Custom message <span class="muted small">(optional)</span>
+            <textarea name="message" rows="4" maxlength="@OreBrain.Services.Welcome.MaxLength" placeholder="Welcome, Ore Group&#10;Your properties glow on the map…">@wr?.Message</textarea></label>
+          @if (wr?.SeenUtc is not null)
+          {
+            <label class="wide" style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" name="again" value="true" style="width:auto;margin:0"> Show it again at their next visit</label>
+          }
+          <div class="wide row" style="margin-top:0"><button class="btn gold sm" type="submit">Save welcome</button>
+            <a class="btn line sm" href="/Admin/People?handler=WelcomePreview&amp;userId=@Uri.EscapeDataString(ed.User.Id)" target="_blank" rel="noopener">Preview on /map</a>
+            <span class="muted small">Preview shows the saved message in their view (the View menu on /map switches back).</span></div>
+        </form>
+        @* their own start layers (owner 2026-12-09): saved on /map with the "which investor" picker's ★ Save as their start – Services/Welcome.cs *@
+        <form method="post" asp-page-handler="StartClear" id="startlayers" class="row" style="margin-top:14px;align-items:center;gap:10px;flex-wrap:wrap">
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <b>Start layers on /map</b>
+          @if (wr?.StartQ is { } sq)
+          {
+            var sOnly = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(sq).TryGetValue("only", out var so) ? so.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Length : 0;
+            <span class="muted small">Their own: @sOnly layers@(sq.Contains("v=3d") ? ", in 3D" : sq.Contains("v=geol") ? ", in Geology" : ""), saved @(wr.StartUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))@(wr.StartBy is { } sb ? " by " + sb : "").
+              Their map opens this way the first time after it's saved, and from every Ore Brain map button.</span>
+            <a class="btn line sm" href="/Admin/People?handler=StartOnMap&amp;userId=@Uri.EscapeDataString(ed.User.Id)" target="_blank" rel="noopener">Change on /map</a>
+            <button class="btn line sm" type="submit">Clear</button>
+          }
+          else
+          {
+            <span class="muted small">None – they get everyone's start. Set one on /map: pick them in the Investor view's “as” list, set up the map, press ★ Save as their start.</span>
+            <a class="btn line sm" href="/Admin/People?handler=StartOnMap&amp;userId=@Uri.EscapeDataString(ed.User.Id)" target="_blank" rel="noopener">Set on /map</a>
+          }
+        </form>
+        @* "Demo viewed" (owner 2026-11-22, "It stays untoggled until they get through all 24 or so pages or they click skip demo"):
+           set by /api/welcome/demo (Services/Welcome.cs, kg-welcome.js); an Admin can flip it here *@
+        <form method="post" asp-page-handler="Demo" id="demoviewed" class="row" style="margin-top:14px;align-items:center;gap:10px">
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <input type="hidden" name="on" value="@(wr?.DemoUtc is null ? "true" : "false")">
+          <button type="submit" role="switch" aria-checked="@(wr?.DemoUtc is null ? "false" : "true")" title="Click to switch @(wr?.DemoUtc is null ? "on" : "off")"
+                  style="position:relative;width:46px;height:26px;border-radius:13px;border:0;padding:0;cursor:pointer;flex:none;background:@(wr?.DemoUtc is null ? "#3a4d5e" : "#00c853")">
+            <span style="position:absolute;top:3px;left:@(wr?.DemoUtc is null ? "3px" : "23px");width:20px;height:20px;border-radius:50%;background:#fff"></span></button>
+          <b>Demo viewed</b>
+          <span class="muted small">@(wr?.DemoUtc is { } dv ? $"{wr.DemoHow} · {dv.ToLocalTime():yyyy-MM-dd HH:mm}"
+            : "Not yet – turns on when they reach the demo's last page or press Skip the demo.")</span>
+        </form>
+        </section>
+      }
+      @if (ed.Level != L.Super || Model.IsSuper) {
+      <section id="setpw">
+      @if (Model.PwFlash is { } pwf)
+      {
+        var ok = pwf.StartsWith("New password set");
+        <p class="note-box" role="status" @(ok ? "data-pw-ok" : "data-pw-fail") style="margin:0 0 10px;border-left:4px solid @(ok ? "#00c853" : "#ff5252")">@(ok ? "✓ " : "✗ ")@pwf</p>
+      }
+      <form method="post" asp-page-handler="Password" class="form pw" autocomplete="off">
+        <input type="hidden" name="userId" value="@ed.User.Id">
+        <input type="hidden" name="edit" value="@ed.User.Id">
+        <h4>Set password</h4>
+        <label>New password <input type="password" name="newPassword" autocomplete="new-password" minlength="@OreBrain.Services.PasswordRules.MinLength" required></label>
+        <label>Again <input type="password" name="confirmPassword" autocomplete="new-password" minlength="@OreBrain.Services.PasswordRules.MinLength" required></label>
+        <button class="btn line sm" type="submit">Set password</button>
+        @* "Show password" (owner 2026-11-20, "have admin able to see password"): shows what the Admin types, to read it out to the person –
+           a stored password can't be shown: Identity keeps only a one-way hash *@
+        <div class="pw-row">
+          <label class="pw-show"><input type="checkbox" data-pw-show> Show password</label>
+          @* (owner 2026-11-21, "When checked can you put the password on screen?": the typed password in large letters, to read out) *@
+          <span class="pw-see" hidden><span class="muted small">Password</span> <b data-pw-text></b> <span class="pw-no" hidden>“Again” doesn’t match</span>
+            <button class="btn line sm" type="button" data-pw-copy>Copy</button></span>
+        </div>
+        <script>
+          (() => { const f = document.currentScript.closest("form"), cb = f.querySelector("[data-pw-show]"), see = f.querySelector(".pw-see"),
+              a = f.querySelector("input[name=newPassword]"), b = f.querySelector("input[name=confirmPassword]");
+            @* (owner 2026-11-22, "We still can't see the password": Set password reloads the page and empties the fields, so the box showed "–".
+               With Show password ticked, the typed password rides through that one reload in this tab's sessionStorage – never sent back by
+               the server – and is shown after a successful save, then dropped.) *@
+            const key = "kg-pw-" + f.querySelector("input[name=userId]").value, box = f.closest("section");
+            let saved = ""; try { saved = sessionStorage.getItem(key) || ""; sessionStorage.removeItem(key); } catch { }
+            if (saved && box.querySelector("[data-pw-ok]")) cb.checked = true; else if (saved && box.querySelector("[data-pw-fail]")) { a.value = b.value = saved; cb.checked = true; saved = ""; } else saved = "";
+            const pw = () => a.value || saved;
+            const draw = () => { const on = cb.checked; a.type = b.type = on ? "text" : "password"; see.hidden = !on;
+              @* empty boxes say why (owner 2026-11-22, "Clicking show password...does not show password"): the current one is only a hash *@
+              const t = f.querySelector("[data-pw-text]"); t.textContent = pw() || "type a new one above – the current password can't be shown";
+              t.style.cssText = pw() ? "" : "font-weight:400;font-size:13px;font-family:inherit;letter-spacing:0;opacity:.75";
+              f.querySelector(".pw-no").hidden = !b.value || a.value === b.value; };
+            cb.addEventListener("change", draw); a.addEventListener("input", () => { saved = ""; draw(); }); b.addEventListener("input", draw);
+            f.addEventListener("submit", () => { try { if (cb.checked && a.value) sessionStorage.setItem(key, a.value); } catch { } });
+            draw();
+            f.querySelector("[data-pw-copy]").addEventListener("click", e => { if (!pw()) return; navigator.clipboard.writeText(pw()).then(() => {
+              e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1500); }).catch(() => { }); }); })();
+        </script>
+        <p class="muted small">Replaces their current password, signs them out everywhere and is never emailed or shown again – tell them
+          yourself.@(ed.Level == L.Public ? " This login is Public (locked): set a level too, or it still can't sign in." : "")</p>
+      </form>
+      </section>
+      }
+      <section>
+      @if (Model.IsSuper && !ed.LastSuper)
+      {
+        <form method="post" asp-page-handler="Delete" class="row" style="margin-top:0" data-kg-confirm="Delete the login @ed.User.Email for good?&#10;This can’t be undone." data-kg-ok="Delete" data-kg-danger>
+          <input type="hidden" name="userId" value="@ed.User.Id">
+          <input type="hidden" name="edit" value="@ed.User.Id">
+          <button class="btn line sm" type="submit"><i class="fa fa-trash" aria-hidden="true"></i> Delete this login</button>
+          <span class="muted small">For good. To stop them signing in but keep the login, set the level to Public instead.</span>
+        </form>
+      }
+      <p class="muted small" style="margin:8px 0 0">Changes are logged on <a href="/Admin/Activity" data-same-tab>Activity</a>. A changed email
+        or sign-in name applies at their next sign-in.</p>
+      </section>
+    </div>
+  }
+  @if (Model.OnThisPc)
+  {
+    <p class="note-box">Levels set here are for this PC's database. To email someone their sign-in, use this page on the website they
+      sign in to (orebrain.ca for now): a link made on this PC only works on this PC.</p>
+  }
+  @if (Model.Editing is null && !Model.InviteTab)
+  {
+  var keep = Model.KeepRoute();
+  string LvCls(L l) => "lv-" + l.ToString().ToLowerInvariant();
+  string LvName(L l) => l == L.Super ? "Super" : l.ToString();
+  <div id="kgaf" hidden>@Html.AntiForgeryToken()</div>
+  @* People screen redesign (owner 2026-11-03, Banners\people-screen-spec.md): status pills + level toggles, quick-add bar / gold bulk bar in
+     one spot, level pill that saves on change, one ⋯ menu per row, Invite tab for lists. *@
+  <style>
+    [hidden] { display:none !important; }
+    .pf { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px 24px; margin:0 0 14px; }
+    .pf .grp { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    .pf .lab { font:700 13px "Open Sans Condensed", sans-serif; text-transform:uppercase; letter-spacing:.04em; color:var(--muted, #90a3b5); margin-right:2px; }
+    .pf a { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:2px solid var(--btn-line, #3a4d5e); border-radius:999px; color:var(--muted, #90a3b5);
+      text-decoration:none; font:700 14px "Open Sans Condensed", sans-serif; text-transform:uppercase; letter-spacing:.03em; }
+    .pf a b { font-weight:700; opacity:.8; }
+    .pf a:hover { color:#fff; }
+    .pf a.on { border-color:var(--gold, #fac11c); color:var(--gold, #fac11c); background:rgba(250,193,28,.1); }
+    .pf .lvt:not(.on) { text-decoration:line-through; opacity:.7; }
+    .pheadrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    .pheadrow form { margin:0; }
+    .pheadrow input[type=search] { margin:0; padding:7px 10px; min-width:16em; }
+    .barslot { margin:0 0 6px; }
+    .qa, .bb { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; padding:8px 10px; border:1px solid var(--btn-line, #3a4d5e); }
+    .qa input, .qa select { margin:0; padding:7px 10px; }
+    .qa input[type=email] { flex:2 1 14em; min-width:0; } .qa input[name=company] { flex:1 1 9em; min-width:0; }
+    .bb { background:rgba(250,193,28,.12); border-color:var(--gold, #fac11c); }
+    .bb .n { font-weight:700; margin-right:6px; }
+    .bb .btn, .bb select { height:32px; box-sizing:border-box; margin:0; padding:0 10px; font-size:13px; }
+    .bb select { background:transparent; color:inherit; border:3px solid var(--btn-line, #3a4d5e); font:700 13px "Open Sans Condensed", sans-serif; text-transform:uppercase; }
+    .bb select option { background:#1a2733; color:#fff; text-transform:none; } .bb select option:disabled { color:#7c8b99; }
+    .bb .x { margin-left:auto; }
+    #bulkout { margin:6px 0 0; } #bulkout textarea { width:100%; font-size:13px; }
+    .hint { margin:4px 0 12px; }
+    .ua td, .ua th { vertical-align:middle; }
+    .ua .srt { background:none; border:0; padding:0; margin:0; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; white-space:nowrap; }
+    .ua .srt::after { content:"↕"; margin-left:5px; opacity:.35; font-size:.9em; }
+    .ua .srt:hover { color:#fff; } .ua .srt:hover::after { opacity:.7; }
+    .ua .srt[data-dir=asc]::after { content:"▲"; opacity:1; color:var(--gold, #fac11c); } .ua .srt[data-dir=desc]::after { content:"▼"; opacity:1; color:var(--gold, #fac11c); }
+    .ua tr.fr th { padding-top:0; font-weight:400; text-transform:none; letter-spacing:0; }
+    .ua tr.fr input, .ua tr.fr select { margin:0; padding:4px 8px; font-size:13px; width:100%; max-width:16em; box-sizing:border-box; }
+    .ua tr.fr #ffiles { min-width:8em; }
+    .ua tr.fr select.on, .ua tr.fr input.on { border-color:var(--gold, #fac11c); }
+    .ua .fclr { background:none; border:0; color:var(--gold, #fac11c); cursor:pointer; font-size:16px; padding:0 8px; }
+    .ua th.ck, .ua td.ck { width:1%; padding-right:0; }
+    .ua td.mn { width:1%; text-align:right; }
+    .ua .why { display:block; color:#f0c98a; font-size:12px; }
+    .lvsel, .lvl { font:700 13px "Open Sans Condensed", sans-serif; text-transform:uppercase; letter-spacing:.03em; border:0; border-radius:999px; padding:4px 10px; color:#101820; }
+    .lvsel { cursor:pointer; padding-right:6px; } .lvsel option { background:#1a2733; color:#fff; text-transform:none; }
+    .lv-super { background:#fac11c; } .lv-admin { background:#5ba3e8; } .lv-investor { background:#58c283; } .lv-public { background:#8795a3; }
+    /* one line per person (owner 2026-11-04): app.css's ".admin details" panel box and "▸" marker must not reach the ⋯ menu */
+    .mm, .admin .ua details.mm { position:relative; display:inline-block; text-align:left; background:none; border:0; border-radius:0; padding:0; margin:0; }
+    .mm > summary::before, .mm[open] > summary::before { content:none; }
+    .ua .mm summary { line-height:1; padding:0 8px 4px; }
+    .ua td { white-space:nowrap; }
+    .ua td.em { max-width:0; width:50%; overflow:hidden; text-overflow:ellipsis; } /* never wraps: long email/company end in "…", full text on hover */
+    .ua .co { margin-left:8px; } .ua .why { display:inline; margin-left:8px; }
+    .mm summary { list-style:none; cursor:pointer; padding:2px 10px; font-size:20px; line-height:1.2; border:2px solid transparent; color:var(--muted, #90a3b5); user-select:none; }
+    .mm summary::-webkit-details-marker { display:none; }
+    .mm[open] summary, .mm summary:hover { color:#fff; border-color:var(--btn-line, #3a4d5e); }
+    .mmenu { position:absolute; right:0; top:100%; z-index:20; min-width:15em; background:#1a2733; border:1px solid var(--btn-line, #3a4d5e); box-shadow:0 6px 18px rgba(0,0,0,.45); padding:4px 0; }
+    /* the grid's .tablewrap scrolls, so an absolute menu on the last rows was cut off (owner 2026-11-20): the open menu floats over the page instead */
+    .mmenu.fx { position:fixed; right:auto; z-index:50; }
+    .mmenu form { margin:0; display:block; }
+    .mmenu a, .mmenu button { display:block; width:100%; box-sizing:border-box; text-align:left; background:none; border:0; padding:8px 14px; color:#e6edf3; font:inherit; font-size:14px; cursor:pointer; text-decoration:none; }
+    .mmenu a:hover, .mmenu button:hover:not([disabled]) { background:rgba(255,255,255,.08); }
+    .mmenu button[disabled] { opacity:.45; cursor:not-allowed; } .mmenu .danger { color:#f0a3a3; }
+    .kgtoast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60; max-width:92vw; display:flex; align-items:center; gap:14px; background:#101820; color:#fff;
+      border:1px solid var(--gold, #fac11c); padding:10px 16px; box-shadow:0 8px 24px rgba(0,0,0,.5); font-size:14px; }
+    .kgtoast button { background:none; border:0; color:var(--gold, #fac11c); font:700 14px "Open Sans Condensed", sans-serif; text-transform:uppercase; cursor:pointer; }
+    .linkbox { display:flex; align-items:center; gap:8px; border-left:4px solid var(--gold, #f5c518); padding:6px 10px; margin-top:8px; background:rgba(255,255,255,.04); }
+    .ua tr.linkrow td { padding-top:0; border-top:0; }
+  </style>
+
+  <div class="pheadrow" style="margin:0 0 10px">
+    <p class="muted small" style="margin:0">Changes apply within 5 minutes and are logged on <a href="/Admin/Activity" data-same-tab>Activity</a>.@(Model.IsSuper ? "" : " Admin and Super admin logins are changed by the Super admin.")</p>
+    <form method="get" action="/Admin/People" role="search">
+      @if (Model.StatusKey != "all") { <input type="hidden" name="status" value="@Model.StatusKey"> }
+      @if (Model.Lv is not null) { <input type="hidden" name="lv" value="@Model.Lv"> }
+      <input type="search" name="q" value="@Model.Q" placeholder="Search email" aria-label="Search email">
+    </form>
+  </div>
+
+  <div class="pf">
+    <div class="grp" role="group" aria-label="Status">
+      @foreach (var (k, label) in new[] { ("all", "All"), ("active", "Active"), ("attention", "Needs attention"), ("locked", "Locked") })
+      {
+        <a href="@Model.Url(k)" data-same-tab class="@(Model.StatusKey == k ? "on" : "")" aria-pressed="@(Model.StatusKey == k ? "true" : "false")">@label <b>@Model.StatusCounts[k]</b></a>
+      }
+    </div>
+    <div class="grp" role="group" aria-label="Level">
+      <span class="lab">Level:</span>
+      @foreach (var (c, label) in new[] { ('S', "Super"), ('A', "Admin"), ('I', "Investor") })
+      {
+        var on = Model.LvOn.Contains(c);
+        <a href="@Model.Url(null, Model.ToggledLv(c))" data-same-tab class="lvt @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")">@label <b>@Model.LevelCounts[c]</b></a>
+      }
+    </div>
+  </div>
+
+  <div class="barslot" id="quickadd">
+    <form id="qa" class="qa" method="post" asp-page-handler="Create" asp-all-route-data="keep">
+      <input type="email" name="email" placeholder="Email to invite…" aria-label="Email to invite" required>
+      <input name="company" maxlength="160" placeholder="Company" aria-label="Company">
+      <select name="level" aria-label="Level">
+        @foreach (var l in new[] { L.Investor, L.Admin, L.Super }.Where(Model.CanManage))
+        {
+          <option value="@l">@OreBrain.Pages.Admin.UsersModel.Label(l)</option>
+        }
+      </select>
+      <input type="hidden" name="send" value="@((!Model.OnThisPc).ToString().ToLowerInvariant())">
+      <button class="btn gold sm" type="submit">Invite</button>
+    </form>
+    <div id="bb" class="bb" hidden>
+      <span class="n"><span id="bn">0</span> selected</span>
+      <button class="btn line sm" type="button" data-bulk="resend">Resend invite</button>
+      <button class="btn line sm" type="button" data-bulk="links">Copy links</button>
+      <select id="bset" aria-label="Set level for the ticked logins">
+        <option value="">Set level ▾</option>
+        <option value="Investor">Investor</option>
+        <option value="Public">Public (locked)</option>
+        <option disabled>Admin – one at a time</option>
+        <option disabled>Super admin – one at a time</option>
+      </select>
+      <button class="btn line sm" type="button" data-bulk="lock">Lock</button>
+      <button class="btn line sm x" type="button" id="bx" aria-label="Clear the ticks">✕</button>
+    </div>
+    <div id="bulkout" hidden></div>
+  </div>
+  <p class="muted small hint" id="qahint">Inviting several people? Use the <a href="/Admin/People?tab=invite" data-same-tab>Invite tab</a>.</p>
+
+  @if (Model.Shown.Count == 0)
+  {
+    <p class="muted">No logins here@(string.IsNullOrWhiteSpace(Model.Q) ? "" : " match “" + Model.Q + "”")@(Model.StatusKey == "all" && Model.LvOn == "SAI" ? "" : " – try All, or switch more levels on")@(".")</p>
+  }
+  else
+  {
+  <div class="tablewrap"><table class="grid ua">
+    @* sort + filter on each heading (owner 2026-12-08): click a heading to sort, the row under it filters; both work on the rows already shown *@
+    <thead><tr><th class="ck"><input type="checkbox" id="ckall" aria-label="Select every login shown"></th>
+      <th><button type="button" class="srt" data-sort="em">Email</button></th>
+      <th><button type="button" class="srt" data-sort="lv">Level</button></th>
+      <th title="The last time they did anything on the site"><button type="button" class="srt" data-sort="last">Last in</button></th>
+      <th title="Files they opened"><button type="button" class="srt" data-sort="files">Files</button></th><th></th></tr>
+      <tr class="fr"><th class="ck"></th>
+        <th><input type="search" id="fem" placeholder="Filter email or company" aria-label="Filter by email or company"></th>
+        <th><select id="flv" aria-label="Filter by level"><option value="">Any</option><option>Super</option><option>Admin</option><option>Investor</option><option>Public</option></select></th>
+        <th><select id="flast" aria-label="Filter by last in"><option value="">Any</option><option value="never">Never signed in</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="old">Over 30 days ago</option></select></th>
+        <th><select id="ffiles" aria-label="Filter by files"><option value="">Any</option><option value="some">Opened files</option><option value="none">None</option></select></th>
+        <th class="mn"><button type="button" id="fclr" class="fclr" hidden title="Clear the column filters and sort">✕</button></th></tr></thead>
+    <tbody>
+    @foreach (var r in Model.Shown)
+    {
+      var lastSuper = r.Level == L.Super && Model.SuperCount <= 1;
+      var bulkOk = r.Level is L.Investor or L.Public && Model.CanManage(r.Level);
+      var why = OreBrain.Pages.Admin.UsersModel.StatusOf(r) == "attention" ? OreBrain.Pages.Admin.UsersModel.Reasons(r).Skip(r.LastSignInUtc is null ? 1 : 0).ToList() : new List<string>();
+      <tr id="u-@r.UserId" class="@(r.Level == L.Public ? "off" : "")" data-lv="@r.Level" data-last="@(r.LastSignInUtc is { } ls ? new DateTimeOffset(DateTime.SpecifyKind(ls, DateTimeKind.Utc)).ToUnixTimeMilliseconds() : 0)" data-files="@r.Files">
+        <td class="ck"><input type="checkbox" class="ck1" value="@r.UserId" disabled="@(!bulkOk)" title="@(bulkOk ? "" : "Admin and Super admin logins are changed one at a time")" aria-label="Select @r.Email"></td>
+        <td class="em" title="@r.Email@(string.IsNullOrWhiteSpace(r.Company) ? "" : " – " + r.Company)"><a href="/Admin/People?edit=@r.UserId" data-same-tab>@r.Email</a>
+          @if (!string.IsNullOrWhiteSpace(r.Company) && !string.Equals(r.Company, r.Email, StringComparison.OrdinalIgnoreCase)) { <span class="muted small co">@r.Company</span> }</td>
+        <td>
+          @if (lastSuper || !Model.CanManage(r.Level))
+          {
+            <span class="lvl @LvCls(r.Level)" title="@(lastSuper ? "the last Super admin – can't be changed" : "only the Super admin changes this login")">@LvName(r.Level)</span>
+          }
+          else
+          {
+            <select class="lvsel @LvCls(r.Level)" data-id="@r.UserId" data-cur="@r.Level" aria-label="Level for @r.Email">
+              @foreach (var l in Enum.GetValues<L>().Where(Model.CanManage))
+              {
+                <option value="@l" selected="@(l == r.Level)">@LvName(l)</option>
+              }
+            </select>
+          }
+        </td>
+        <td title="@Local(r.LastSignInUtc)">@(r.LastSignInUtc?.ToLocalTime().ToString("MMM d") ?? "Never signed in")
+          @foreach (var w in why) { <span class="why">@w</span> }</td>
+        <td>@(r.Files > 0 ? r.Files.ToString("N0") : "—")</td>
+        <td class="mn"><details class="mm"><summary aria-label="Actions for @r.Email">⋯</summary>
+          <div class="mmenu">
+            <a href="/Admin/People?edit=@r.UserId" data-same-tab>Edit details &amp; password</a>
+            @if (r.Level != L.Public && Model.CanManage(r.Level))
+            {
+              <form method="post" asp-page-handler="Send" asp-all-route-data="keep">
+                <input type="hidden" name="userId" value="@r.UserId">
+                <button type="submit" disabled="@Model.OnThisPc" title="@(Model.OnThisPc ? "Send from orebrain.ca – a link made on this PC only works on this PC" : r.HasPassword ? "How to sign in, with a set-a-new-password link" : "Welcome, with a choose-your-password link")">Send sign-in email</button>
+                <button type="submit" asp-page-handler="Link" data-kg-copylink title="Copy a one-time link to send yourself">Copy sign-in link</button>
+              </form>
+              @if (!lastSuper) { <button type="button" data-lock="@r.UserId">Lock</button> }
+            }
+            @if (Model.IsSuper && !lastSuper && Model.CanManage(r.Level))
+            {
+              <form method="post" asp-page-handler="Delete" asp-all-route-data="keep" data-kg-confirm="Delete the login @r.Email for good?&#10;This can’t be undone. To stop them signing in but keep the login, lock it." data-kg-ok="Delete" data-kg-danger>
+                <input type="hidden" name="userId" value="@r.UserId">
+                <button type="submit" class="danger">Delete…</button>
+              </form>
+            }
+          </div></details></td>
+      </tr>
+      @if (Model.LinkShown is not null && string.Equals(Model.LinkFor, r.Email, StringComparison.OrdinalIgnoreCase))
+      {
+        <tr class="linkrow"><td colspan="6"><div class="linkbox" role="status">
+          <span><b>One-time link</b> <span class="muted small">– works once, for 30 days; send it yourself</span></span>
+          <input type="text" readonly value="@Model.LinkShown" onclick="this.select()" aria-label="One-time link for @r.Email">
+          <span class="lk-msg"></span>
+        </div></td></tr>
+      }
+    }
+    </tbody>
+  </table></div>
+  }
+
+  <script>
+  (() => {
+    const tok = document.querySelector('#kgaf input[name=__RequestVerificationToken]')?.value || '';
+    const post = (handler, data) => {
+      const fd = new FormData();
+      fd.append('__RequestVerificationToken', tok);
+      for (const [k, v] of Object.entries(data)) (Array.isArray(v) ? v : [v]).forEach(x => fd.append(k, x));
+      return fetch(location.pathname + '?handler=' + handler, { method: 'POST', body: fd, credentials: 'same-origin' });
+    };
+    let toastTimer;
+    function toast(msg, undo) {
+      document.querySelector('.kgtoast')?.remove();
+      clearTimeout(toastTimer);
+      const t = document.createElement('div');
+      t.className = 'kgtoast'; t.setAttribute('role', 'status');
+      const s = document.createElement('span'); s.textContent = msg; t.append(s);
+      if (undo) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Undo'; b.onclick = () => { t.remove(); undo(); }; t.append(b); }
+      document.body.append(t);
+      toastTimer = setTimeout(() => t.remove(), 9000);
+    }
+    async function copy(text) {
+      try { await navigator.clipboard.writeText(text); return true; } catch { }
+      try { const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+        document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } catch { return false; }
+    }
+
+    // level pill: saves when picked, Undo puts it back
+    const paint = s => { s.className = 'lvsel lv-' + s.value.toLowerCase(); };
+    document.addEventListener('change', async e => {
+      const s = e.target.closest('select.lvsel');
+      if (!s) return;
+      const old = s.dataset.cur;
+      s.disabled = true;
+      try {
+        const j = await (await post('SetLevel', { userId: s.dataset.id, level: s.value })).json();
+        if (!j.ok) { s.value = j.level || old; toast(j.message); }
+        else {
+          s.dataset.cur = s.value;
+          toast(j.message, () => { s.value = old; s.dispatchEvent(new Event('change', { bubbles: true })); });
+        }
+      } catch { s.value = old; toast('Couldn’t save – try again.'); }
+      finally { s.disabled = false; paint(s); }
+    });
+    document.addEventListener('click', e => {
+      const lock = e.target.closest('button[data-lock]');
+      if (lock) {
+        const s = document.querySelector('select.lvsel[data-id="' + lock.dataset.lock + '"]');
+        lock.closest('details')?.removeAttribute('open');
+        if (s) { s.value = 'Public'; s.dispatchEvent(new Event('change', { bubbles: true })); }
+        return;
+      }
+      // one ⋯ menu open at a time; a click elsewhere closes it
+      document.querySelectorAll('details.mm[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    });
+
+    // the ⋯ menu floats over the page (not clipped by the scrolling grid): under the button, or above it when there's no room below
+    function placeMenu(d) {
+      const m = d.querySelector('.mmenu'), r = d.querySelector('summary').getBoundingClientRect();
+      m.classList.add('fx');
+      const w = m.offsetWidth, h = m.offsetHeight, gap = 2, pad = 8;
+      let top = r.bottom + gap;
+      if (top + h > innerHeight - pad && r.top - gap - h >= pad) top = r.top - gap - h;
+      m.style.top = Math.max(pad, top) + 'px';
+      m.style.left = Math.max(pad, Math.min(r.right - w, innerWidth - w - pad)) + 'px';
+    }
+    document.addEventListener('toggle', e => {
+      const d = e.target;
+      if (d.matches?.('details.mm') && d.open) placeMenu(d);
+    }, true);
+    const followMenus = () => document.querySelectorAll('details.mm[open]').forEach(placeMenu);
+    addEventListener('scroll', followMenus, true);
+    addEventListener('resize', followMenus);
+
+    // ticking rows swaps the quick-add bar for the gold bulk bar, in the same spot
+    const qa = document.getElementById('qa'), bb = document.getElementById('bb'), hint = document.getElementById('qahint');
+    const ticked = () => [...document.querySelectorAll('.ck1:checked')];
+    function sync() {
+      const n = ticked().length;
+      document.getElementById('bn').textContent = n;
+      qa.hidden = n > 0; hint.hidden = n > 0; bb.hidden = n === 0;
+      const all = document.getElementById('ckall'), boxes = [...document.querySelectorAll('tr:not([hidden]) .ck1:not(:disabled)')];
+      if (all) { all.checked = boxes.length > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+    }
+    // the invite bar's Email and Company boxes also filter the grid as you type (owner 2026-11-04); the Invite button is unchanged
+    const fEm = qa.querySelector('input[name=email]'), fCo = qa.querySelector('input[name=company]'), hintHtml = hint.innerHTML;
+    const rows = [...document.querySelectorAll('table.ua tbody tr[id^="u-"]')];
+    function filt() {
+      const e = fEm.value.trim().toLowerCase(), c = fCo.value.trim().toLowerCase();
+      let n = 0;
+      rows.forEach(tr => {
+        const em = (tr.querySelector('td.em a')?.textContent || '').toLowerCase(), co = (tr.querySelector('td.em .co')?.textContent || '').toLowerCase();
+        const show = (!e || em.includes(e) || co.includes(e)) && (!c || co.includes(c)) && colOk(tr, em, co);
+        tr.hidden = !show; if (show) n++;
+        const nx = tr.nextElementSibling; if (nx?.classList.contains('linkrow')) nx.hidden = !show;
+        if (!show) { const k = tr.querySelector('.ck1'); if (k) k.checked = false; }
+      });
+      if (fclr) fclr.hidden = !colActive();
+      hint.innerHTML = (e || c) ? (n ? `Showing ${n} of ${rows.length} that match what you typed – Invite still adds the email.` : `No login here matches – Invite adds it as a new login.`) : hintHtml;
+      sync();
+    }
+    [fEm, fCo].forEach(i => i.addEventListener('input', filt));
+
+    // sort + filter on each heading (owner 2026-12-08); kept for this tab (sessionStorage) so a save that reloads the page keeps the view
+    const fem = document.getElementById('fem'), flv = document.getElementById('flv'), flast = document.getElementById('flast'),
+      ffiles = document.getElementById('ffiles'), fclr = document.getElementById('fclr'), tbody = document.querySelector('table.ua tbody');
+    const cols = [fem, flv, flast, ffiles].filter(Boolean), DAY = 864e5, LVR = { Super: 0, Admin: 1, Investor: 2, Public: 3 };
+    let sortKey = '', sortDir = 'asc';
+    function colActive() { return cols.some(x => x.value) || !!sortKey; }
+    function colOk(tr, em, co) {
+      if (!fem) return true;
+      const t = fem.value.trim().toLowerCase(), last = +tr.dataset.last, age = Date.now() - last, files = +tr.dataset.files;
+      if (t && !em.includes(t) && !co.includes(t)) return false;
+      if (flv.value && tr.dataset.lv !== flv.value) return false;
+      if (flast.value === 'never' && last) return false;
+      if (flast.value === '7' && !(last && age <= 7 * DAY)) return false;
+      if (flast.value === '30' && !(last && age <= 30 * DAY)) return false;
+      if (flast.value === 'old' && !(last && age > 30 * DAY)) return false;
+      if (ffiles.value === 'some' && !files) return false;
+      if (ffiles.value === 'none' && files) return false;
+      return true;
+    }
+    const keyOf = {
+      em: tr => (tr.querySelector('td.em a')?.textContent || '').toLowerCase(),
+      lv: tr => LVR[tr.dataset.lv] ?? 9,
+      last: tr => +tr.dataset.last,
+      files: tr => +tr.dataset.files,
+    };
+    function sortRows() {
+      document.querySelectorAll('.ua .srt').forEach(b => { if (b.dataset.sort === sortKey) b.dataset.dir = sortDir; else delete b.dataset.dir; });
+      const list = sortKey ? [...rows].sort((a, b) => {
+        const x = keyOf[sortKey](a), y = keyOf[sortKey](b);
+        const r = x < y ? -1 : x > y ? 1 : keyOf.em(a) < keyOf.em(b) ? -1 : 1;
+        return sortDir === 'asc' ? r : -r;
+      }) : rows;
+      list.forEach(tr => { const nx = tr.nextElementSibling?.classList.contains('linkrow') ? tr.nextElementSibling : null; tbody.append(tr); if (nx) tbody.append(nx); });
+    }
+    const saveCols = () => { try { sessionStorage.setItem('kgPeopleCols', JSON.stringify({ t: fem.value, lv: flv.value, last: flast.value, files: ffiles.value, k: sortKey, d: sortDir })); } catch {} };
+    function applyCols() { cols.forEach(x => x.classList.toggle('on', !!x.value)); sortRows(); filt(); saveCols(); }
+    if (fem) {
+      try { const v = JSON.parse(sessionStorage.getItem('kgPeopleCols') || 'null');
+        if (v) { fem.value = v.t || ''; flv.value = v.lv || ''; flast.value = v.last || ''; ffiles.value = v.files || ''; sortKey = keyOf[v.k] ? v.k : ''; sortDir = v.d === 'desc' ? 'desc' : 'asc'; } } catch {}
+      fem.addEventListener('input', applyCols);
+      [flv, flast, ffiles].forEach(x => x.addEventListener('change', applyCols));
+      document.querySelectorAll('.ua .srt').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.sort;
+        // first click: A→Z for Email/Level, newest/most first for Last in and Files; second click flips it; third clears the sort
+        const first = k === 'last' || k === 'files' ? 'desc' : 'asc';
+        if (sortKey !== k) { sortKey = k; sortDir = first; } else if (sortDir === first) sortDir = first === 'asc' ? 'desc' : 'asc'; else sortKey = '';
+        applyCols();
+      }));
+      fclr.addEventListener('click', () => { cols.forEach(x => { x.value = ''; }); sortKey = ''; applyCols(); });
+      applyCols();
+    }
+
+    document.addEventListener('change', e => {
+      if (e.target.id === 'ckall') document.querySelectorAll('tr:not([hidden]) .ck1:not(:disabled)').forEach(c => { c.checked = e.target.checked; });
+      if (e.target.id === 'ckall' || e.target.classList.contains('ck1')) sync();
+    });
+    document.getElementById('bx').addEventListener('click', () => { document.querySelectorAll('.ck1').forEach(c => { c.checked = false; }); document.getElementById('bulkout').hidden = true; sync(); });
+
+    async function bulk(action, level) {
+      const ids = ticked().map(c => c.value);
+      if (!ids.length) return;
+      if (action === 'resend' && !confirm('Send a sign-in email to ' + ids.length + ' login' + (ids.length === 1 ? '' : 's') + '?')) return;
+      if (action === 'lock' && !confirm('Lock ' + ids.length + ' login' + (ids.length === 1 ? '' : 's') + '? They will not be able to sign in.')) return;
+      bb.querySelectorAll('button, select').forEach(x => { x.disabled = true; });
+      try {
+        const r = await post('Bulk', { ids, action, level: level || '' });
+        if (!r.ok) { toast((await r.text()) || 'That did not work.'); return; }
+        const j = await r.json();
+        if (action !== 'links') { location.reload(); return; }
+        const out = document.getElementById('bulkout');
+        const text = j.links.map(x => x.email + '\t' + x.link).join('\n');
+        const ok = text ? await copy(text) : false;
+        out.hidden = false;
+        out.innerHTML = '';
+        const p = document.createElement('p'); p.className = 'muted small';
+        p.textContent = j.message + (text ? (ok ? ' Copied to the clipboard (email, tab, link – one per line).' : ' Press Ctrl+C to copy.') : '');
+        out.append(p);
+        if (text) { const ta = document.createElement('textarea'); ta.readOnly = true; ta.rows = Math.min(8, j.links.length + 1); ta.value = text;
+          ta.addEventListener('click', () => ta.select()); out.append(ta); if (!ok) ta.select(); }
+      } catch { toast('Couldn’t reach the server – try again.'); }
+      finally { bb.querySelectorAll('button, select').forEach(x => { x.disabled = false; }); }
+    }
+    bb.addEventListener('click', e => { const b = e.target.closest('button[data-bulk]'); if (b) bulk(b.dataset.bulk); });
+    document.getElementById('bset').addEventListener('change', e => { const v = e.target.value; e.target.value = ''; if (v) bulk('setLevel', v); });
+    sync();
+  })();
+  </script>
+  }
+  @if (Model.Editing is null && Model.InviteTab)
+  {
+  <div id="kgaf" hidden>@Html.AntiForgeryToken()</div>
+  @* Invite tab (spec 2026-11-03): paste a list, see each line checked as you type, then invite the new ones. Investor or Public only – the
+     server refuses anything else (UsersModel.BulkAllowedLevels). *@
+  <style>
+    .inv { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:18px 28px; align-items:start; }
+    .inv label { display:block; margin:0 0 10px; } .inv label.check { display:flex; gap:8px; align-items:center; }
+    .inv textarea, .inv input:not([type=checkbox]), .inv select { width:100%; box-sizing:border-box; margin-top:4px; padding:7px 10px; }
+    .inv textarea { min-height:12em; font-family:inherit; }
+    .inv-r { border:1px solid var(--btn-line, #3a4d5e); padding:12px 14px; min-height:12em; }
+    .inv-r h4 { margin:0 0 8px; }
+    .inv-r ul { list-style:none; margin:0; padding:0; max-height:22em; overflow:auto; }
+    .inv-r li { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.06); overflow-wrap:anywhere; }
+    .inv-r li span:last-child { white-space:nowrap; font-size:13px; font-weight:700; }
+    .inv-r .new span:last-child { color:#58c283; } .inv-r .exists span:last-child, .inv-r .dup span:last-child { color:#8795a3; } .inv-r .invalid span:last-child { color:#f0a3a3; }
+    @@media (max-width:760px) { .inv { grid-template-columns:1fr; } }
+  </style>
+  <h3 style="margin:0 0 4px">Invite several people</h3>
+  <p class="muted" style="margin-top:0">Paste emails, one per line or separated by commas or semicolons. Each line is checked on the right; only the new ones are invited.
+    They show up on <a href="/Admin/People?status=attention" data-same-tab>Logins</a> under Needs attention until they set a password.</p>
+  <div class="inv">
+    <form id="invform" method="post" asp-page-handler="InviteMany">
+      <label>Emails <textarea name="raw" id="invraw" placeholder="name@example.com&#10;another@example.com" autocomplete="off"></textarea></label>
+      <label>Company <span class="muted small">(optional – applies to every email in the list)</span> <input name="company" maxlength="160"></label>
+      <label>Level
+        <select name="level" id="invlevel"><option value="Investor">Investor</option><option value="Public">Public (locked)</option></select>
+      </label>
+      <p class="muted small" style="margin-top:-4px">Lists can be Investor or Public. Promote someone to Admin from Logins.</p>
+      <label class="check"><input type="checkbox" name="sendEmail" id="invsend" value="true" checked> Send the “Choose your password” email now@(Model.OnThisPc ? " (not from this PC)" : "")</label>
+      <button class="btn gold sm" type="submit" id="invgo" disabled>Invite 0 investors</button>
+    </form>
+    <div class="inv-r" aria-live="polite">
+      <h4 id="invhead">Check before sending</h4>
+      <ul id="invlist"></ul>
+      <p class="muted small" id="invempty">Nothing to check yet.</p>
+    </div>
+  </div>
+  <script>
+  (() => {
+    const tok = document.querySelector('#kgaf input[name=__RequestVerificationToken]')?.value || '';
+    const raw = document.getElementById('invraw'), go = document.getElementById('invgo'), lvl = document.getElementById('invlevel'), send = document.getElementById('invsend');
+    const list = document.getElementById('invlist'), head = document.getElementById('invhead'), empty = document.getElementById('invempty');
+    const label = { new: 'New', exists: 'Already a login', invalid: 'Not an email', dup: 'Duplicate' };
+    let n = 0, timer, seq = 0;
+    function button() {
+      const pub = lvl.value === 'Public';
+      send.disabled = pub; if (pub) send.checked = false;
+      go.textContent = pub ? 'Add ' + n + ' locked login' + (n === 1 ? '' : 's') : 'Invite ' + n + ' investor' + (n === 1 ? '' : 's');
+      go.disabled = n === 0;
+    }
+    async function check() {
+      const mine = ++seq, fd = new FormData();
+      fd.append('__RequestVerificationToken', tok); fd.append('raw', raw.value);
+      try {
+        const j = await (await fetch(location.pathname + '?handler=CheckEmails', { method: 'POST', body: fd, credentials: 'same-origin' })).json();
+        if (mine !== seq) return;
+        list.innerHTML = '';
+        for (const it of j.items) {
+          const li = document.createElement('li'); li.className = it.status;
+          const a = document.createElement('span'); a.textContent = it.text;
+          const b = document.createElement('span'); b.textContent = label[it.status];
+          li.append(a, b); list.append(li);
+        }
+        n = j.newCount;
+        head.textContent = j.items.length ? 'Check before sending · ' + n + ' of ' + j.items.length + ' will be invited' : 'Check before sending';
+        empty.hidden = j.items.length > 0;
+      } catch { head.textContent = 'Check before sending · couldn’t check just now'; n = 0; }
+      button();
+    }
+    raw.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(check, 300); });
+    lvl.addEventListener('change', button);
+    document.getElementById('invform').addEventListener('submit', e => { if (n === 0) e.preventDefault(); });
+    button();
+  })();
+  </script>
+  }
+  @* Copy link (owner 2026-11-02: "Copy link goes to clipboard … pop up right below the user"): asks for the link with fetch, copies
+     it and shows it under that person's row (or under the buttons on Edit). Without script the form posts and the page shows it there. *@
+  <script>
+  (() => {
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function box(btn) {
+      const tr = btn.closest('tr');
+      if (tr) {
+        const next = tr.nextElementSibling;
+        if (next && next.classList.contains('linkrow')) next.remove();
+        const row = document.createElement('tr');
+        row.className = 'linkrow';
+        row.innerHTML = '<td colspan="6"><div class="linkbox" role="status"></div></td>';
+        tr.after(row);
+        return row.querySelector('.linkbox');
+      }
+      const form = btn.closest('form');
+      form.parentElement.querySelectorAll(':scope > .linkbox').forEach(x => x.remove());
+      const b = document.createElement('div');
+      b.className = 'linkbox';
+      b.setAttribute('role', 'status');
+      form.after(b);
+      return b;
+    }
+    const said = (s, ok) => { s.textContent = ok ? '✓ Copied to clipboard' : 'Press Ctrl+C to copy'; s.classList.toggle('no', !ok); };
+    async function copy(text) {
+      try { await navigator.clipboard.writeText(text); return true; } catch { }
+      try {
+        const t = document.createElement('textarea');
+        t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+        document.body.appendChild(t); t.select();
+        const ok = document.execCommand('copy');
+        t.remove();
+        return ok;
+      } catch { return false; }
+    }
+    document.addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-kg-copylink]');
+      if (!btn) return;
+      e.preventDefault();
+      const b = box(btn);
+      b.innerHTML = '<span class="muted small">Making the link…</span>';
+      btn.disabled = true;
+      const asked = fetch(btn.formAction, { method: 'POST', body: new FormData(btn.form), headers: { 'X-KG-Fetch': '1' }, credentials: 'same-origin' })
+        .then(r => r.json());
+      // the copy starts inside the click (a promised ClipboardItem), so the browser still counts it as the click once the link arrives
+      let copied = null;
+      try {
+        if (window.ClipboardItem && navigator.clipboard?.write)
+          copied = navigator.clipboard.write([new ClipboardItem({ 'text/plain': asked.then(j => {
+            if (!j.link) throw new Error('no link');
+            return new Blob([j.link], { type: 'text/plain' });
+          }) })]).then(() => true, () => null);
+      } catch { copied = null; }
+      try {
+        const j = await asked;
+        if (j.error) { b.innerHTML = '<span class="lk-msg no">' + esc(j.error) + '</span>'; return; }
+        b.innerHTML = '<span><b>One-time link</b> <span class="muted small">– works once, for 30 days; send it yourself</span></span>'
+          + '<input type="text" readonly aria-label="One-time link for ' + esc(j.email) + '" value="' + esc(j.link) + '"><span class="lk-msg"></span>';
+        const i = b.querySelector('input');
+        i.addEventListener('click', () => i.select());
+        const ok = (copied && await copied) || await copy(j.link);
+        said(b.querySelector('.lk-msg'), ok);
+        if (!ok) { i.focus(); i.select(); }
+      } catch {
+        b.innerHTML = '<span class="lk-msg no">Couldn’t make the link – try again.</span>';
+      } finally { btn.disabled = false; }
+    });
+    // old links to People's sections (emails, bookmarks): #applications is the Applications tab now
+    if (location.hash === '#applications') location.replace('/Admin/People/Applications');
+    // after a plain post the link is already on the page: copy it too
+    const shown = document.querySelector('tr.linkrow .linkbox input[readonly]');
+    if (shown) {
+      shown.closest('tr').scrollIntoView({ block: 'center' });
+      copy(shown.value).then(ok => said(shown.parentElement.querySelector('.lk-msg'), ok));
+    }
+  })();
+  </script>
+</section>

@@ -1,0 +1,56 @@
+@page
+@model OreBrain.Pages.Admin.SecurityModel
+@{
+    ViewData["Title"] = "Sign-in security – Ore Brain";
+    ViewData["Nav"] = "admin";
+    ViewData["NoIndex"] = true;
+    ViewData["HideCta"] = true;
+    var nameIsEmail = Model.Me?.UserName?.Contains('@') == true;
+}
+<section class="wrap admin narrow">
+  <h2>Sign-in security</h2>
+  @if (Model.Need) { <p class="note-box" role="status">Owners need two-step sign-in before the Owner pages open. It takes two minutes – step 2 below.</p> }
+  else if (!Model.TwoStepOn) { <p class="muted">Two-step sign-in is optional, but recommended: with it on, a stolen password alone can't open the Owner pages.</p> }
+  @if (Model.Flash is not null) { <p class="ok" role="status">@Model.Flash</p> }
+  @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
+
+  @if (Model.NewCodes is { Length: > 0 })
+  {
+    <div class="note-box">
+      <h3>Your recovery codes – save them now</h3>
+      <p>Each code signs you in once if you lose your phone. They are shown <b>only this once</b>. Print them or keep them in a password manager, away from your phone.</p>
+      <pre style="font-size:16px;line-height:1.7">@string.Join("\n", Model.NewCodes)</pre>
+    </div>
+  }
+
+  <h3>1. Your sign-in name (optional)</h3>
+  <p>Now: <b>@Model.Me?.UserName</b>@if (nameIsEmail) { <span class="muted"> – your email. That's fine: you sign in with your email. If you like, pick a sign-in name too; then either one works.</span> } else { <span class="muted"> – you can also sign in with your email.</span> }</p>
+  <form method="post" asp-page-handler="Name" class="form">
+    <label>New sign-in name <input asp-for="NewName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="4" maxlength="40" pattern="[A-Za-z0-9._\-]{4,40}" required></label>
+    <p class="muted">4–40 letters, numbers, dots, dashes or underscores. Your email still works for signing in and for notices.</p>
+    <button class="btn line" type="submit">Save sign-in name</button>
+  </form>
+
+  <h3>2. Two-step sign-in</h3>
+  @if (Model.TwoStepOn)
+  {
+    <p><b>On.</b> Each sign-in asks for the 6-digit code from your authenticator app. Recovery codes left: <b>@Model.CodesLeft</b> of 10.</p>
+    <form method="post" asp-page-handler="Codes" data-kg-confirm="Make 10 new recovery codes?&#10;The old ones stop working." data-kg-ok="Make new codes" data-kg-danger>
+      <button class="btn line sm" type="submit">Make new recovery codes</button>
+    </form>
+  }
+  else
+  {
+    <ol>
+      <li>On your phone, install an authenticator app (Microsoft Authenticator, Google Authenticator, 1Password …).</li>
+      <li>On the phone, tap <a href="@Model.SetupLink" data-same-tab>this link</a>, or in the app choose “Enter a setup key” and type:<br>
+        <code style="font-size:18px;letter-spacing:1px">@Model.SetupKey</code><br><span class="muted">Account name: Ore Brain · time-based</span></li>
+      <li>Type the 6-digit code the app shows:</li>
+    </ol>
+    <form method="post" asp-page-handler="Enable" class="form">
+      <label>Code <input asp-for="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <button class="btn gold" type="submit">Turn on two-step sign-in</button>
+    </form>
+  }
+  <p class="muted" style="margin-top:2rem">Locked out with no phone and no recovery codes? The site's host can switch two-step off for your account (GO-LIVE.md, "Owner lost two-step").</p>
+</section>

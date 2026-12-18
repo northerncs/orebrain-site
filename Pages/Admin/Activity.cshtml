@@ -1,0 +1,202 @@
+@page
+@model OreBrain.Pages.Admin.ActivityModel
+@using OreBrain.Pages.Admin
+@{
+    ViewData["Title"] = "Activity – Admin – Ore Brain";
+    string Q(string? who, string? kind)
+    {
+        var p = new List<string>();
+        if (who is not null) p.Add("who=" + Uri.EscapeDataString(who));
+        if (kind is not null) p.Add("kind=" + kind);
+        return "/Admin/Activity" + (p.Count > 0 ? "?" + string.Join("&", p) : "");
+    }
+    var kinds = new (string? Key, string Name)[] { (null, "Everything"), ("file", "Files"), ("map", "Viewer"), ("sign-in", "Sign-ins"), ("failed", "Failed sign-ins"), ("admin", "Admin changes") };
+}
+<style>
+  .act-view { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:0 0 12px; }
+  .act-view a { padding:5px 14px; text-decoration:none; font-size:14px; font-weight:600; color:inherit; }
+  .act-view a.on { background:#f5c518; color:#111; }
+  .act-filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 14px; }
+  .act-filters a { padding:3px 10px; border:1px solid var(--line); border-radius:12px; text-decoration:none; font-size:13px; }
+  .act-filters a.on { background:#f5c518; color:#111; border-color:#f5c518; }
+  .act-filters select { padding:3px 6px; }
+  .act-pick { position:relative; }
+  .act-pick-btn { display:flex; align-items:center; gap:10px; min-width:240px; max-width:340px; padding:5px 10px; border:1px solid var(--btn-line, var(--line)); border-radius:8px;
+                  background:var(--panel, #fff); color:inherit; font:inherit; font-size:14px; cursor:pointer; text-align:left; }
+  .act-pick-btn:hover, .act-pick-btn[aria-expanded="true"] { border-color:#f5c518; }
+  .act-pick-cur { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .act-pick-car { opacity:.6; font-size:11px; }
+  .act-pick-pop { position:absolute; right:0; top:calc(100% + 4px); z-index:50; width:320px; max-width:90vw; padding:8px; border:1px solid var(--btn-line, var(--line));
+                  border-radius:10px; background:var(--panel, #fff); box-shadow:0 10px 28px rgba(0,0,0,.35); }
+  .act-pick-q { width:100%; box-sizing:border-box; padding:6px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg, #fff); color:inherit; font:inherit; font-size:14px; }
+  .act-pick-q:focus { outline:none; border-color:#f5c518; }
+  .act-pick-list { list-style:none; margin:6px 0 0; padding:0; max-height:320px; overflow-y:auto; }
+  .act-pick-list li { padding:6px 9px; border-radius:6px; cursor:pointer; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .act-pick-list li.cur { font-weight:600; color:#f5c518; }
+  .act-pick-list li.hi { background:rgba(245,197,24,.18); }
+  .act-pick-list li mark { background:none; color:#f5c518; font-weight:700; }
+  .act-pick-list li.all { border-bottom:1px solid var(--line); border-radius:6px 6px 0 0; margin-bottom:3px; opacity:.85; }
+  .act-pick-list li.grp { color:#f5c518; opacity:.9; }   /* level groups (owner 2026-12-02) */
+  .act-pick-list li.grp-end { border-bottom:1px solid var(--line); border-radius:6px 6px 0 0; margin-bottom:3px; }
+  .act-pick-none { padding:8px 9px; opacity:.6; font-size:13px; }
+  .act-test { display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; background:#5a4300; color:#ffd666; font-size:11px; white-space:nowrap; }   /* (our own connections – OwnerIps, owner 2026-11-21) */
+  .act-k { display:inline-block; min-width:62px; padding:1px 7px; border-radius:9px; font-size:11px; text-transform:uppercase; letter-spacing:.04em; text-align:center; margin-right:6px; background:rgba(255,255,255,.08); }
+  .act-k.file { background:rgba(80,160,255,.18); } .act-k.map { background:rgba(245,197,24,.22); }
+  .act-k.sign-in { background:rgba(80,200,120,.2); } .act-k.failed { background:rgba(230,80,80,.28); } .act-k.admin { background:rgba(180,120,255,.2); }
+  table.grid tr.act-visit td { border-top:2px solid rgba(245,197,24,.45); }
+  .act-sub { font-size:12px; opacity:.7; }
+  .act-reset { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:-4px 0 12px; }
+  .act-time { white-space:nowrap; }
+  table.grid a { word-break:break-all; }
+  /* one line per row (owner 2026-11-20); the + opens the details under it */
+  td.act-one { white-space:nowrap; max-width:0; width:50%; overflow:hidden; text-overflow:ellipsis; }
+  td.act-one a, td.act-who a { word-break:normal; } td.act-who { white-space:nowrap; }
+  .act-more { width:20px; height:20px; padding:0; margin-right:6px; border:1px solid var(--line); border-radius:50%; background:transparent; color:inherit; cursor:pointer; font-size:14px; line-height:17px; vertical-align:middle; }
+  .act-more[aria-expanded="true"] { background:#f5c518; color:#111; border-color:#f5c518; }
+  tr.act-detail td { border-top:0; padding-top:0; }
+  tr.act-detail dl { display:grid; grid-template-columns:max-content 1fr; gap:3px 14px; margin:0 0 8px; font-size:13px; }
+  tr.act-detail dt { opacity:.6; } tr.act-detail dd { margin:0; overflow-wrap:anywhere; }
+</style>
+<section class="wrap admin">
+  <h2>Activity</h2>
+  @if (Model.Who is not null && Model.Group is null)
+  {
+    @* (owner 2026-12-07: "Need an option for this summary view and detailed view from here") *@
+    <div class="act-view" role="tablist" aria-label="View">
+      <a role="tab" aria-selected="true" class="on" href="@Q(Model.Who, Model.Kind)">Detailed</a>
+      <a role="tab" aria-selected="false" href="/Admin/People/Summary?who=@Uri.EscapeDataString(Model.Who)">Summary, screens &amp; PDF</a>
+    </div>
+  }
+  <p class="muted">Sign-ins, the viewer and the protected files people opened, newest first (last 300). Click a row's item to open it.
+    <b>Time</b> is about how long they stayed: the gap to that person's next action, if under @ActivityModel.IdleMinutes min
+    (blank = last thing in that visit, or they left). A gold line starts a new visit.
+    Investors' exact active time is on <a href="/Admin/Partners">Partners</a>.</p>
+
+  @if (Model.People.Any() && (Model.Who is null || Model.Group is not null))
+  {
+    <h3>Last 7 days, by person</h3>
+    <div class="tablewrap"><table class="grid">
+      <thead><tr><th>Who</th><th>Last seen</th><th>Visits</th><th>Time (about)</th><th>Opened</th><th>Sign-ins</th><th>Most opened</th></tr></thead>
+      <tbody>@foreach (var p in Model.People)
+      {
+        <tr><td><a href="@Q(p.Who, null)">@p.Who</a></td><td>@p.LastUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td><td>@p.Visits</td>
+          <td>@ActivityModel.Span(p.Time)</td><td>@p.Opened</td>
+          <td>@p.SignIns@if (p.Failed > 0) {<span class="act-k failed" style="min-width:0;margin-left:6px">@p.Failed failed</span>}</td>
+          <td>@p.Top</td></tr>
+      }</tbody>
+    </table></div>
+  }
+
+  <div class="act-filters">
+    @foreach (var k in kinds) { <a class="@(Model.Kind == k.Key ? "on" : "")" href="@Q(Model.Who, k.Key)">@k.Name</a> }
+    <form method="get" style="margin-left:auto">
+      @if (Model.Kind is not null) { <input type="hidden" name="kind" value="@Model.Kind" /> }
+      <select name="who" id="actWhoSel" onchange="this.form.submit()">
+        <option value="">Everyone</option>
+        @foreach (var g in ActivityModel.Groups) { <option value="@g.Key" data-grp="1" selected="@(Model.Group == g.Level)">@g.Name · @(Model.GroupCounts.GetValueOrDefault(g.Level))</option> }
+        @foreach (var n in Model.Everyone) { <option value="@n" selected="@(n == Model.Who)">@n</option> }
+      </select>
+      @* searchable picker over the select (owner 2026-11-21: "Nicer drop down with filter search") *@
+      <div class="act-pick" id="actPick" hidden>
+        <button type="button" class="act-pick-btn" aria-haspopup="listbox" aria-expanded="false">
+          <span class="act-pick-cur">@Model.WhoLabel</span><span class="act-pick-car">▾</span>
+        </button>
+        <div class="act-pick-pop" hidden>
+          <input type="search" class="act-pick-q" placeholder="Search @Model.Everyone.Count() people…" autocomplete="off" aria-label="Search people">
+          <ul class="act-pick-list" role="listbox"></ul>
+          <div class="act-pick-none" hidden>No match</div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  @if (Model.Who is not null && Model.Group is null && (Model.WhoResettableId is not null || Model.WhoResetUtc is not null))
+  {
+    <div class="act-reset">
+      @if (Model.WhoResetUtc is { } rs)
+      {
+        <span class="muted small">History reset @rs.ToLocalTime().ToString("yyyy-MM-dd HH:mm")@(Model.ShowAll ? " – older rows shown" : Model.HiddenOlder > 0 ? $" – {Model.HiddenOlder} older row{(Model.HiddenOlder == 1 ? "" : "s")} hidden" : "").</span>
+        <a class="small" href="@(Model.ShowAll ? Q(Model.Who, Model.Kind) : Q(Model.Who, Model.Kind) + "&all=1")">@(Model.ShowAll ? "Hide older rows" : "Show older rows")</a>
+      }
+      @if (Model.WhoResettableId is not null)
+      {
+        <form method="post" asp-page="/Admin/Users" asp-page-handler="ResetHistory" style="margin:0"
+              onsubmit="return confirm('Reset history for @Model.Who?
+
+Their password is removed and they are signed out everywhere; the /map welcome shows again; their activity here starts again from now. Nothing is deleted – Show older rows brings it back.')">
+          <input type="hidden" name="userId" value="@Model.WhoResettableId">
+          <input type="hidden" name="back" value="activity">
+          <button class="btn line sm" type="submit">Reset history</button>
+        </form>
+      }
+    </div>
+  }
+  @if (!Model.Recent.Any()) { <p class="muted">@(Model.HiddenOlder > 0 ? "Nothing since the history reset." : "Nothing recorded yet.")</p> }
+  else
+  {
+    <div class="tablewrap"><table class="grid">
+      <thead><tr><th>When</th><th>Who</th><th>Opened</th><th>Time</th><th>IP</th></tr></thead>
+      <tbody>@foreach (var r in Model.Recent)
+      {
+        var a = r.Log;
+        <tr class="@(r.NewVisit ? "act-visit" : "")">
+          <td class="act-time">@a.UtcTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+          <td class="act-who">@if (a.UserName is not null) {<a href="@Q(a.UserName, Model.Kind)">@a.UserName</a>}</td>
+          <td class="act-one"><button type="button" class="act-more" title="More about this" aria-expanded="false">+</button><span class="act-k @r.Kind">@r.Kind</span>@if (r.Href is not null) {<a href="@r.Href" title="@a.Path" target="_blank" rel="noopener" data-nopdf>@r.Label</a>} else {<span title="@a.Path">@r.Label</span>}</td>
+          <td class="act-time">@ActivityModel.Span(r.Stay)</td>
+          @{ var ours = Model.OursOf(a.Ip); }
+          <td class="act-sub act-time">@(a.Ip)@if (ours is not null) {<span class="act-test" title="One of our own connections (@ours) – testing">@ours · testing</span>}</td>
+        </tr>
+        <tr class="act-detail" hidden><td></td><td colspan="4"><dl>
+          <dt>Item</dt><dd>@if (r.Href is not null) {<a href="@r.Href" target="_blank" rel="noopener" data-nopdf>@a.Path</a>} else {@a.Path}</dd>
+          @if (r.Kind == "file" && a.Path?.Contains('/') == true) {<dt>Folder</dt><dd>@a.Path[..a.Path.LastIndexOf('/')]</dd>}
+          <dt>Time</dt><dd>@a.UtcTime.ToLocalTime().ToString("dddd yyyy-MM-dd HH:mm:ss") @if (r.Stay is not null) {<span class="act-sub">· stayed about @ActivityModel.Span(r.Stay)</span>}</dd>
+          @if (r.Device is not null) {<dt>Device</dt><dd>@r.Device</dd>}
+          @if (a.Ip is not null) {<dt>IP</dt><dd>@(a.Ip)@if (ours is not null) {<span class="act-sub"> – @ours's connection: testing</span>}</dd>}
+          @if (a.UserName is not null) {<dt>Who</dt><dd><a href="@Q(a.UserName, null)">Everything by @a.UserName</a> · <a href="@Q(a.UserName, r.Kind)">only their @r.Kind rows</a></dd>}
+        </dl></td></tr>
+      }</tbody>
+    </table></div>
+  }
+</section>
+<script>
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.act-more'); if (!b) return;
+    var d = b.closest('tr').nextElementSibling; if (!d || !d.classList.contains('act-detail')) return;
+    var open = d.hidden; d.hidden = !open; b.setAttribute('aria-expanded', open); b.textContent = open ? '−' : '+';
+  });
+  // Who picker: type to filter, arrows + Enter, Esc closes; picking submits the form like the old select.
+  (function () {
+    var sel = document.getElementById('actWhoSel'), box = document.getElementById('actPick'); if (!sel || !box) return;
+    var btn = box.querySelector('.act-pick-btn'), pop = box.querySelector('.act-pick-pop'), q = box.querySelector('.act-pick-q'),
+        ul = box.querySelector('.act-pick-list'), none = box.querySelector('.act-pick-none');
+    var opts = Array.prototype.map.call(sel.options, function (o) { return { v: o.value, t: o.text, g: !!o.dataset.grp }; });
+    var cur = sel.value, hi = -1, shown = [];
+    sel.hidden = true; box.hidden = false;
+    function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function draw() {
+      var f = q.value.trim().toLowerCase();
+      shown = opts.filter(function (o) { return !f || (o.v && o.t.toLowerCase().indexOf(f) >= 0); });
+      ul.innerHTML = shown.map(function (o, i) {
+        var t = esc(o.t);
+        if (f && o.v) { var at = o.t.toLowerCase().indexOf(f); t = esc(o.t.slice(0, at)) + '<mark>' + esc(o.t.slice(at, at + f.length)) + '</mark>' + esc(o.t.slice(at + f.length)); }
+        return '<li role="option" data-i="' + i + '" class="' + (o.v === cur ? 'cur ' : '') + (o.v ? '' : 'all ') + (o.g ? 'grp ' : '') + (o.g && !(shown[i + 1] || {}).g ? 'grp-end ' : '') + (i === hi ? 'hi' : '') + '" title="' + esc(o.t) + '">' + t + '</li>';
+      }).join('');
+      none.hidden = shown.length > 0;
+    }
+    function move(n) { if (!shown.length) return; hi = (hi + n + shown.length) % shown.length; draw(); var li = ul.children[hi]; if (li) li.scrollIntoView({ block: 'nearest' }); }
+    function open() { pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); q.value = ''; hi = -1; draw(); q.focus(); }
+    function close() { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    function pick(o) { close(); if (o.v === cur) return; box.querySelector('.act-pick-cur').textContent = o.t; sel.value = o.v; sel.form.submit(); }
+    btn.addEventListener('click', function () { pop.hidden ? open() : close(); });
+    q.addEventListener('input', function () { hi = q.value.trim() ? 0 : -1; draw(); });
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); var o = shown[hi < 0 ? (shown.length === 1 ? 0 : -1) : hi]; if (o) pick(o); }
+      else if (e.key === 'Escape') { close(); btn.focus(); }
+    });
+    ul.addEventListener('mousedown', function (e) { var li = e.target.closest('li'); if (li) { e.preventDefault(); pick(shown[+li.dataset.i]); } });
+    document.addEventListener('mousedown', function (e) { if (!pop.hidden && !box.contains(e.target)) close(); });
+  })();
+</script>

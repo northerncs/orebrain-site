@@ -1,0 +1,55 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Auth
+@{
+    // Ore Brain's page frame (2026-12-18). A plain placeholder look – the real Ore Brain design and per-client branding (logo and
+    // colours from the highlight set) are still to do. Shape and scripts follow kirklandgold.com's _Layout: "? Ask" on every page,
+    // visit tracking for everyone but Admins, sign-in / Admin links by level. The whole site is noindex (Program.cs adds the header).
+    var ss = OreBrain.Services.SiteSettings.Now;
+    var canDataRoom = (await Auth.AuthorizeAsync(User, "DataRoom")).Succeeded;
+    var isAdmin = (await Auth.AuthorizeAsync(User, "Admin")).Succeeded;
+    var title = ViewData["Title"] as string ?? ss.SiteName;
+}
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>@title</title>
+<link rel="icon" href="~/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="~/assets/ob.css" asp-append-version="true">
+@await RenderSectionAsync("Head", required: false)
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◆</span> @ss.SiteName</a>
+    <nav class="mainnav" aria-label="Main">
+      @if (isAdmin) { <a href="/Admin">Admin</a> }
+      @if (User.Identity?.IsAuthenticated == true)
+      {
+        <form method="post" asp-page="/Account/Logout" class="inline"><button type="submit" class="linkbtn" title="Signed in as @User.Identity.Name">Sign out</button></form>
+      }
+      else
+      {
+        <a href="/Account/Login">Sign in</a>
+      }
+    </nav>
+  </div>
+</header>
+@await RenderSectionAsync("Banner", required: false)
+<main>
+@RenderBody()
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span>&copy; @DateTime.Now.Year Northern Computer Services</span>
+    <a href="/privacy">Privacy</a>
+  </div>
+</footer>
+@if (!isAdmin) { <script src="~/assets/kg-track.js" asp-append-version="true" defer></script> }@* visitors and partners (never Admins): what they look at *@
+<script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

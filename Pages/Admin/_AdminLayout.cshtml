@@ -1,0 +1,42 @@
+@inject OreBrain.Data.AppDbContext Db
+@* The admin portal frame (copied from kirklandgold.com 2026-12-18): a side menu with "needs you" badges around every Admin page.
+   Only the pages Ore Brain kept are listed. *@
+@{
+    Layout = "_Layout";
+    ViewData["Nav"] = "admin";
+    var c = await OreBrain.Services.AdminCounts.GetAsync(Context, Db);
+    var path = Context.Request.Path.Value?.TrimEnd('/') ?? "";
+    var here = path.ToLowerInvariant() switch
+    {
+        "/admin" or "/admin/index" => "home",
+        "/admin/people" => "people",
+        "/admin/requests" => "requests",
+        "/admin/site" => "site",
+        "/admin/security" => "security",
+        "/admin/activity" => "activity",
+        _ => "",
+    };
+    string? Cur(string k) => k == here ? "page" : null;
+    string Badge(int? n) => n is > 0 ? n.Value.ToString("N0") : "";
+}
+@section Head { @await RenderSectionAsync("Head", required: false) }
+<div class="adm">
+  <nav class="adm-nav" aria-label="Admin">
+    <p class="adm-title"><i class="fa fa-cog" aria-hidden="true"></i> Admin</p>
+    <a href="/Admin" aria-current="@Cur("home")"><i class="fa fa-tachometer" aria-hidden="true"></i> Home</a>
+    <a href="/Admin/Activity" aria-current="@Cur("activity")"><i class="fa fa-history" aria-hidden="true"></i> Activity</a>
+
+    <p class="adm-group">People</p>
+    <a href="/Admin/People" aria-current="@Cur("people")"><i class="fa fa-users" aria-hidden="true"></i> People</a>
+    <a href="/Admin/Requests" aria-current="@Cur("requests")"><i class="fa fa-question-circle-o" aria-hidden="true"></i> Requests @if (c.NewRequests > 0) { <span class="adm-b" title="new questions and feature requests">@Badge(c.NewRequests)</span> }</a>
+
+    <p class="adm-group">Website</p>
+    <a href="/Admin/Site" aria-current="@Cur("site")"><i class="fa fa-sliders" aria-hidden="true"></i> Site settings</a>
+    <a href="/Admin/Security" aria-current="@Cur("security")"><i class="fa fa-lock" aria-hidden="true"></i> Security</a>
+    @if (User.Identity?.IsAuthenticated == true) { <form method="post" asp-page="/Account/Logout" class="adm-out"><button type="submit" title="Signed in as @User.Identity.Name"><i class="fa fa-sign-out" aria-hidden="true"></i> Sign out <small>@User.Identity.Name</small></button></form> }
+  </nav>
+  <div class="adm-main">
+    @RenderBody()
+  </div>
+</div>
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

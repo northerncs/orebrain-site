@@ -1,0 +1,297 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace OreBrain.Services;
+
+/// <summary>
+/// Weekly claim watch (owner 2026-12-09: "refresh it from MLAS and set up a weekly claim change alert for ground near ours").
+///  * Keeps the claims map (Services/CampClaims.cs) fresh on its own timer: once the map's data is 7 days old (its "built" date, not the
+///    file's time – a deploy used to re-send the PC's copy and reset the file time, so the old visit-triggered refresh never fired and
+///    the page sat on 2026-11-04 for a month) it is rebuilt from Ontario MLAS in the morning (Eastern), or at once past 10 days.
+///  * Every rebuild (this timer or the Admin "Refresh from MLAS now" button) compares the Owner view's file before and after for the
+///    ground within <c>ClaimWatch:Km</c> (5) km of Eby–Otto: claims staked, gone (lapsed, cancelled, converted), transferred (holder
+///    changed), status changes, grid cells newly open or newly taken, and claims due within <c>ClaimWatch:DueDays</c> (60).
+///  * The result goes to App_Data\internal\claim_watch.json (owner-only, server-owned: a deploy never writes or removes it) and, on the
+///    live server only (or <c>ClaimWatch:Send</c> true), one email to the owners (<c>ClaimWatch:To</c>, else Smtp:To) – every week,
+///    "no changes" included, so a missing email means the watch stopped. A failed rebuild emails the owners once a week too.
+/// </summary>
+public static class ClaimWatch
+{
+    public record Claim(string Id, string Holder, string Status, string? Due, string? Issued, double Ha, double Km, string Dir, bool Ours);
+    public record Cell(string Label, double Ha, double Km, string? Twp);
+    public record Snap(string Built, Dictionary<string, Claim> Claims, Dictionary<string, Cell> Open);
+
+    static readonly object FileLock = new();
+    public static string PathOf(IWebHostEnvironment env) => Path.Combine(env.ContentRootPath, "App_Data", "internal", "claim_watch.json");
+    public static double Km(IConfiguration cfg) => cfg.GetValue("ClaimWatch:Km", 5.0);
+    static int DueDays(IConfiguration cfg) => cfg.GetValue("ClaimWatch:DueDays", 60);
+    public static bool SendAllowed(IConfiguration cfg, IWebHostEnvironment env) => cfg.GetValue("ClaimWatch:Send", env.IsProduction());
+
+    /// <summary>The map data's own "built" time (UTC) from the start of the file; MinValue when missing or unreadable.</summary>
+    public static DateTime BuiltUtc(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return DateTime.MinValue;
+            using var r = new StreamReader(path);
+            var buf = new char[200];
+            var n = r.Read(buf, 0, buf.Length);
+            var m = Regex.Match(new string(buf, 0, n), "\"built\"\\s*:\\s*\"([^\"]+)\"");
+            return m.Success && DateTime.TryParse(m.Groups[1].Value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t)
+                ? t : DateTime.MinValue;
+        }
+        catch (Exception) { return DateTime.MinValue; }
+    }
+
+    /// <summary>The claims and open cells within the watch distance of our ground, from the Owner view's claims file (null if none).</summary>
+    public static Snap? Snapshot(string ownerPath, IConfiguration cfg)
+    {
+        try
+        {
+            if (!File.Exists(ownerPath)) return null;
+            var d = JsonNode.Parse(File.ReadAllText(ownerPath))!;
+            var ours = d["ours"]!.AsArray().Select(r => r!.AsArray().Select(p => new[] { (double)p![0]!, (double)p[1]! }).ToList()).ToList();
+            var pts = ours.SelectMany(r => r).ToList();
+            var (ocx, ocy) = pts.Count == 0 ? (0.0, 0.0) : (pts.Average(p => p[0]), pts.Average(p => p[1]));
+            var holders = d["holders"]!.AsArray().Select(h => (string)h!["n"]!).ToList();
+            var max = Km(cfg);
+            var claims = new Dictionary<string, Claim>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in d["claims"]!.AsArray())
+            {
+                var ring = Ring(c!["r"]);
+                if (ring is null) continue;
+                var (x, y) = CampClaims.Centroid(ring);
+                var km = CampClaims.KmTo(ours, x, y);
+                if (km > max) continue;
+                var idx = c["h"]?.AsArray().Select(i => (int)i!).ToList() ?? [];
+                var isOurs = idx.Any(i => i < holders.Count && holders[i] == CampClaims.Ours);
+                var holder = (string?)c["mlas"] is { Length: > 0 } line ? line : string.Join(", ", idx.Where(i => i < holders.Count).Select(i => holders[i]));
+                var id = (string)c["id"]!;
+                claims[id] = new Claim(id, holder, (string?)c["s"] ?? "", (string?)c["due"], (string?)c["iss"], (double?)c["ha"] ?? 0, Math.Round(km, 1),
+                                       km == 0 ? "" : Dir(ocx, ocy, x, y), isOurs);
+            }
+            var open = new Dictionary<string, Cell>(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in d["open"]!.AsArray())
+            {
+                var km = (double?)o!["km"] ?? 99;
+                if (km > max) continue;
+                var l = (string)o["l"]!;
+                open[l] = new Cell(l, (double?)o["ha"] ?? 0, km, (string?)o["tw"]);
+            }
+            return new Snap((string?)d["built"] ?? "", claims, open);
+        }
+        catch (Exception) { return null; }
+    }
+
+    static List<double[]>? Ring(JsonNode? r)
+    {
+        var first = r?.AsArray().FirstOrDefault()?.AsArray();
+        return first is null || first.Count == 0 ? null : first.Select(p => new[] { (double)p![0]!, (double)p[1]! }).ToList();
+    }
+
+    static string Dir(double x0, double y0, double x, double y)
+    {
+        var deg = (Math.Atan2((x - x0) * Math.Cos(y0 * Math.PI / 180), y - y0) * 180 / Math.PI + 360) % 360;
+        return new[] { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }[(int)Math.Round(deg / 45) % 8];
+    }
+
+    // ---------------------------------------------------------------- the record
+    /// <summary>Compare two snapshots and keep the result (called by <see cref="CampClaims.RefreshAsync"/> after each rebuild).
+    /// With no "before" (the first build on a server) it only notes the baseline.</summary>
+    public static void Record(IWebHostEnvironment env, IConfiguration cfg, Snap? before, Snap? after)
+    {
+        if (after is null) return;
+        var run = new JsonObject
+        {
+            ["utc"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+            ["from"] = before?.Built, ["to"] = after.Built, ["km"] = Km(cfg),
+            ["claimsNear"] = after.Claims.Count, ["openNear"] = after.Open.Count,
+            ["baseline"] = before is null,
+        };
+        if (before is not null)
+        {
+            JsonNode J(Claim c) => JsonSerializer.SerializeToNode(c)!;
+            run["staked"] = new JsonArray(after.Claims.Values.Where(c => !before.Claims.ContainsKey(c.Id)).OrderBy(c => c.Km).Select(J).ToArray());
+            run["gone"] = new JsonArray(before.Claims.Values.Where(c => !after.Claims.ContainsKey(c.Id)).OrderBy(c => c.Km).Select(J).ToArray());
+            run["transferred"] = new JsonArray(after.Claims.Values
+                .Where(c => before.Claims.TryGetValue(c.Id, out var b) && Norm(b.Holder) != Norm(c.Holder)).OrderBy(c => c.Km)
+                .Select(c => (JsonNode)new JsonObject { ["claim"] = J(c), ["was"] = before.Claims[c.Id].Holder }).ToArray());
+            run["status"] = new JsonArray(after.Claims.Values
+                .Where(c => before.Claims.TryGetValue(c.Id, out var b) && b.Status != c.Status).OrderBy(c => c.Km)
+                .Select(c => (JsonNode)new JsonObject { ["claim"] = J(c), ["was"] = before.Claims[c.Id].Status }).ToArray());
+            run["opened"] = new JsonArray(after.Open.Values.Where(o => !before.Open.ContainsKey(o.Label)).OrderBy(o => o.Km).Select(o => JsonSerializer.SerializeToNode(o)).ToArray());
+            run["taken"] = new JsonArray(before.Open.Values.Where(o => !after.Open.ContainsKey(o.Label)).OrderBy(o => o.Km).Select(o => JsonSerializer.SerializeToNode(o)).ToArray());
+        }
+        var today = DateTime.UtcNow.Date;
+        run["dueSoon"] = new JsonArray(after.Claims.Values
+            .Where(c => !c.Ours && DateTime.TryParse(c.Due, CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) && due >= today && due <= today.AddDays(DueDays(cfg)))
+            .OrderBy(c => c.Due).ThenBy(c => c.Km).Select(c => JsonSerializer.SerializeToNode(c)).ToArray());
+        run["oursDue"] = new JsonArray(after.Claims.Values
+            .Where(c => c.Ours && DateTime.TryParse(c.Due, CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) && due <= today.AddDays(DueDays(cfg)))
+            .OrderBy(c => c.Due).Select(c => JsonSerializer.SerializeToNode(c)).ToArray());
+        Update(env, d =>
+        {
+            var runs = d["runs"] as JsonArray ?? new JsonArray();
+            runs.Insert(0, run);
+            while (runs.Count > 30) runs.RemoveAt(runs.Count - 1);
+            d["runs"] = runs;
+            d.Remove("error"); d.Remove("errorUtc");
+        });
+    }
+
+    static string Norm(string s) => Regex.Replace(s ?? "", @"\s+", " ").Trim().ToUpperInvariant();
+
+    static JsonObject Load(IWebHostEnvironment env)
+    {
+        var path = PathOf(env);
+        try { return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path))!.AsObject() : new JsonObject(); }
+        catch (Exception) { return new JsonObject(); }
+    }
+
+    static void Update(IWebHostEnvironment env, Action<JsonObject> change)
+    {
+        lock (FileLock)
+        {
+            var d = Load(env);
+            change(d);
+            var path = PathOf(env);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, d.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+            File.Move(tmp, path, true);
+        }
+    }
+
+    // ---------------------------------------------------------------- the timer's pass
+    public static async Task PassAsync(IWebHostEnvironment env, IConfiguration cfg, EnquiryMail mail, ILogger log)
+    {
+        if (!cfg.GetValue("ClaimWatch:Enabled", true)) return;
+        var age = DateTime.UtcNow - BuiltUtc(CampClaims.PathOf(env));
+        var east = SiteTime.ToEastern(DateTime.UtcNow);
+        var morning = east.Hour >= cfg.GetValue("ClaimWatch:Hour", 6) && east.Hour < 11;
+        var last = Load(env)["errorUtc"] is { } eu && DateTime.TryParse((string?)eu, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var lt) ? lt : DateTime.MinValue;
+        if ((age > TimeSpan.FromDays(7) && morning || age > TimeSpan.FromDays(10)) && DateTime.UtcNow - last > TimeSpan.FromHours(6))
+        {
+            try { await CampClaims.RefreshAsync(env, cfg); log.LogInformation("Claim watch: claims map rebuilt from MLAS"); }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Claim watch: rebuild from MLAS failed");
+                Update(env, d => { d["error"] = ex.Message; d["errorUtc"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture); });
+            }
+        }
+        await SendAsync(env, cfg, mail, log);
+    }
+
+    /// <summary>Email every run not yet emailed (live server only), and a failed rebuild once a week.</summary>
+    static async Task SendAsync(IWebHostEnvironment env, IConfiguration cfg, EnquiryMail mail, ILogger log)
+    {
+        var d = Load(env);
+        var allowed = SendAllowed(cfg, env) && mail.Configured;
+        var to = cfg["ClaimWatch:To"] ?? SiteMail.To(cfg);
+        var site = (cfg["PartnerFlow:Site"] ?? "https://kirklandgold.com").TrimEnd('/');
+        foreach (var run in (d["runs"] as JsonArray ?? []).OfType<JsonObject>().Reverse().ToList())
+        {
+            if (run["emailed"] is not null) continue;
+            var utc = (string)run["utc"]!;
+            string note;
+            if ((bool?)run["baseline"] == true) note = "baseline (nothing to compare)";
+            else if (!allowed) note = "not sent (not the live server, or mail not set up)";
+            else
+            {
+                var (subject, text, html) = Email(run, site);
+                note = await mail.SendTextAsync([to], subject, text, html: html) ? "sent " + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) : "NOT sent: " + mail.LastError;
+                log.LogInformation("Claim watch email: {Note}", note);
+            }
+            Update(env, x => { foreach (var r in (x["runs"] as JsonArray ?? []).OfType<JsonObject>()) if ((string?)r["utc"] == utc) r["emailed"] = note; });
+        }
+        // a failed rebuild: tell the owners, at most once a week
+        if (allowed && d["error"] is { } err && (d["errorMailedUtc"] is not { } m || DateTime.UtcNow - DateTime.Parse((string)m!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal) > TimeSpan.FromDays(7)))
+        {
+            var built = BuiltUtc(CampClaims.PathOf(env));
+            var (text, html) = new EmailLayout("Weekly claim watch", "The claims map could not be refreshed")
+            {
+                Badge = "Claims",
+                Why = "You got this because you are an owner of kirklandgold.com. It comes at most once a week while the refresh keeps failing.",
+            }
+            .Notice("Ontario MLAS did not answer the weekly claims refresh, so there is no claim change report this week.")
+            .Rows(new EmailRow("Error", (string?)err), new EmailRow("Data dated", built == DateTime.MinValue ? null : SiteTime.ToEastern(built).ToString("MMMM d, yyyy")))
+            .Text("It tries again every few hours. An owner can also press \"Refresh from MLAS now\" on the claims page.")
+            .Button($"{site}/kirkland-lake-claims", "Open the claims map").Build();
+            var ok = await mail.SendTextAsync([to], "Claims refresh failed – Kirkland Gold", text, html: html);
+            if (ok) Update(env, x => x["errorMailedUtc"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+        }
+    }
+
+    static Claim C(JsonNode n) => n.Deserialize<Claim>()!;
+    static Cell O(JsonNode n) => n.Deserialize<Cell>()!;
+
+    static string Where(Claim c) => c.Km == 0 ? "on our ground" : $"{c.Km:0.0} km {c.Dir}";
+    static string Short(string h) => h.Length > 70 ? h[..67] + "…" : h;
+
+    /// <summary>The weekly email for one run.</summary>
+    public static (string Subject, string Text, string Html) Email(JsonObject run, string site)
+    {
+        var staked = (run["staked"] as JsonArray ?? []).Select(n => C(n!)).ToList();
+        var gone = (run["gone"] as JsonArray ?? []).Select(n => C(n!)).ToList();
+        var moved = (run["transferred"] as JsonArray ?? []).Select(n => (C(n!["claim"]!), (string)n["was"]!)).ToList();
+        var status = (run["status"] as JsonArray ?? []).Select(n => (C(n!["claim"]!), (string)n["was"]!)).ToList();
+        var opened = (run["opened"] as JsonArray ?? []).Select(n => O(n!)).ToList();
+        var taken = (run["taken"] as JsonArray ?? []).Select(n => O(n!)).ToList();
+        var due = (run["dueSoon"] as JsonArray ?? []).Select(n => C(n!)).ToList();
+        var oursDue = (run["oursDue"] as JsonArray ?? []).Select(n => C(n!)).ToList();
+        var km = (double?)run["km"] ?? 5;
+        var changes = staked.Count + gone.Count + moved.Count + status.Count + opened.Count + taken.Count;
+        string D(string? iso) => DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t)
+            ? t.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) : "–";
+
+        var summary = changes == 0 ? "No changes" : string.Join(" · ", new[]
+        {
+            staked.Count > 0 ? $"{staked.Count} staked" : null, gone.Count > 0 ? $"{gone.Count} gone" : null,
+            moved.Count > 0 ? $"{moved.Count} transferred" : null, status.Count > 0 ? $"{status.Count} status" : null,
+            opened.Count + taken.Count > 0 ? $"open cells +{opened.Count}/−{taken.Count}" : null,
+        }.Where(s => s is not null));
+        var e = new EmailLayout($"Weekly claim watch · within {km:0} km of Eby–Otto", changes == 0 ? "No claim changes near our ground" : "Claim changes near our ground")
+        {
+            Badge = "Claims",
+            Preheader = $"{summary} · {due.Count} due in the next 60 days",
+            Why = "You got this because you are an owner of kirklandgold.com. It comes once a week, after the claims map is rebuilt from Ontario MLAS.",
+        };
+        e.Text($"Ontario MLAS data of {D((string?)run["to"])} compared with {D((string?)run["from"])}. {(int?)run["claimsNear"] ?? 0} claims and {(int?)run["openNear"] ?? 0} open grid cells are within {km:0} km of our ground.");
+        if (oursDue.Count > 0)
+            e.Notice($"{oursDue.Count} of our own claims {(oursDue.Count == 1 ? "is" : "are")} due within 60 days: " + string.Join(", ", oursDue.Take(10).Select(c => $"{c.Id} ({D(c.Due)})")));
+        if (staked.Count > 0) e.Heading("Newly staked").Lines(staked.Take(40).Select(c => new EmailRow($"Claim {c.Id} · {Where(c)}", $"{Short(c.Holder)} · {c.Ha:0.#} ha · issued {D(c.Issued)}")));
+        if (gone.Count > 0) e.Heading("Gone (lapsed, cancelled or converted)").Lines(gone.Take(40).Select(c => new EmailRow($"Claim {c.Id} · {Where(c)}", $"was {Short(c.Holder)} · {c.Ha:0.#} ha")));
+        if (moved.Count > 0) e.Heading("Transferred").Lines(moved.Take(40).Select(x => new EmailRow($"Claim {x.Item1.Id} · {Where(x.Item1)}", $"{Short(x.Item2)} → {Short(x.Item1.Holder)}")));
+        if (status.Count > 0) e.Heading("Status changed").Lines(status.Take(40).Select(x => new EmailRow($"Claim {x.Item1.Id} · {Where(x.Item1)}", $"{x.Item2} → {x.Item1.Status} · {Short(x.Item1.Holder)}")));
+        if (opened.Count + taken.Count > 0)
+            e.Heading("Open grid cells").Lines(new[]
+            {
+                new EmailRow($"{opened.Count} newly open", opened.Count == 0 ? null : string.Join(", ", opened.Take(12).Select(o => $"{o.Label} ({o.Km:0.0} km{(o.Twp is null ? "" : ", " + o.Twp)})")) + (opened.Count > 12 ? " …" : "")),
+                new EmailRow($"{taken.Count} taken or closed", taken.Count == 0 ? null : string.Join(", ", taken.Take(12).Select(o => $"{o.Label} ({o.Km:0.0} km)")) + (taken.Count > 12 ? " …" : "")),
+            });
+        if (changes == 0) e.Text("Nothing was staked, lapsed or transferred near our ground since the last report.");
+        if (due.Count > 0)
+            e.Heading($"Neighbours' claims due in the next 60 days ({due.Count})")
+             .Lines(due.Take(25).Select(c => new EmailRow($"Claim {c.Id} · {Where(c)}", $"due {D(c.Due)} · {Short(c.Holder)} · {c.Ha:0.#} ha")));
+        if (due.Count > 25) e.Text($"…and {due.Count - 25} more.");
+        var (text, html) = e.Button($"{site}/kirkland-lake-claims", "Open the claims map", "Check MLAS before acting on any claim.").Build();
+        return ($"Claim watch: {summary.ToLowerInvariant()} near Eby–Otto – Kirkland Gold", text, html);
+    }
+}
+
+/// <summary>Every hour: <see cref="ClaimWatch.PassAsync"/> (weekly MLAS rebuild of the claims map, change report email).</summary>
+public class ClaimWatchService(IWebHostEnvironment env, IConfiguration cfg, EnquiryMail mail, ILogger<ClaimWatchService> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        try { await Task.Delay(TimeSpan.FromMinutes(4), stop); } catch (OperationCanceledException) { return; }
+        while (!stop.IsCancellationRequested)
+        {
+            try { await ClaimWatch.PassAsync(env, cfg, mail, log); }
+            catch (Exception e) { log.LogError(e, "Claim watch pass failed"); }
+            try { await Task.Delay(TimeSpan.FromHours(1), stop); } catch (OperationCanceledException) { return; }
+        }
+    }
+}

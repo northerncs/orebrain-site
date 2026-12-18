@@ -1,0 +1,14 @@
+@page
+@model ErrorModel
+@{
+    // shown on the server when a page fails (UseExceptionHandler); was the template's developer text (public pages audit 2026-10-21)
+    ViewData["Title"] = "Something went wrong – Ore Brain";
+    ViewData["NoIndex"] = true;
+}
+@section Banner {
+<header class="banner" style="background-image:url(/assets/banners/main.jpg)"><div class="wrap"><h1>Something went wrong</h1><p>Sorry – this page could not be shown just now.</p></div></header>
+}
+<div class="wrap" style="padding:30px 0 40px; max-width:900px">
+  <p>Please try again in a minute, or go to the <a href="/">home page</a> or the <a href="/map">map</a>.
+  If it keeps happening, tell us at <a href="mailto:info@orebrain.ca">info@orebrain.ca</a>@if (Model.ShowRequestId) {<text> and quote reference <code>@Model.RequestId</code></text>}.</p>
+</div>

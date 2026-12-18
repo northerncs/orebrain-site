@@ -1,0 +1,54 @@
+@* A request's attachments (Services/UserRequests.cs), for Admin › Requests and Data room › My requests: one full-width table, a row
+   per file (owner 2026-10-23: "Attachments can be stacked vertically, maybe a full width table. Show size and other pertinent data") –
+   a thumbnail or type tag, the name, what it is (PDF pages, picture size), the size, and View / Download. A picture or PDF opens in
+   the browser; "Download" only in the Owner view (owner 2026-10-21: only the Owner downloads) – outside it, other files are listed
+   by name only. *@
+@model (OreBrain.Services.UserRequests.Row Row, bool Admin)
+@using OreBrain.Services
+@inject IWebHostEnvironment Env
+@{
+    var r = Model.Row;
+    var ownerView = ProtectedFileAccess.ViewOf(Context) == OreBrain.Data.Audience.Internal;
+    string Url(string n, bool dl) => Model.Admin
+        ? $"/Admin/Requests?handler=Picture&id={r.Id}&name={Uri.EscapeDataString(n)}{(dl ? "&download=1" : "")}"
+        : $"/api/requests/{r.Id}/files/{Uri.EscapeDataString(n)}{(dl ? "?download=1" : "")}";
+    var files = UserRequests.PictureList(r).Select(n => (Name: n, Path: UserRequests.PicturePath(Env, r, n))).ToList();
+    long total = files.Sum(f => f.Path is null ? 0 : new System.IO.FileInfo(f.Path).Length);
+}
+@if (files.Any())
+{
+  <table class="kg-reqfiles">
+    <thead><tr><th style="width:64px"></th><th>File</th><th>What it is</th><th style="text-align:right">Size</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var (n, path) in files)
+    {
+      var shown = UserRequests.ShownName(n);
+      var ext = System.IO.Path.GetExtension(n).TrimStart('.').ToUpperInvariant();
+      var viewable = path is not null && ProtectedFileAccess.ShowsInline(n);
+      <tr>
+        <td>@if (UserRequests.IsImage(n) && path is not null)
+            { <a href="@Url(n, false)" target="_blank" rel="noopener"><img src="@Url(n, false)" alt="" loading="lazy"></a> }
+            else { <span class="kg-rf-tag">@(ext.Length is > 0 and <= 4 ? ext : "FILE")</span> }</td>
+        <td class="kg-rf-name">@if (viewable) { <a href="@Url(n, false)" target="_blank" rel="noopener" data-pdf="@(ext == "PDF" ? Url(n, false) : null)" data-cap="@shown">@shown</a> } else { @shown }</td>
+        <td class="muted">@(path is null ? "missing on disk" : UserRequests.FileFacts(path))</td>
+        <td class="muted" style="text-align:right;white-space:nowrap">@(path is null ? "–" : UserRequests.SizeText(new System.IO.FileInfo(path).Length))</td>
+        <td style="text-align:right;white-space:nowrap">
+          @if (viewable) { <a href="@Url(n, false)" target="_blank" rel="noopener" data-pdf="@(ext == "PDF" ? Url(n, false) : null)" data-cap="@shown">View</a> }
+          @if (path is not null && ownerView) { if (viewable) { <text> · </text> }<a href="@Url(n, true)" data-same-tab data-nopdf>Download</a> }
+        </td>
+      </tr>
+    }
+    </tbody>
+    @if (files.Count > 1) { <tfoot><tr><td></td><td class="muted" colspan="2">@files.Count files</td><td class="muted" style="text-align:right">@UserRequests.SizeText(total)</td><td></td></tr></tfoot> }
+  </table>
+  <style>
+    .kg-reqfiles{width:100%;border-collapse:collapse;margin:0 0 1em;font-size:14px}
+    .kg-reqfiles th{text-align:left;font:500 12px Oswald,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+    .kg-reqfiles td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+    .kg-reqfiles tfoot td{border-bottom:0}
+    .kg-reqfiles img{display:block;width:56px;height:40px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+    .kg-rf-tag{display:inline-block;min-width:44px;text-align:center;background:#1f2d3a;color:#f2c14e;font:700 11px/1 system-ui,sans-serif;letter-spacing:.06em;padding:7px 6px;border-radius:4px}
+    .kg-rf-name{overflow-wrap:anywhere;min-width:140px}
+    .kg-reqfiles td.muted{white-space:nowrap}
+  </style>
+}

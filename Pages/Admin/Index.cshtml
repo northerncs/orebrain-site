@@ -1,0 +1,30 @@
+@page
+@model OreBrain.Pages.Admin.IndexModel
+@inject IConfiguration Cfg
+@{
+    ViewData["Title"] = "Admin – Ore Brain";
+    var c = Model.Counts;
+}
+<section class="wrap admin">
+  <h2>Needs attention</h2>
+  <p class="muted">Click a tile to go straight to it.</p>
+  <div class="adm-tiles">
+    <a class="adm-tile @(c.NewRequests > 0 ? "hot" : "")" href="/Admin/Requests">
+      <span>New requests</span><b>@c.NewRequests</b><small>from "? Ask"</small></a>
+    <a class="adm-tile @(c.Interested > 0 ? "hot" : "")" href="/Admin/Activity">
+      <span>Very interested</span><b>@c.Interested</b><small>@((int)OreBrain.Services.PartnerTracking.Threshold(Cfg).TotalMinutes)+ min on the site, here in the last 7 days</small></a>
+    <a class="adm-tile @(c.Expiring > 0 ? "hot" : "")" href="/Admin/People">
+      <span>Partner logins ending</span><b>@c.Expiring</b><small>in the next 30 days</small></a>
+  </div>
+
+  <h3>Recent activity</h3>
+  @if (!Model.Recent.Any()) { <p class="muted">Nothing yet.</p> }
+  <ul class="adm-recent">
+    @foreach (var r in Model.Recent)
+    {
+      <li><span class="ar-who">@if (r.WhoHref is not null) {<a href="@r.WhoHref">@r.Who</a>} else {@r.Who}</span>
+        <span class="ar-what"><a href="@r.Href">@r.Text</a></span>
+        <span class="muted ar-time">@r.Utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span></li>
+    }
+  </ul>
+</section>

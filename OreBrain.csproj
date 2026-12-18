@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>OreBrain</RootNamespace>
+    <AssemblyName>OreBrain</AssemblyName>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- development settings never go to the server -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <!-- App_Data is data, never served; only the hand-kept files below are published -->
+    <Content Remove="App_Data\**" />
+    <Compile Remove="_todo\**" />
+    <None Remove="_todo\**" />
+    <None Include="App_Data\tours.json" CopyToPublishDirectory="PreserveNewest" Condition="Exists('App_Data\tours.json')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.10" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.10">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.10" />
+  </ItemGroup>
+
+</Project>

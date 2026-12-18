@@ -1,0 +1,18 @@
+@page
+@model OreBrain.Pages.Account.LoginWith2faModel
+@{
+    ViewData["Title"] = "Two-step sign-in – Ore Brain";
+    ViewData["NoIndex"] = true;
+    ViewData["HideCta"] = true;
+}
+<section class="wrap narrow">
+  <h2>Two-step sign-in</h2>
+  <p class="muted">Enter the 6-digit code from your authenticator app. Lost your phone? Enter one of your recovery codes instead.</p>
+  <form method="post" class="form">
+    @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
+    <label>Code <input asp-for="Code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required autofocus></label>
+    <label class="check"><input asp-for="Remember" type="checkbox"> Remember this computer for 30 days</label>
+    <input type="hidden" asp-for="ReturnUrl">
+    <button class="btn gold" type="submit">Sign in</button>
+  </form>
+</section>

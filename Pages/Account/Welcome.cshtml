@@ -1,0 +1,109 @@
+@page
+@model OreBrain.Pages.Account.WelcomeModel
+@using OreBrain.Services
+@{
+    ViewData["Title"] = "Welcome – Ore Brain";
+    ViewData["NoIndex"] = true;
+    ViewData["HideCta"] = true;
+}
+<section class="wrap narrow welcome">
+@switch (Model.State)
+{
+  case "link":
+    <h2>Welcome to Ore Brain</h2>
+    <p class="muted">Signing you in…</p>
+    <form method="post" id="go" class="form">
+      <input type="hidden" asp-for="Uid"><input type="hidden" asp-for="T">
+      <button class="btn gold" type="submit"><i class="fa fa-map" aria-hidden="true"></i> Open the Ore Brain map</button>
+    </form>
+    break;
+  case "in":
+  case "saved":
+    <h2>You're in</h2>
+    @if (Model.State == "saved")
+    {
+      <p class="ok" role="status">Your new password is saved. Next time, sign in with your email and that password.</p>
+    }
+    else
+    {
+      <p>This computer will remember you for 30 days. On another computer, sign in with your email and the password from the email.</p>
+      <div class="wl-card">
+        <h3>Keep the password from the email, or choose your own?</h3>
+        @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
+        <div asp-validation-summary="All" class="err"></div>
+        <details @(Model.Error is not null || !ViewData.ModelState.IsValid ? "open" : "")>
+          <summary class="btn line">Choose my own password</summary>
+          <form method="post" asp-page-handler="Password" class="form">
+            <label>New password<input asp-for="Password" autocomplete="new-password"></label>
+            <label>Type it again <input asp-for="Confirm" autocomplete="new-password"></label>
+            <button class="btn gold" type="submit">Save my password</button>
+          </form>
+        </details>
+      </div>
+    }
+    <div class="wl-acts">
+      <a class="btn gold" href="@Model.MapUrl"><i class="fa fa-map" aria-hidden="true"></i> @(Model.State == "saved" ? "Open the Ore Brain map" : "Keep my password – open the Ore Brain map")</a>
+      <a class="btn line" href="/app"><i class="fa fa-mobile" aria-hidden="true"></i> Install the app</a>
+    </div>
+    break;
+  case "ended":
+  case "lapsed":
+    <h2>Link timed out</h2>
+    @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
+    else if (Model.State == "ended")
+    {
+      <p>The one-click link in your email works for @QuickSignIn.LinkDays days, and this one has timed out.
+      We can email you a fresh one right now.</p>
+    }
+    else
+    {
+      <p>This one-click link timed out over a month ago, so we can't send a new one by ourselves. Ask us and we'll set you up again.</p>
+    }
+    <form method="post" class="form wl-acts">
+      <input type="hidden" asp-for="Uid"><input type="hidden" asp-for="T">
+      @if (Model.State == "ended" && Model.Error is null)
+      {
+        <button class="btn gold" type="submit" asp-page-handler="Renew"><i class="fa fa-envelope" aria-hidden="true"></i> Email me a new link</button>
+      }
+      else
+      {
+        <button class="btn gold" type="submit" asp-page-handler="Ask"><i class="fa fa-clock-o" aria-hidden="true"></i> Link timed out – request a new login</button>
+      }
+      <a class="btn line" href="/Account/Login"><i class="fa fa-sign-in" aria-hidden="true"></i> I have my password – sign in</a>
+    </form>
+    break;
+  case "renewed":
+    <h2>Check your email</h2>
+    <p class="ok" role="status">We've emailed a new sign-in link to @Model.Sent. It works for @QuickSignIn.LinkDays days.</p>
+    <p class="muted">Not there in a few minutes? Look in your spam folder, or email <a href="mailto:info@orebrain.ca">info@orebrain.ca</a>.</p>
+    break;
+  case "asked":
+    <h2>Request sent</h2>
+    <p class="ok" role="status">@(Model.Sent is null ? "We already have your request for a new login." : $"Thanks – your request ({Model.Sent}) is with us.") We'll email you a new login soon.</p>
+    <p><a class="btn line" href="/Account/Login"><i class="fa fa-sign-in" aria-hidden="true"></i> I have my password – sign in</a></p>
+    break;
+  default:
+    <h2>This link has been used</h2>
+    @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
+    else
+    {
+      <p>The one-click link in your email works once, and it has been used (or a newer link replaced it).
+      Sign in with your email and the password from the email.</p>
+    }
+    <p><a class="btn gold" href="/Account/Login"><i class="fa fa-sign-in" aria-hidden="true"></i> Sign in</a></p>
+    <p class="muted">Lost the password? Email <a href="mailto:info@orebrain.ca">info@orebrain.ca</a> and we'll send a new link.</p>
+    break;
+}
+</section>
+<style>
+  .welcome .wl-card { border:1px solid var(--line, #ddd); border-radius:8px; padding:16px 18px; margin:18px 0; }
+  .welcome .wl-card h3 { margin:0 0 10px; font-size:18px; }
+  .welcome details summary { display:inline-block; cursor:pointer; list-style:none; }
+  .welcome details summary::-webkit-details-marker { display:none; }
+  .welcome details[open] summary { margin-bottom:12px; }
+  .welcome .wl-acts { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
+  .welcome .wl-acts .btn { margin:0; display:inline-flex; align-items:center; gap:8px; }
+</style>
+@section Scripts {
+  @if (Model.State == "link") { <script>document.getElementById("go").submit();</script> }
+}

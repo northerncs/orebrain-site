@@ -1,0 +1,10 @@
+@page "/not-found"
+@{
+    // The page people see for a missing address. Program.cs re-executes browser page requests that end in 404 here (status stays 404).
+    ViewData["Title"] = "Page not found – Ore Brain";
+}
+<div class="wrap" style="padding:30px 0 40px; max-width:900px">
+  <h1>Page not found</h1>
+  <p>That address isn't on this site.</p>
+  <p><a href="/">Home</a></p>
+</div>

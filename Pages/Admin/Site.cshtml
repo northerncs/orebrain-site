@@ -1,0 +1,37 @@
+@page
+@model OreBrain.Pages.Admin.SiteModel
+@using OreBrain.Data
+@{
+    ViewData["Title"] = "Site settings – Admin – Ore Brain";
+}
+<section class="wrap admin">
+  <h2>Site settings</h2>
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+
+  <h3 id="facts">Site facts and contact</h3>
+  @{ var f = Model.Facts; }
+  <p class="muted">The name and contact details the pages repeat, set here once. Leave a box blank to use the default (shown grey).
+    Every save keeps the old values.</p>
+  <form method="post" asp-page-handler="Facts" class="facts" style="display:block;max-width:960px">
+    <div class="tablewrap"><table class="grid" style="width:100%">
+      <thead><tr><th>Setting</th><th>Your value</th><th>In use now</th></tr></thead>
+      <tbody>
+      @{
+          var now = new Dictionary<string, string>
+          {
+              ["siteName"] = f.SiteName, ["tagline"] = f.Tagline, ["phone"] = f.Phone, ["email"] = f.Email, ["address"] = f.Address, ["contact"] = f.Contact,
+          };
+      }
+      @foreach (var (key, label, hint) in OreBrain.Services.SiteSettings.Fields)
+      {
+        <tr>
+          <td><label for="ss-@key">@label</label></td>
+          <td><input id="ss-@key" name="@key" value="@Model.Saved[key]" placeholder="@hint" style="width:100%;min-width:10em;box-sizing:border-box"></td>
+          <td class="muted">@now[key]</td>
+        </tr>
+      }
+      </tbody>
+    </table></div>
+    <p><button class="btn gold sm" type="submit">Save site facts</button></p>
+  </form>
+</section>

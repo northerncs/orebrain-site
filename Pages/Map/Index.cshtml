@@ -1,0 +1,13 @@
+@page "/map"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@{
+    // PLACEHOLDER (Modify, 2026-12-18): the map viewer. kirklandgold.com's Property Viewer is one property; Ore Brain's will be all of
+    // Ontario with tiled data, the highlight set's ground glowing, and a set switch (ore-brain-plan.md §2, §6). Signed-in partners and
+    // owners only (the demo sits behind a sign-in). Sign-in, welcome links and saved views already point here.
+    ViewData["Title"] = "Map – Ore Brain";
+}
+<div class="wrap" style="padding:40px 0 60px; max-width:900px">
+  <h1>Map</h1>
+  <p class="lead">The Ontario map is being built.</p>
+  <p class="muted">You're signed in as @User.Identity?.Name. Questions? Use "? Ask" at the bottom right.</p>
+</div>

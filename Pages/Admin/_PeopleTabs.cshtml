@@ -1,0 +1,22 @@
+@model string
+@inject OreBrain.Data.AppDbContext Db
+@* Admin › People tabs (owner 2026-11-02: "so many duplications" – Users, Passwords and Investors folded into People):
+   Logins (/Admin/People, Pages/Admin/Users), Activity (/Admin/Activity).
+   Ore Brain 2026-12-18: the Applications tab and the investor-journey Activity page were left out (TODO: rebuild per highlight set). The model is the open tab. *@
+@{
+    var c = await OreBrain.Services.AdminCounts.GetAsync(Context, Db);
+    string? Cur(string k) => k == Model ? "page" : null;
+}
+<style>
+  .ptabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:2px solid var(--btn-line, #3a4d5e); margin:0 0 16px; }
+  .ptabs a { padding:8px 16px; font:700 15px "Open Sans Condensed", sans-serif; text-transform:uppercase; letter-spacing:.03em;
+    color:var(--muted, #90a3b5); text-decoration:none; border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .ptabs a:hover { color:#fff; }
+  .ptabs a[aria-current] { color:var(--gold, #fac11c); border-bottom-color:var(--gold, #fac11c); }
+  .ptabs .adm-b { margin-left:6px; }
+</style>
+<nav class="ptabs" aria-label="People">
+  <a href="/Admin/People" aria-current="@Cur("logins")" data-same-tab>Logins</a>
+  <a href="/Admin/People?tab=invite" aria-current="@Cur("invite")" data-same-tab>Invite</a>
+  <a href="/Admin/Activity" aria-current="@Cur("activity")" data-same-tab>Activity</a>
+</nav>

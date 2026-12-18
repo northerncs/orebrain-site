@@ -1,0 +1,49 @@
+@* A request's conversation (ticket system, owner 2026-10-27; Services/UserRequests.cs): the sender's messages on the left, the
+   owners' replies on the right, each with its time, its attachments and whether it went by email. Used by Admin › Requests, Data room ›
+   My requests and the sender's own link (/requests/{id}). An owner's reply may use ReplyFormat (headings, bullets, tables). *@
+@model OreBrain.Services.UserRequests.ThreadView
+@using OreBrain.Services
+@{
+    var r = Model.Row;
+    var msgs = Model.SkipFirst ? Model.Messages.SkipWhile((m, k) => k == 0 && !m.FromOwner).ToList() : Model.Messages;
+    string E(DateTime utc) => SiteTime.ToEastern(utc).ToString("MMM d, yyyy h:mm tt");
+}
+@if (msgs.Any())
+{
+  <ol class="kg-thread">
+    @foreach (var m in msgs)
+    {
+      var who = m.FromOwner ? (Model.OwnerSide ? $"{m.Author ?? "owner"} (owners)" : "Ore Brain") : (Model.OwnerSide ? $"{r.UserName} (sender)" : "You");
+      <li class="kg-msg @(m.FromOwner ? "kg-msg-owner" : "kg-msg-sender")">
+        <div class="kg-msg-head"><b>@who</b> <span class="muted">· @E(m.Utc)@if (Model.OwnerSide && r.Role != "Owner") { <text> · @(m.Emailed ? (m.FromOwner ? "emailed to them" : "emailed to the owners") : "not emailed")</text> }</span></div>
+        @if (m.FromOwner && ReplyFormat.HasFormatting(m.Body)) { <div class="kg-msg-body kg-msg-rich">@Html.Raw(ReplyFormat.Html(m.Body))</div> }
+        else { <div class="kg-msg-body">@m.Body</div> }
+        @{ var files = UserRequests.FileList(m).ToList(); }
+        @if (files.Any())
+        {
+          <div class="kg-msg-files">
+            @foreach (var n in files)
+            {
+              var url = Model.FileUrl(n);
+              if (UserRequests.IsImage(n)) { <a href="@url" target="_blank" rel="noopener" title="@UserRequests.ShownName(n)"><img src="@url" alt="@UserRequests.ShownName(n)" loading="lazy"></a> }
+              else if (ProtectedFileAccess.ShowsInline(n)) { <a href="@url" target="_blank" rel="noopener" data-pdf="@url" data-cap="@UserRequests.ShownName(n)">📄 @UserRequests.ShownName(n)</a> }
+              else { <span>📄 @UserRequests.ShownName(n)</span> }
+            }
+          </div>
+        }
+      </li>
+    }
+  </ol>
+}
+<style>
+  .kg-thread{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+  .kg-msg{max-width:88%;border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  .kg-msg-sender{align-self:flex-start;background:rgba(127,127,127,.08)}
+  .kg-msg-owner{align-self:flex-end;background:rgba(242,193,78,.12);border-color:rgba(242,193,78,.5)}
+  .kg-msg-head{font-size:13px;margin-bottom:4px}
+  .kg-msg-body{white-space:pre-wrap;overflow-wrap:anywhere}
+  .kg-msg-rich{white-space:normal;background:#fff;color:#1f2933;padding:10px 12px;border-radius:6px}
+  .kg-msg-files{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:14px}
+  .kg-msg-files img{display:block;width:72px;height:52px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+  @@media (max-width:600px){.kg-msg{max-width:100%}}
+</style>
