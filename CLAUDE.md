@@ -1,0 +1,20 @@
+# OreBrain (Site) - notes for Claude sessions
+
+- **Stack:** ASP.NET Core 8 Razor Pages (net8.0), EF Core 8 + Identity, SQL Server. Root namespace `OreBrain`.
+- **Git:** own repo, branch `main`, **no remote yet** - don't add one or push without Graham. Commit only your own paths.
+- **Database:** `orebrain_dev` on the local default instance `.` (integrated security). Connection string is in
+  `appsettings.Development.json` (no secret in it; Claude sessions see a private copy of %APPDATA%, so user-secrets
+  written here would be invisible to Graham's own runs). Never put a connection string or secret in `appsettings.json`.
+- **Migrations:** `dotnet tool restore`, then `dotnet dotnet-ef migrations add <Name> --context AppDbContext` here.
+  The app also applies them at start-up (`Seeder.RunAsync`). Runtime plain-SQL tables (made on first use, like KG):
+  PartnerEvents, PartnerVisits, UserWelcome, UserLastUsed, UserHistoryReset.
+- **Run:** `dotnet run --no-launch-profile --urls http://localhost:5300` with `ASPNETCORE_ENVIRONMENT=Development`.
+  Port 5300 is not reserved; stop only a server you started. `--DevOwner=true` = localhost is the Owner view (dev only).
+- **First admin:** on a fresh DB with `Access:Super` empty, start-up creates `admin@orebrain.ca` and writes its password
+  to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
+- **Noindex everywhere:** `<meta name="robots">` in `_Layout`, `X-Robots-Tag` on every response, robots.txt `Disallow: /`
+  (all in Program.cs). Keep it until Graham says otherwise.
+- **Data-protection keys:** `..\Keys` on this PC (never commit/publish/delete), `App_Data\keys` on IIS.
+- **Where it came from:** copied (not linked) from `..\..\kirklandgold.com\Site\` on 2026-12-18. Full kept / modified /
+  left-out list and TODOs: `..\Knowledge Base\2026-12-18-site-setup.md`. Script and class names keep KG's `kg-` /
+  `Kg` prefixes for now (kg-ask.js, kg-track.js, `kg_view` cookie). `_todo\` holds parked code (not compiled).
