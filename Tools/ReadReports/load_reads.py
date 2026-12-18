@@ -9,16 +9,16 @@ kinds = {r['tech_id']: r for r in csv.DictReader(open(o.pages, encoding='utf-8')
 drv = [d for d in pyodbc.drivers() if 'ODBC Driver' in d][-1]
 cn = pyodbc.connect(f'Driver={{{drv}}};Server={o.server};Database={o.db};Trusted_Connection=yes;TrustServerCertificate=yes'); c = cn.cursor()
 cut = lambda v, n: None if v is None else str(v)[:n]
-tot = bad = 0
+tot = bad = 0; cleared = set()
 for f in sorted(glob.glob(os.path.join(o.folder, '*.json'))):
-    j = json.load(open(f, encoding='utf-8')); t = os.path.splitext(os.path.basename(f))[0]; k = kinds.get(t, {})
+    j = json.load(open(f, encoding='utf-8')); t = os.path.splitext(os.path.basename(f))[0].split('__')[0]; k = kinds.get(t, {})
     n = int(k.get('pdf_pages') or j.get('pages_total') or 0)
     row = c.execute('SELECT Id FROM SourceDocs WHERE TechId=?', t).fetchone()
     if row: doc = row[0]
     else:
         doc = c.execute('INSERT INTO SourceDocs(TechId,Kind,Pages,IsTest,CreatedUtc) OUTPUT INSERTED.Id VALUES(?,?,?,?,SYSUTCDATETIME())', t, k.get('kind'), n, test).fetchone()[0]
         for p in range(1, n + 1): c.execute('INSERT INTO SourcePages(SourceDocId,PageNo) VALUES(?,?)', doc, p)
-    c.execute('DELETE FROM Facts WHERE SourceDocId=? AND Run=? AND Model=?', doc, o.run, o.model)
+    if doc not in cleared: c.execute('DELETE FROM Facts WHERE SourceDocId=? AND Run=? AND Model=?', doc, o.run, o.model); cleared.add(doc)   # parts of one report add up
     facts = [('summary', None, {'text': j.get('summary'), 'pages': j.get('summary_pages')}, (j.get('summary_pages') or [None])[0], None)]
     facts += [('hole', h.get('hole'), h, h.get('page'), h.get('confidence')) for h in j.get('holes') or []]
     facts += [('assay', s.get('hole_or_sample'), s, s.get('page'), s.get('confidence')) for s in j.get('assays') or []]

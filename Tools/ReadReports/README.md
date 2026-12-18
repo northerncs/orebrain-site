@@ -2,11 +2,18 @@
 
 Ask Claude Code in this repo: "read the next batch of reports with Tools/ReadReports, run `<name>`, model haiku". Steps:
 1. PDFs go in `App_Data/<folder>` (never in git). `fetch_sample.py` is how the 20 test files were picked and downloaded; go gently on the province's site.
-2. `python make_batches.py <pdfs> App_Data/reads/<run>/<model>` lists what is unread, ~55 pages a batch. Stopping and restarting is safe.
-3. One helper agent per batch (5 at a time worked), told to follow `PROMPT.md`, with the folder, files and page counts, output folder and model label.
+   `fetch_list.py <list.csv> <folder> <pages.csv>` downloads a list Graham has approved (he says yes to each download batch).
+2. `python upright.py <pdfs> <new folder>` first: Haiku skips sideways pages and calls them faint. It needs Tesseract (installed, free). It misses handwritten
+   sheets, so if a report's `problem_pages` say rotated, turn those pages and read them again.
+   `python split_big.py <pdf> <folder>` for files over 100 MB: the reader cannot open them. Page numbers stay the same.
+   Then `python make_batches.py <pdfs> App_Data/reads/<run>/<model>` lists what is unread, ~55 pages a batch. Stopping and restarting is safe.
+3. One helper agent per batch (13 at a time worked), told to follow `PROMPT.md`, with the folder, files and page counts, output folder and model label.
 4. `python load_reads.py App_Data/reads/<run>/<model> --run <run> --model <model>` loads SourceDocs / SourcePages / Facts (IsTest unless `--live`).
 5. `python compare.py <folder A> <folder B> -v` shows where two readers disagree; settle those on the page itself.
 Check the plan's weekly % before and after, and stop well short of the limit: it is shared with all of Graham's other Claude work.
 
 **Known limit (2026-12-18):** Haiku puts values on the wrong row when typed assay columns drift, and the prompt does not cure it. Re-read drill logs that
 have gold values, and poor scans, with Sonnet before using them.
+
+**Also seen in the 1,379-page run:** clean typed pages were right (35 of 35 checked). Handwritten assay sheets were not (29 of 34 values right, some at the wrong
+depth): Sonnet or a person. Big lab certificates (thousands of results) come back as a summary only: they are scans with no text, so they need a separate table step.
