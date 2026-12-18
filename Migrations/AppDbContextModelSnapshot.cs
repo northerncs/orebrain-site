@@ -448,6 +448,60 @@ namespace OreBrain.Migrations
                     b.ToTable("Enquiries");
                 });
 
+            modelBuilder.Entity("OreBrain.Data.Fact", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Confidence")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("PageNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Run")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("SourceDocId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceDocId", "Run", "Model", "Kind");
+
+                    b.ToTable("Facts");
+                });
+
             modelBuilder.Entity("OreBrain.Data.GeoSource", b =>
                 {
                     b.Property<int>("Id")
@@ -1178,6 +1232,65 @@ namespace OreBrain.Migrations
                     b.ToTable("SavedViews", (string)null);
                 });
 
+            modelBuilder.Entity("OreBrain.Data.SourceDoc", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsTest")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("Pages")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TechId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TechId")
+                        .IsUnique();
+
+                    b.ToTable("SourceDocs");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SourcePage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("PageNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceDocId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceDocId", "PageNo")
+                        .IsUnique();
+
+                    b.ToTable("SourcePages");
+                });
+
             modelBuilder.Entity("OreBrain.Data.UserRequestMessageRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -1424,6 +1537,17 @@ namespace OreBrain.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OreBrain.Data.Fact", b =>
+                {
+                    b.HasOne("OreBrain.Data.SourceDoc", "SourceDoc")
+                        .WithMany()
+                        .HasForeignKey("SourceDocId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceDoc");
+                });
+
             modelBuilder.Entity("OreBrain.Data.HighlightClaim", b =>
                 {
                     b.HasOne("OreBrain.Data.HighlightProperty", "Property")
@@ -1493,6 +1617,17 @@ namespace OreBrain.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_Partners_User");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SourcePage", b =>
+                {
+                    b.HasOne("OreBrain.Data.SourceDoc", "SourceDoc")
+                        .WithMany()
+                        .HasForeignKey("SourceDocId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SourceDoc");
                 });
 
             modelBuilder.Entity("OreBrain.Data.UserRequestMessageRecord", b =>

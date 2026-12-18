@@ -49,3 +49,6 @@
   Tables ProspectRuns / ProspectCells (the "why" JSON per cell). Admin › Public map layers › Build the heat map (~40 s). /map layer "Where to
   look – FIRST DRAFT" = one PNG (`/api/geo/prospect/{id}.png`); a click calls `/api/geo/prospect/at`. Front-page shots in
   `wwwroot/assets/shots` were taken with the highlight-set panes hidden (public data only).
+- **Report reading** (2026-12-18): a Claude Code job on Graham's Max plan, not a server worker and not the API: `Tools/ReadReports/README.md`.
+  Writes JSON to `App_Data/reads`, loads `SourceDocs` / `SourcePages` / `Facts` (`Data/SourceFacts.cs`). Run `test1` = 20 reports read by Haiku and
+  Sonnet, all `IsTest`: never show those to a visitor. Results and plan usage: `..\Knowledge Base\ai-read-cost-estimate.md` section 0.
