@@ -16,4 +16,4 @@ Check the plan's weekly % before and after, and stop well short of the limit: it
 have gold values, and poor scans, with Sonnet before using them.
 
 **Also seen in the 1,379-page run:** clean typed pages were right (35 of 35 checked). Handwritten assay sheets were not (29 of 34 values right, some at the wrong
-depth): Sonnet or a person. Big lab certificates (thousands of results) come back as a summary only: they are scans with no text, so they need a separate table step.
+depth). Sonnet on the same sheets got 78 of 80, so use Sonnet there, and have a person check high grades: both models misread the same 7.08% copper as 3.08%. Big lab certificates (thousands of results) come back as a summary only: they are scans with no text, so they need a separate table step.
