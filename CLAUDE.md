@@ -10,8 +10,8 @@
   PartnerEvents, PartnerVisits, UserWelcome, UserLastUsed, UserHistoryReset.
 - **Run:** `dotnet run --no-launch-profile --urls http://localhost:5300` with `ASPNETCORE_ENVIRONMENT=Development`.
   Port 5300 is not reserved; stop only a server you started. `--DevOwner=true` = localhost is the Owner view (dev only).
-- **First admin:** on a fresh DB with `Access:Super` empty, start-up creates `admin@orebrain.ca` and writes its password
-  to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
+- **First admin:** on a fresh DB start-up creates `Seed:AdminEmail` (info@webdesignnorth.ca, Super since it is in Access:Super)
+  and writes its password to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
 - **Noindex everywhere:** `<meta name="robots">` in `_Layout`, `X-Robots-Tag` on every response, robots.txt `Disallow: /`
   (all in Program.cs). Keep it until Graham says otherwise.
 - **Data-protection keys:** `..\Keys` on this PC (never commit/publish/delete), `App_Data\keys` on IIS.
