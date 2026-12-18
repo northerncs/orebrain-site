@@ -23,6 +23,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<OgsBedrock> OgsBedrocks => Set<OgsBedrock>();
     public DbSet<OgsFault> OgsFaults => Set<OgsFault>();
     public DbSet<MdiOccurrence> MdiOccurrences => Set<MdiOccurrence>();
+    public DbSet<DrillHole> DrillHoles => Set<DrillHole>();
+    public DbSet<AssessmentFile> AssessmentFiles => Set<AssessmentFile>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

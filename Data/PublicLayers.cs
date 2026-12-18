@@ -79,5 +79,59 @@ public static class PublicLayerModel
             e.Property(x => x.Shape).HasColumnType("geography");
             e.HasIndex(x => x.Status);
         });
+        b.Entity<DrillHole>(e => { e.Property(x => x.Shape).HasColumnType("geography"); e.HasIndex(x => new { x.Lon, x.Lat }); e.HasIndex(x => x.TechId); });
+        b.Entity<AssessmentFile>(e =>
+        {
+            e.Property(x => x.Shape).HasColumnType("geography");
+            e.HasIndex(x => x.TechId);
+            e.HasIndex(x => new { x.MinLon, x.MaxLon, x.MinLat, x.MaxLat });
+        });
     }
+}
+
+/// <summary>A drill-hole collar from the Ontario Drill Hole Database (OGS). Lat/Lon kept as columns for fast box queries.</summary>
+public class DrillHole
+{
+    [DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; }   // HOLE_IDENT
+    [MaxLength(20)] public string? TechId { get; set; }                               // the assessment file it came from
+    [MaxLength(60)] public string? HoleType { get; set; }
+    [MaxLength(60)] public string? CompanyHoleId { get; set; }
+    [MaxLength(200)] public string? Company { get; set; }                             // as published; shown only when it reads as a company
+    [MaxLength(200)] public string? Property { get; set; }
+    public int? Year { get; set; }
+    public double? LengthM { get; set; }
+    public double? Azimuth { get; set; }
+    public double? Dip { get; set; }
+    [MaxLength(300)] public string? Elements { get; set; }
+    [MaxLength(80)] public string? Township { get; set; }
+    [MaxLength(80)] public string? District { get; set; }
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    [MaxLength(300)] public string? InfoLink { get; set; }
+    public Geometry? Shape { get; set; }
+}
+
+/// <summary>An assessment file's index record (AFRI, via the OGS "Technical File Area" layer): what work, for whom, when, where.
+/// Metadata only - the report PDFs stay on the province's site.</summary>
+public class AssessmentFile
+{
+    [DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; }   // the service's OBJECTID
+    [Required, MaxLength(20)] public string TechId { get; set; } = "";
+    [MaxLength(60)] public string? SubmissionType { get; set; }
+    [MaxLength(300)] public string? PerformedFor { get; set; }
+    [MaxLength(300)] public string? Property { get; set; }
+    [MaxLength(80)] public string? Township { get; set; }
+    [MaxLength(80)] public string? District { get; set; }
+    public int? YearFrom { get; set; }
+    public int? YearTo { get; set; }
+    [MaxLength(300)] public string? Commodities { get; set; }
+    [MaxLength(400)] public string? FileIds { get; set; }
+    [MaxLength(1000)] public string? WorkType { get; set; }
+    [MaxLength(200)] public string? WorkGroup { get; set; }
+    [MaxLength(300)] public string? InfoLink { get; set; }
+    public double MinLon { get; set; }
+    public double MinLat { get; set; }
+    public double MaxLon { get; set; }
+    public double MaxLat { get; set; }
+    public Geometry? Shape { get; set; }
 }

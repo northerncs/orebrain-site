@@ -6,7 +6,7 @@
   @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
   <h2>Public map layers</h2>
   <p class="muted">Free public Ontario government data under every set's map. Each popup on the map names its source. Loading reads the
-    province's service again and replaces that layer (bedrock takes a few minutes).</p>
+    province's service again and replaces that layer (drill holes take a few minutes).</p>
   <div class="tablewrap"><table class="grid" style="width:100%">
     <thead><tr><th>Layer</th><th>Source</th><th>Rows</th><th>Loaded</th><th></th></tr></thead>
     <tbody>
@@ -23,5 +23,5 @@
     }
     </tbody>
   </table></div>
-  <form method="post" asp-page-handler="Load" style="margin-top:1rem"><input type="hidden" name="key" value="all"><button class="btn" type="submit">Load all three</button></form>
+  <form method="post" asp-page-handler="Load" style="margin-top:1rem"><input type="hidden" name="key" value="all"><button class="btn" type="submit">Load all</button></form>
 </section>

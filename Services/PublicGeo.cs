@@ -27,6 +27,8 @@ public static class PublicGeo
         ("bedrock", 57, "Bedrock geology of Ontario (OGS, about 1:250 000)"),
         ("faults", 54, "Fault lines of Ontario (OGS)"),
         ("mdi", 46, "Ontario Mineral Deposit Inventory (MDI) – mines, deposits, prospects and occurrences"),
+        ("drill", 47, "Ontario Drill Hole Database – drill-hole collars (OGS)"),
+        ("afri", 50, "Assessment File Research Imaging (AFRI) index – assessment file areas (OGS)"),
     ];
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
     static readonly GeometryFactory Gf = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
@@ -92,13 +94,60 @@ public static class PublicGeo
                         if (batch.Count >= 2000) await Flush();
                     }
                     break;
+                case "drill":
+                    await db.DrillHoles.ExecuteDeleteAsync(ct);
+                    var holes = new HashSet<int>();
+                    foreach (var (a, _) in await QueryAsync(layer, "HOLE_IDENT,TECH_ID,HOLE_TYPE,COMPANY_HOLE_IDENT,COMPANY_NAME,PROPERTY_NAME,YEAR_DRILLED,LENGTH,LENGTH_UNIT,AZIMUTH,DIP,ELEMENTS,TOWNSHIP,RGP_DISTRICT,LATITUDE_DD,LONGITUDE_DD,INFO_LINK", null, ct, geometry: false))
+                    {
+                        if (a["HOLE_IDENT"] is null || a["LATITUDE_DD"] is null || a["LONGITUDE_DD"] is null) continue;
+                        var hid = (int)(double)a["HOLE_IDENT"]!;
+                        double lat = (double)a["LATITUDE_DD"]!, lon = (double)a["LONGITUDE_DD"]!;
+                        if (!holes.Add(hid) || lat is < 41 or > 57.5 || lon is < -96 or > -73) continue;
+                        double? len = N(a, "LENGTH");
+                        if (len is not null && S(a, "LENGTH_UNIT", 5) is "FT" or "F") len = Math.Round(len.Value * 0.3048, 1);
+                        batch.Add(new DrillHole
+                        {
+                            Id = hid, TechId = S(a, "TECH_ID", 20), HoleType = S(a, "HOLE_TYPE", 60), CompanyHoleId = S(a, "COMPANY_HOLE_IDENT", 60),
+                            Company = S(a, "COMPANY_NAME", 200), Property = S(a, "PROPERTY_NAME", 200), Year = (int?)N(a, "YEAR_DRILLED"), LengthM = len,
+                            Azimuth = N(a, "AZIMUTH"), Dip = N(a, "DIP"), Elements = S(a, "ELEMENTS", 300), Township = S(a, "TOWNSHIP", 80),
+                            District = S(a, "RGP_DISTRICT", 80), Lat = Math.Round(lat, 6), Lon = Math.Round(lon, 6), InfoLink = S(a, "INFO_LINK", 300),
+                            Shape = Gf.CreatePoint(new Coordinate(lon, lat)),
+                        });
+                        n++;
+                        if (batch.Count >= 5000) await Flush();
+                    }
+                    break;
+                case "afri":
+                    await db.AssessmentFiles.ExecuteDeleteAsync(ct);
+                    foreach (var (a, g) in await QueryAsync(layer, "OBJECTID,TECH_ID,SUBMISSION_TYPE,PERFORMED_FOR,PROPERTY,PRIMARY_TOWNSHIP,RGP_DISTRICT,YEAR_FROM,YEAR_TO,COMMODITIES,FILE_IDENTIFIERS,WORK_TYPE,WORK_TYPE_GROUP,INFO_LINK", 0.0005, ct))
+                    {
+                        if (g is null || S(a, "TECH_ID", 20) is not { } tid) continue;
+                        var e = g.EnvelopeInternal;
+                        batch.Add(new AssessmentFile
+                        {
+                            Id = (int)(double)a["OBJECTID"]!, TechId = tid, SubmissionType = S(a, "SUBMISSION_TYPE", 60), PerformedFor = S(a, "PERFORMED_FOR", 300),
+                            Property = S(a, "PROPERTY", 300), Township = S(a, "PRIMARY_TOWNSHIP", 80), District = S(a, "RGP_DISTRICT", 80),
+                            YearFrom = (int?)N(a, "YEAR_FROM"), YearTo = (int?)N(a, "YEAR_TO"), Commodities = S(a, "COMMODITIES", 300), FileIds = S(a, "FILE_IDENTIFIERS", 400),
+                            WorkType = S(a, "WORK_TYPE", 1000), WorkGroup = S(a, "WORK_TYPE_GROUP", 200), InfoLink = S(a, "INFO_LINK", 300),
+                            MinLon = e.MinX, MinLat = e.MinY, MaxLon = e.MaxX, MaxLat = e.MaxY, Shape = g,
+                        });
+                        n++;
+                        if (batch.Count >= 1000) await Flush();
+                    }
+                    break;
             }
             await Flush();
             db.ChangeTracker.AutoDetectChangesEnabled = true;
             var src = await db.GeoSources.FirstOrDefaultAsync(s => s.Key == key, ct) ?? db.GeoSources.Add(new GeoSource { Key = key }).Entity;
             src.Name = name; src.Url = $"{Service}/{layer}"; src.Publisher = Publisher; src.Licence = Licence;
             src.RetrievedUtc = DateTime.UtcNow; src.Rows = n;
-            src.Note = key == "mdi" ? "Points from the inventory's own latitude/longitude (NAD83)." : "Lines simplified to about 50 m when loaded (the maps are about 1:250 000).";
+            src.Note = key switch
+            {
+                "mdi" => "Points from the inventory's own latitude/longitude (NAD83).",
+                "drill" => "Collars from the database's own latitude/longitude (NAD83); lengths in metres. Hole logs stay on the province's site.",
+                "afri" => "Index records and work areas only (outlines simplified to about 50 m); the report PDFs stay on the province's site.",
+                _ => "Lines simplified to about 50 m when loaded (the maps are about 1:250 000).",
+            };
             await db.SaveChangesAsync(ct);
             Cache.TryRemove(key, out _);
             return $"{name}: {n:N0} rows";
@@ -204,6 +253,44 @@ public static class PublicGeo
         return "";
     }
 
+    /// <summary>Drill collars or assessment-file areas in a box, straight from SQL (too many to keep in memory). Only when zoomed in.</summary>
+    static async Task<string> SqlFeaturesAsync(AppDbContext db, string key, Envelope box, int z)
+    {
+        var sb = new StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[");
+        int n = 0, cap = key == "drill" ? 8000 : 2500;
+        double w = box.MinX, e = box.MaxX, so = box.MinY, no = box.MaxY;
+        if (key == "drill" && z >= 10)
+        {
+            var rows = await db.DrillHoles.AsNoTracking().Where(d => d.Lon >= w && d.Lon <= e && d.Lat >= so && d.Lat <= no)
+                .OrderByDescending(d => d.Year).Take(cap).Select(d => new { d.Id, d.Year, d.LengthM, d.Lat, d.Lon }).ToListAsync();
+            foreach (var d in rows)
+            {
+                if (n++ > 0) sb.Append(',');
+                sb.Append("{\"type\":\"Feature\",\"properties\":").Append(JsonSerializer.Serialize(new { id = d.Id, y = d.Year, m = d.LengthM }))
+                  .Append(",\"geometry\":{\"type\":\"Point\",\"coordinates\":[").Append(F(d.Lon)).Append(',').Append(F(d.Lat)).Append("]}}");
+            }
+        }
+        else if (key == "afri" && z >= 9)
+        {
+            var px = 360.0 / (256 * Math.Pow(2, z));
+            double maxSpan = (e - w) * 1.5;   // leave out regional files far bigger than the view
+            var rows = await db.AssessmentFiles.AsNoTracking()
+                .Where(a => a.MinLon <= e && a.MaxLon >= w && a.MinLat <= no && a.MaxLat >= so && a.MaxLon - a.MinLon <= maxSpan)
+                .OrderByDescending(a => a.YearTo).Take(cap).Select(a => new { a.Id, a.YearTo, a.WorkGroup, a.Shape }).ToListAsync();
+            foreach (var a in rows)
+            {
+                if (a.Shape is null) continue;
+                var c = Coords(TopologyPreservingSimplifier.Simplify(a.Shape, px * 0.8));
+                if (c.Length == 0) continue;
+                if (n++ > 0) sb.Append(',');
+                sb.Append("{\"type\":\"Feature\",\"properties\":").Append(JsonSerializer.Serialize(new { id = a.Id, y = a.YearTo, g = a.WorkGroup }))
+                  .Append(",\"geometry\":").Append(c).Append('}');
+            }
+        }
+        sb.Append("],\"capped\":").Append(n >= cap ? "true" : "false").Append('}');
+        return sb.ToString();
+    }
+
     public static void Map(WebApplication app)
     {
         // /api/geo/{bedrock|faults|mdi}?bbox=w,s,e,n&z=6 – signed-in partners and up (the demo sits behind a sign-in)
@@ -212,6 +299,12 @@ public static class PublicGeo
             if (!Layers.Any(l => l.Key == key)) return Results.NotFound();
             var b = (bbox ?? "").Split(',').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
             if (b.Length != 4 || b.Any(double.IsNaN)) return Results.BadRequest("bbox=w,s,e,n");
+            var env = new Envelope(Math.Max(b[0], -96), Math.Min(b[2], -73), Math.Max(b[1], 41), Math.Min(b[3], 57.5));
+            if (key is "drill" or "afri")
+            {
+                h.Response.Headers.CacheControl = "private, max-age=600";
+                return Results.Text(await SqlFeaturesAsync(h.RequestServices.GetRequiredService<AppDbContext>(), key, env, z ?? 6), "application/json");
+            }
             var json = await FeaturesAsync(h.RequestServices, key, new Envelope(Math.Max(b[0], -96), Math.Min(b[2], -73), Math.Max(b[1], 41), Math.Min(b[3], 57.5)), z ?? 6);
             h.Response.Headers.CacheControl = "private, max-age=600";
             return Results.Text(json, "application/json");
@@ -222,6 +315,15 @@ public static class PublicGeo
             await db.OgsBedrocks.AsNoTracking().Where(x => x.Id == id)
                 .Select(x => new { x.TypeAll, x.UnitName, x.RockType, x.Strat, x.Eon, x.Era, x.Period, x.Province }).FirstOrDefaultAsync() is { } r
                 ? Results.Json(r) : Results.NotFound()).RequireAuthorization("DataRoom");
+
+        app.MapGet("/api/geo/drill/{id:int}", async (int id, AppDbContext db) =>
+            await db.DrillHoles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) is { } d
+                ? Results.Json(new { d.Id, d.TechId, d.HoleType, d.CompanyHoleId, company = Who(d.Company), d.Property, d.Year, d.LengthM, d.Azimuth, d.Dip, d.Elements, d.Township, d.InfoLink })
+                : Results.NotFound()).RequireAuthorization("DataRoom");
+        app.MapGet("/api/geo/afri/{id:int}", async (int id, AppDbContext db) =>
+            await db.AssessmentFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) is { } a
+                ? Results.Json(new { a.TechId, a.SubmissionType, performedFor = Who(a.PerformedFor), a.Property, a.Township, a.YearFrom, a.YearTo, a.Commodities, a.WorkType, a.WorkGroup, a.InfoLink })
+                : Results.NotFound()).RequireAuthorization("DataRoom");
 
         // where each layer came from (popups and the map's credits)
         app.MapGet("/api/geo/sources", async (AppDbContext db) =>
@@ -273,6 +375,15 @@ public static class PublicGeo
         line.SRID = 4326;
         return line;
     }
+
+    static double? N(JsonObject a, string k) => a.TryGetPropertyValue(k, out var x) && x is not null && double.TryParse(x.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
+
+    /// <summary>True when a published "performed for" / company name reads as a business. Anything else is treated as a private person
+    /// and not shown (project rule: never show private individuals' names), with a pointer to the province's record instead.</summary>
+    public static bool IsCompany(string? name) => !string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(name,
+        @"\b(ltd|limited|inc|incorporated|corp|corporation|co|company|mines?|mining|minerals?|resources?|exploration|explorations|gold|metals?|ventures?|syndicate|ontario|canada|government|ogs|ministry|partners?|partnership|holdings?|group|enterprises?|development|developments|petroleum|oil|gas|nickel|copper|uranium|silver|diamonds?|plc|llc|sa|ag|gmbh|associates|consolidated|international|industries|trust)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static string? Who(string? name) => IsCompany(name) ? name : name is null ? null : "an individual (see the province's record)";
 
     static string? S(JsonObject a, string k, int max)
     {

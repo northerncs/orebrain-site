@@ -137,15 +137,46 @@ else
       L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.n || p.id) + '</b><br>' + esc(p.s || '') + (p.c ? '<br>' + esc(p.c) : '') +
         (p.c2 ? '<br><small>Also: ' + esc(p.c2) + '</small>' : '') + (p.tw ? '<br><small>' + esc(p.tw) + ' township</small>' : '') +
         '<br><small>' + esc(p.id) + (p.link ? ' · <a href="' + esc(p.link) + '" target="_blank" rel="noopener">MDI record</a>' : '') + '</small>' + cite('mdi') + '</div>').openOn(map); });
-    var overlays = { 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi };
-    bedrock.addTo(map); faults.addTo(map); mdi.addTo(map);
+    // drill collars (zoom 10+) and assessment-file work areas (zoom 9+): too many for the province view, so they appear as you zoom in
+    map.createPane('afri'); map.getPane('afri').style.zIndex = 370;
+    map.createPane('drill'); map.getPane('drill').style.zIndex = 390;
+    var AFRI = { 'Drilling': '#b30059', 'Ground Geophysics': '#2c7fb8', 'Airborne Geophysics': '#41b6c4', 'Geochemistry': '#e6550d', 'Geology': '#31a354' };
+    var afri = L.geoJSON(null, { pane: 'afri', renderer: canvas, style: function (f) { var c = AFRI[String(f.properties.g || '').split(',')[0]] || '#756bb1'; return { color: c, weight: 1, opacity: .7, fillColor: c, fillOpacity: .04 }; } });
+    var drill = L.geoJSON(null, { pane: 'drill', renderer: canvas, pointToLayer: function (f, ll) {
+      return L.circleMarker(ll, { pane: 'drill', renderer: canvas, radius: 2.5, color: '#000', weight: .6, fillColor: '#ffe600', fillOpacity: .9 });
+    } });
+    function rec(link, label) { return link ? ' · <a href="' + esc(link) + '" target="_blank" rel="noopener">' + label + '</a>' : ''; }
+    drill.on('click', function (e) {
+      var pop = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      fetch('/api/geo/drill/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+        pop.setContent('<div class="ob-pop"><b>Drill hole ' + esc(d.companyHoleId || d.id) + '</b>' + (d.year ? ' (' + d.year + ')' : '') +
+          (d.company ? '<br>' + esc(d.company) : '') + (d.property ? '<br><small>' + esc(d.property) + '</small>' : '') +
+          '<br><small>' + esc([d.holeType, d.lengthM != null ? Math.round(d.lengthM) + ' m' : '', d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) + '</small>' +
+          (d.elements ? '<br><small>Assayed: ' + esc(d.elements) + '</small>' : '') + (d.township ? '<br><small>' + esc(d.township) + ' township</small>' : '') +
+          '<br><small>Hole ' + d.id + rec(d.infoLink, 'Drill-hole record') + (d.techId ? ' · from assessment file ' + esc(d.techId) : '') + '</small>' + cite('drill') + '</div>');
+      });
+    });
+    afri.on('click', function (e) {
+      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      fetch('/api/geo/afri/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (a) {
+        var yrs = a.yearFrom && a.yearTo && a.yearFrom !== a.yearTo ? a.yearFrom + '–' + a.yearTo : (a.yearTo || a.yearFrom || '');
+        pop.setContent('<div class="ob-pop"><b>Assessment file ' + esc(a.techId) + '</b>' + (yrs ? ' (' + yrs + ')' : '') +
+          (a.property ? '<br>' + esc(a.property) : '') + (a.performedFor ? '<br><small>For ' + esc(a.performedFor) + '</small>' : '') +
+          (a.workType ? '<br><small>' + esc(a.workType) + '</small>' : '') + (a.commodities ? '<br><small>' + esc(a.commodities) + '</small>' : '') +
+          (a.township ? '<br><small>' + esc(a.township) + ' township</small>' : '') + '<br><small>' + esc(a.submissionType || '') + rec(a.infoLink, 'Report and PDFs on GeologyOntario') + '</small>' + cite('afri') + '</div>');
+      });
+    });
+    var overlays = { 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi,
+      'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill };
+    bedrock.addTo(map); faults.addTo(map); mdi.addTo(map); drill.addTo(map);   // assessment areas start off (busy); one tick shows them
     L.control.layers(null, overlays, { collapsed: false, position: 'topright' }).addTo(map);
     var legend = L.control({ position: 'bottomleft' });
     legend.onAdd = function () {
       var d = L.DomUtil.create('div', 'ob-legend');
       d.innerHTML = '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
         '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
-        '<br><small>Zoom in past the province view for prospects and occurrences.</small>';
+        '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
+        '<br><small>Prospects and showings appear from city scale, assessment areas and drill holes from township scale.</small>';
       L.DomEvent.disableClickPropagation(d); return d;
     };
     legend.addTo(map);
@@ -156,7 +187,7 @@ else
       timer = setTimeout(function () {
         var b = map.getBounds().pad(0.15), z = Math.round(map.getZoom()), my = ++seq;
         var q = '?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(3); }).join(',') + '&z=' + z;
-        var jobs = [['bedrock', bedrock], ['faults', faults], ['mdi', mdi]].filter(function (x) { return map.hasLayer(x[1]); });
+        var jobs = [['bedrock', bedrock], ['faults', faults], ['mdi', mdi], ['afri', afri], ['drill', drill]].filter(function (x) { return map.hasLayer(x[1]); });
         if (!jobs.length) return;
         busy.getContainer().classList.add('on');
         Promise.all(jobs.map(function (x) {
@@ -191,6 +222,7 @@ else
         if (!p.nbr) own.addLayer(L.featureGroup([layer]));
         byName[p.name] = g;
       });
+      tidyLabels(); map.on('zoomend moveend', tidyLabels);
       if (own.getLayers().length) setTimeout(function () { map.flyToBounds(own.getBounds().pad(0.4), { maxZoom: 11, duration: 1.5 }); }, 700);
     });
     document.querySelectorAll('.ob-side li[data-name]').forEach(function (li) {
@@ -199,6 +231,21 @@ else
         if (g) { map.flyToBounds(g.getBounds().pad(0.6), { maxZoom: 13 }); g.openPopup(); }
       });
     });
+    // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale) are stacked one under the other
+    function tidyLabels() {
+      var els = Array.prototype.slice.call(document.querySelectorAll('#obmap .ob-label:not(.nbr)'));
+      els.forEach(function (el) { el.style.marginTop = '0px'; });
+      var placed = [];
+      els.forEach(function (el) {
+        var r = el.getBoundingClientRect(), shift = 0, hit = true;
+        for (var tries = 0; hit && tries < 8; tries++) {
+          hit = placed.some(function (p) { return r.left < p.right && r.right > p.left && r.top + shift < p.bottom && r.bottom + shift > p.top; });
+          if (hit) shift += r.height + 2;
+        }
+        el.style.marginTop = shift + 'px';
+        placed.push({ left: r.left, right: r.right, top: r.top + shift, bottom: r.bottom + shift });
+      });
+    }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   })();
   </script>

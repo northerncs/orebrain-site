@@ -33,3 +33,8 @@
   from memory with an STR-tree, simplified per zoom, tiny pieces dropped, gzip), Admin › Public map layers (`Pages/Admin/Layers`) to
   reload (~1-2 min for all three). /map draws them on a canvas under the set, with a layer switch, legend and popups that cite the source.
   Rock colour groups are simple keyword rules (`PublicGeo.GroupOf`) - the popup has the full OGS text.
+- **Drill holes + assessment files** (2026-12-18): `DrillHoles` (172,630 collars, GeologyOntario layer 47) and `AssessmentFiles`
+  (62,599 AFRI index records with work-area outlines, layer 50) - metadata only, **no PDFs downloaded**. Too many for memory, so
+  `/api/geo/{drill|afri}` query SQL by box (lat/lon and bbox columns, indexed) and only when zoomed in (drill z>=10, afri z>=9).
+  "Performed for" / company names that don't read as a business are shown as "an individual" (`PublicGeo.IsCompany`). The record API
+  behind geologyontario.mines.gov.on.ca needs a subscription key - not used. Own labels that collide are stacked (`tidyLabels` in /map).
