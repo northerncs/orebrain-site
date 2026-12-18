@@ -1,13 +1,59 @@
 @page "/map"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@inject OreBrain.Data.AppDbContext Db
+@using Microsoft.EntityFrameworkCore
 @{
     // PLACEHOLDER (Modify, 2026-12-18): the map viewer. kirklandgold.com's Property Viewer is one property; Ore Brain's will be all of
     // Ontario with tiled data, the highlight set's ground glowing, and a set switch (ore-brain-plan.md §2, §6). Signed-in partners and
     // owners only (the demo sits behind a sign-in). Sign-in, welcome links and saved views already point here.
+    // Until the map exists it lists the set that is on: its properties, neighbours to watch, and its private documents (granted only).
     ViewData["Title"] = "Map – Ore Brain";
+    var set = await OreBrain.Services.HighlightSets.CurrentAsync(HttpContext, Db);
+    var props = set is null ? [] : await Db.HighlightProperties.AsNoTracking().Include(p => p.Claims)
+        .Where(p => p.SetId == set.Id).OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).ToListAsync();
+    var docsOk = set is not null && await OreBrain.Services.HighlightSets.CanSeeDocsAsync(HttpContext, Db, set.Id);
+    var docs = docsOk ? await Db.HighlightDocs.AsNoTracking().Where(d => d.SetId == set!.Id && !d.Hidden).OrderByDescending(d => d.UploadedUtc).ToListAsync() : [];
 }
-<div class="wrap" style="padding:40px 0 60px; max-width:900px">
+<div class="wrap" style="padding:30px 0 60px">
   <h1>Map</h1>
   <p class="lead">The Ontario map is being built.</p>
-  <p class="muted">You're signed in as @User.Identity?.Name. Questions? Use "? Ask" at the bottom right.</p>
+  @if (set is null)
+  {
+    <p class="muted">No highlight set is open for your login yet. Questions? Use "? Ask" at the bottom right.</p>
+  }
+  else
+  {
+    <h2>@set.Name</h2>
+    @if (!string.IsNullOrEmpty(set.Blurb)) { <p>@set.Blurb</p> }
+    @if (!set.Confirmed) { <p class="note-box">Draft list – properties still to be confirmed.</p> }
+    <h3>Properties</h3>
+    <ul class="props">
+      @foreach (var p in props.Where(p => !p.IsNeighbour))
+      {
+        <li><b>@p.Name</b>
+          <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Stage, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
+          @if (!string.IsNullOrEmpty(p.Blurb)) { <span>@p.Blurb</span> }
+          <small>@(p.Claims.Count > 0 ? $"{p.Claims.Count} claim/lease numbers" : "Outline: from MLAS (to come)")@(p.Confirmed ? "" : " · unconfirmed")</small></li>
+      }
+    </ul>
+    @if (props.Any(p => p.IsNeighbour))
+    {
+      <h3>Neighbours to watch</h3>
+      <ul class="props">
+        @foreach (var p in props.Where(p => p.IsNeighbour))
+        {
+          <li class="nbr"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small></li>
+        }
+      </ul>
+    }
+    @if (docsOk)
+    {
+      <h3>@set.Name documents <small class="muted">(private to this set)</small></h3>
+      @if (docs.Count == 0) { <p class="muted">None yet.</p> }
+      else
+      {
+        <ul>@foreach (var d in docs) { <li><a href="/set-docs/@d.Id">@d.Title</a> <small class="muted">@d.Kind · @(d.Size / 1024) KB</small></li> }</ul>
+      }
+    }
+  }
 </div>

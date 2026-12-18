@@ -12,6 +12,6 @@ public class DesignTimeFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlServer("Server=.;Database=orebrain_dev;Trusted_Connection=True;TrustServerCertificate=True")
+            .UseSqlServer("Server=.;Database=orebrain_dev;Trusted_Connection=True;TrustServerCertificate=True", x => x.UseNetTopologySuite())
             .Options);
 }

@@ -18,3 +18,8 @@
 - **Where it came from:** copied (not linked) from `..\..\kirklandgold.com\Site\` on 2026-12-18. Full kept / modified /
   left-out list and TODOs: `..\Knowledge Base\2026-12-18-site-setup.md`. Script and class names keep KG's `kg-` /
   `Kg` prefixes for now (kg-ask.js, kg-track.js, `kg_view` cookie). `_todo\` holds parked code (not compiled).
+- **Highlight sets** (2026-12-18): `Data/Highlights.cs` (HighlightSet / Property / Claim / Doc / View / SetAccess; `Outline` is
+  `geography`, NetTopologySuite), `Services/HighlightSets.cs` (who sees which set, the `ob_set` switch cookie, `/set-docs/{id}`),
+  Admin › Highlight sets (`Pages/Admin/Sets.cshtml`). Demo rows: `Data/Seed/highlight-sets.json`, loaded only into an empty table.
+  Rules: Admins see all; others see granted sets (+ "everyone signed in" sets); **set documents need a grant, always**, and live in
+  `App_Data\set-docs\{setId}\`. The set that is on replaces the site name, logo letters and colours in `_Layout`.

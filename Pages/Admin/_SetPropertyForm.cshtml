@@ -1,0 +1,25 @@
+@model (int SetId, OreBrain.Data.HighlightProperty P)
+@{
+    var p = Model.P;
+    var k = p.Id == 0 ? "new" : p.Id.ToString();
+}
+@* One property's form on Admin › Highlight sets (new when P.Id is 0). *@
+<form method="post" action="/Admin/Sets/@Model.SetId?handler=SaveProperty" class="form-grid" style="margin:8px 0">
+  @Html.AntiForgeryToken()
+  <input type="hidden" name="propId" value="@p.Id">
+  <label for="pn-@k">Name</label><input id="pn-@k" type="text" name="name" value="@p.Name" required maxlength="160">
+  <label for="po-@k">Operator</label><input id="po-@k" type="text" name="operatorName" value="@p.Operator" maxlength="160">
+  <label for="pt-@k">Ticker</label><input id="pt-@k" type="text" name="ticker" value="@p.Ticker" maxlength="20" style="max-width:10em">
+  <label for="pc-@k">Commodity</label><input id="pc-@k" type="text" name="commodity" value="@p.Commodity" maxlength="120">
+  <label for="ps-@k">Stage</label><input id="ps-@k" type="text" name="stage" value="@p.Stage" maxlength="60">
+  <label for="pa-@k">Area</label><input id="pa-@k" type="text" name="area" value="@p.Area" maxlength="160" placeholder="camp, district or township">
+  <label for="pb-@k">About it</label><textarea id="pb-@k" name="blurb" rows="2" maxlength="2000">@p.Blurb</textarea>
+  <label for="pcl-@k">Claim numbers</label><textarea id="pcl-@k" name="claims" rows="3">@OreBrain.Services.HighlightSets.ClaimsText(p.Claims)</textarea>
+  <label>Rough centre</label><span>lat <input type="number" step="any" name="lat" value="@p.Lat" style="max-width:9em"> lon <input type="number" step="any" name="lon" value="@p.Lon" style="max-width:9em">
+    <small class="muted">until the MLAS outline exists</small></span>
+  <label>Flags</label><span><label><input type="checkbox" name="isNeighbour" value="true" checked="@p.IsNeighbour"> Neighbour to watch (not the client's ground)</label>
+    <label><input type="checkbox" name="confirmed" value="true" checked="@p.Confirmed"> Confirmed</label></span>
+  <label for="psn-@k">Source / to check</label><input id="psn-@k" type="text" name="sourceNote" value="@p.SourceNote" maxlength="1000">
+  <label for="pso-@k">Order</label><input id="pso-@k" type="number" name="sortOrder" value="@p.SortOrder" style="max-width:7em">
+  <span></span><span><button class="btn gold sm" type="submit">@(p.Id == 0 ? "Add property" : "Save property")</button></span>
+</form>

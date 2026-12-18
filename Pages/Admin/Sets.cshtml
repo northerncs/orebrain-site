@@ -1,0 +1,131 @@
+@page "/Admin/Sets/{id:int?}"
+@model OreBrain.Pages.Admin.SetsModel
+@using OreBrain.Data
+@using OreBrain.Services
+@{
+    ViewData["Title"] = (Model.Set is null ? "Highlight sets" : Model.Set.Name) + " – Admin – Ore Brain";
+    string Sw(string c) => HighlightSets.CleanColour(c) ?? "#ccc";
+}
+<section class="wrap admin">
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+
+  @if (Model.Set is null)
+  {
+    <h2>Highlight sets</h2>
+    <p class="muted">A highlight set is one client's properties: their ground glows on the map, the site takes their name and colours,
+      and their own documents are open only to the people granted that set. A new client is a new set here, not new code.</p>
+    <div class="tablewrap"><table class="grid" style="width:100%">
+      <thead><tr><th>Set</th><th>Colours</th><th>Properties</th><th>Neighbours</th><th>Who sees it</th><th>Documents</th><th></th></tr></thead>
+      <tbody>
+      @foreach (var s in Model.Sets)
+      {
+        var c = Model.Counts[s.Id];
+        <tr>
+          <td><a href="/Admin/Sets/@s.Id"><b>@s.Name</b></a> @if (s.IsDefault) { <span class="tag">default</span> } @if (!s.Confirmed) { <span class="tag red">draft</span> }<br><small class="muted">@s.Client</small></td>
+          <td><span class="swatch" style="background:@Sw(s.ColourMain)"></span> <span class="swatch" style="background:@Sw(s.ColourAccent)"></span> <span class="swatch" style="background:@Sw(s.ColourNeighbour)"></span></td>
+          <td>@c.props</td><td>@c.nbrs</td>
+          <td>@(s.Visibility == SetVisibility.AllSignedIn ? "Everyone signed in" : "Granted only") · @c.people granted</td>
+          <td>@c.docs</td>
+          <td><a class="btn sm" href="/Admin/Sets/@s.Id">Edit</a></td>
+        </tr>
+      }
+      </tbody>
+    </table></div>
+    <form method="post" asp-page-handler="Create" style="margin-top:16px">
+      <label>New set name <input type="text" name="name" required maxlength="120" placeholder="e.g. a client company"></label>
+      <button class="btn gold sm" type="submit">Add set</button>
+    </form>
+  }
+  else
+  {
+    var s = Model.Set;
+    <p><a href="/Admin/Sets">‹ All highlight sets</a></p>
+    <h2 id="set">@s.Name @if (!s.Confirmed) { <span class="tag red">draft</span> }</h2>
+
+    <form method="post" asp-page-handler="SaveSet" asp-route-id="@s.Id" class="form-grid">
+      <label for="sn">Name</label><input id="sn" type="text" name="name" value="@s.Name" required maxlength="120">
+      <label for="sc">Client</label><input id="sc" type="text" name="client" value="@s.Client" maxlength="160">
+      <label for="sb">About the set</label><textarea id="sb" name="blurb" rows="2" maxlength="2000">@s.Blurb</textarea>
+      <label for="sl">Logo letters</label><input id="sl" type="text" name="logoText" value="@s.LogoText" maxlength="8" style="max-width:8em">
+      <label for="slp">Logo picture</label><input id="slp" type="text" name="logoPath" value="@s.LogoPath" maxlength="300" placeholder="/assets/logos/… (blank = the letters)">
+      <label>Colours</label>
+      <span>
+        main <input type="color" name="colourMain" value="@Sw(s.ColourMain)">
+        accent / glow <input type="color" name="colourAccent" value="@Sw(s.ColourAccent)">
+        neighbours <input type="color" name="colourNeighbour" value="@Sw(s.ColourNeighbour)">
+      </span>
+      <label for="sct">Contact</label><input id="sct" type="text" name="contact" value="@s.Contact" maxlength="300">
+      <label for="sv">Who sees it</label>
+      <select id="sv" name="visibility">
+        <option value="Granted" selected="@(s.Visibility == SetVisibility.Granted)">Only people granted below (and Admins)</option>
+        <option value="AllSignedIn" selected="@(s.Visibility == SetVisibility.AllSignedIn)">Everyone signed in (documents still granted only)</option>
+      </select>
+      <label>Flags</label>
+      <span><label><input type="checkbox" name="isDefault" value="true" checked="@s.IsDefault"> Default set</label>
+        <label><input type="checkbox" name="confirmed" value="true" checked="@s.Confirmed"> Confirmed (not a draft)</label></span>
+      <label for="so">Order</label><input id="so" type="number" name="sortOrder" value="@s.SortOrder" style="max-width:7em">
+      <label for="snote">Admin note</label><textarea id="snote" name="note" rows="2" maxlength="2000">@s.Note</textarea>
+      <span></span><span><button class="btn gold sm" type="submit">Save set</button></span>
+    </form>
+
+    <h3 id="props">Properties and neighbours to watch</h3>
+    <p class="muted">Claim numbers: one per line (or commas); write <code>lease 123</code> or <code>patent 123</code> for those. The outline on the map
+      will be built from them by the MLAS refresh (not built yet).</p>
+    @foreach (var p in s.Properties)
+    {
+      <details class="prop">
+        <summary>@p.Name @if (p.IsNeighbour) { <span class="tag">neighbour</span> } @if (!p.Confirmed) { <span class="tag red">unconfirmed</span> }
+          <small class="muted">@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x))) · @p.Claims.Count numbers</small></summary>
+        @await Html.PartialAsync("_SetPropertyForm", (s.Id, p))
+        <form method="post" asp-page-handler="DeleteProperty" asp-route-id="@s.Id" onsubmit="return confirm('Remove @p.Name from this set?')">
+          <input type="hidden" name="propId" value="@p.Id"><button class="linkbtn" type="submit">Remove from set</button></form>
+      </details>
+    }
+    <details class="prop" open="@(s.Properties.Count == 0)">
+      <summary>+ Add a property</summary>
+      @await Html.PartialAsync("_SetPropertyForm", (s.Id, new HighlightProperty()))
+    </details>
+
+    <h3 id="people">Who sees this set</h3>
+    <p class="muted">Admins see every set. Anyone listed here sees this set in their switch@(s.Visibility == SetVisibility.AllSignedIn ? " (everyone signed in sees it anyway)" : "")
+      and is the only one, with Admins, who can open its documents.</p>
+    @if (Model.People.Count == 0) { <p class="muted">Nobody granted yet.</p> }
+    else
+    {
+      <table class="grid"><thead><tr><th>Login</th><th>Granted</th><th></th></tr></thead><tbody>
+      @foreach (var (u, a) in Model.People)
+      {
+        <tr><td>@u.Email</td><td class="muted">@a.GrantedUtc.ToString("yyyy-MM-dd") by @a.GrantedBy</td>
+          <td><form method="post" asp-page-handler="Revoke" asp-route-id="@s.Id"><input type="hidden" name="userId" value="@u.Id"><button class="linkbtn" type="submit">Remove</button></form></td></tr>
+      }
+      </tbody></table>
+    }
+    <form method="post" asp-page-handler="Grant" asp-route-id="@s.Id" style="margin-top:10px">
+      <label>Grant a login <input type="text" name="email" required placeholder="their email (the login must exist under People)"></label>
+      <button class="btn sm" type="submit">Grant</button>
+    </form>
+
+    <h3 id="docs">Private documents</h3>
+    <p class="muted">The client's own files. Kept in App_Data on the server, never public, never shown to another set and never used to train
+      the shared model. "Hide" keeps the file.</p>
+    @if (Model.Docs.Count > 0)
+    {
+      <table class="grid"><thead><tr><th>Title</th><th>Kind</th><th>Size</th><th>Added</th><th></th></tr></thead><tbody>
+      @foreach (var d in Model.Docs)
+      {
+        <tr class="@(d.Hidden ? "muted" : "")"><td><a href="/set-docs/@d.Id">@d.Title</a><br><small class="muted">@d.FileName</small></td><td>@d.Kind</td><td>@(d.Size / 1024) KB</td>
+          <td class="muted">@d.UploadedUtc.ToString("yyyy-MM-dd") by @d.UploadedBy</td>
+          <td><form method="post" asp-page-handler="HideDoc" asp-route-id="@s.Id"><input type="hidden" name="docId" value="@d.Id"><input type="hidden" name="hide" value="@((!d.Hidden).ToString().ToLowerInvariant())">
+            <button class="linkbtn" type="submit">@(d.Hidden ? "Show" : "Hide")</button></form></td></tr>
+      }
+      </tbody></table>
+    }
+    <form method="post" asp-page-handler="Upload" asp-route-id="@s.Id" enctype="multipart/form-data" style="margin-top:10px">
+      <input type="file" name="file" required>
+      <input type="text" name="title" placeholder="Title (optional)" maxlength="300">
+      <input type="text" name="kind" placeholder="Kind: report, assays, memo…" maxlength="60">
+      <button class="btn sm" type="submit">Upload</button>
+    </form>
+    <p class="muted" style="margin-top:20px">Saved views and tour stops for this set (table HighlightView) come with the map.</p>
+  }
+</section>

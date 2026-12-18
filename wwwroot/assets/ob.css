@@ -57,3 +57,20 @@ table.grid th { background:#eef1f4; font-weight:600; }
 .adm-recent { list-style:none; padding:0; } .adm-recent li { display:flex; gap:14px; padding:6px 0; border-bottom:1px solid var(--line); }
 .ar-who { width:240px; overflow:hidden; text-overflow:ellipsis; } .ar-what { flex:1; }
 @media (max-width:760px) { .adm { display:block; } .adm-nav { width:auto; } .hero h1 { font-size:34px; } }
+
+/* Highlight set branding (2026-12-18): the set's logo placeholder, its name, and the set switch in the header */
+.set-logo { display:inline-flex; align-items:center; justify-content:center; min-width:32px; height:32px; padding:0 6px; margin-right:6px;
+  border-radius:6px; background:var(--gold); color:var(--dark); font-weight:800; font-size:14px; vertical-align:middle; }
+img.set-logo { padding:0; background:none; object-fit:contain; }
+.brand-by { font-weight:400; font-size:12px; color:#aebdca; margin-left:4px; }
+.set-switch { margin:0; } .set-switch select { padding:4px 8px; background:#fff; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.props { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
+.props li { background:#fff; border:1px solid var(--line); border-left:5px solid var(--gold); border-radius:6px; padding:10px 12px; }
+.props li.nbr { border-left-color:var(--nbr, #3d8bd9); }
+.props small { display:block; color:var(--muted); }
+details.prop { background:#fff; border:1px solid var(--line); border-radius:6px; margin:6px 0; padding:6px 12px; }
+details.prop summary { cursor:pointer; font-weight:600; }
+.form-grid { display:grid; grid-template-columns:160px 1fr; gap:6px 12px; align-items:center; max-width:820px; }
+.form-grid textarea, .form-grid input[type=text] { width:100%; }
+.swatch { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:middle; border:1px solid #0002; }

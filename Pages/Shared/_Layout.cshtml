@@ -1,5 +1,7 @@
 @using Microsoft.AspNetCore.Authorization
 @inject IAuthorizationService Auth
+@inject OreBrain.Data.AppDbContext Db
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Af
 @{
     // Ore Brain's page frame (2026-12-18). A plain placeholder look – the real Ore Brain design and per-client branding (logo and
     // colours from the highlight set) are still to do. Shape and scripts follow kirklandgold.com's _Layout: "? Ask" on every page,
@@ -7,7 +9,12 @@
     var ss = OreBrain.Services.SiteSettings.Now;
     var canDataRoom = (await Auth.AuthorizeAsync(User, "DataRoom")).Succeeded;
     var isAdmin = (await Auth.AuthorizeAsync(User, "Admin")).Succeeded;
-    var title = ViewData["Title"] as string ?? ss.SiteName;
+    // the highlight set that is on (Services/HighlightSets): its name, logo placeholder and colours replace Ore Brain's while it is on
+    var set = await OreBrain.Services.HighlightSets.CurrentAsync(Context, Db);
+    var sets = set is null ? [] : await OreBrain.Services.HighlightSets.AllowedAsync(Context, Db);
+    var siteName = set?.Name ?? ss.SiteName;
+    var title = (ViewData["Title"] as string ?? ss.SiteName).Replace(ss.SiteName, set is null ? ss.SiteName : $"{set.Name} · {ss.SiteName}");
+    var back = Context.Request.Path + Context.Request.QueryString;
 }
 <!doctype html>
 <html lang="en-CA">
@@ -19,13 +26,41 @@
 <link rel="icon" href="~/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer">
 <link rel="stylesheet" href="~/assets/ob.css" asp-append-version="true">
+@if (set is not null)
+{
+  <style>:root { --dark:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourMain) ?? "#16232f"); --gold:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourAccent) ?? "#d9a441"); --nbr:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourNeighbour) ?? "#3d8bd9"); }</style>
+}
 @await RenderSectionAsync("Head", required: false)
 </head>
 <body>
 <header class="top">
   <div class="wrap top-in">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◆</span> @ss.SiteName</a>
+    @if (set is null)
+    {
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">◆</span> @ss.SiteName</a>
+    }
+    else
+    {
+      <a class="brand" href="/map" title="@set.Client">
+        @if (!string.IsNullOrEmpty(set.LogoPath)) { <img class="set-logo" src="@set.LogoPath" alt=""> }
+        else { <span class="set-logo" aria-hidden="true">@(string.IsNullOrWhiteSpace(set.LogoText) ? set.Name[..1] : set.LogoText)</span> }
+        @siteName <small class="brand-by">on @ss.SiteName</small>
+      </a>
+    }
     <nav class="mainnav" aria-label="Main">
+      @if (sets.Count > 1)
+      {
+        <form method="post" action="/set/switch" class="set-switch">
+          <input type="hidden" name="__RequestVerificationToken" value="@Af.GetAndStoreTokens(Context).RequestToken">
+          <input type="hidden" name="back" value="@back">
+          <label><span class="sr-only">Highlight set</span>
+            <select name="slug" onchange="this.form.submit()" title="Switch highlight set">
+              @foreach (var s in sets) { <option value="@s.Slug" selected="@(s.Id == set!.Id)">@s.Name</option> }
+            </select></label>
+          <noscript><button type="submit" class="btn sm">Switch</button></noscript>
+        </form>
+      }
+      @if (User.Identity?.IsAuthenticated == true) { <a href="/map">Map</a> }
       @if (isAdmin) { <a href="/Admin">Admin</a> }
       @if (User.Identity?.IsAuthenticated == true)
       {

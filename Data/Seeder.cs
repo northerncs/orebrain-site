@@ -32,6 +32,7 @@ public static class Seeder
         await SeedAdminAsync(scope.ServiceProvider, env, cfg);
         await SeedAccessAsync(scope.ServiceProvider, env, cfg);
         await ResetSuperFromFileAsync(scope.ServiceProvider, db, env);
+        await HighlightSeed.RunAsync(db, env);   // the two demo sets, only into an empty HighlightSets table
     }
 
     /// <summary>The Super users and Owners named in Access:Super / Access:Owners get a login if they have none: a missing

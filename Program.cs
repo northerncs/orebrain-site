@@ -26,7 +26,7 @@ var devOwner = OreBrain.Services.DevOwner.Configure(builder);
 // Database: SQL Server only (dev: orebrain_dev on this PC's default instance, integrated security – appsettings.Development.json;
 // a server gets ConnectionStrings__SqlServer from its own web.config environment variables, never from appsettings.json).
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(cfg.GetConnectionString("SqlServer")
-    ?? throw new InvalidOperationException("ConnectionStrings:SqlServer is not set")));
+    ?? throw new InvalidOperationException("ConnectionStrings:SqlServer is not set"), x => x.UseNetTopologySuite()));   // geography columns
 
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(o =>
     {
@@ -199,6 +199,7 @@ OreBrain.Services.SiteSettings.MapSiteSettings(app);     // /api/site-settings (
 OreBrain.Services.SavedViews.MapSavedViews(app);         // /api/saved-views
 OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email opens and clicks), POST /api/track (kg-track.js)
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
+OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {

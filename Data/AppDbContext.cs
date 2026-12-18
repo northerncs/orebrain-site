@@ -5,18 +5,25 @@ using Microsoft.EntityFrameworkCore;
 namespace OreBrain.Data;
 
 /// <summary>The site database (SQL Server, EF migrations). Copied from kirklandgold.com 2026-12-18 and cut down to sign-in,
-/// access log, contact enquiries, per-login partner details, "? Ask" requests and saved views. Highlight-set, source-document
+/// access log, contact enquiries, per-login partner details, "? Ask" requests and saved views. Highlight sets: Data/Highlights.cs. Source-document
 /// and map tables come later (ore-brain-plan.md §6).</summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<IdentityUser>(options)
 {
     public DbSet<AccessLog> AccessLogs => Set<AccessLog>();
     public DbSet<Enquiry> Enquiries => Set<Enquiry>();
     public DbSet<PartnerAccess> Partners => Set<PartnerAccess>();
+    public DbSet<HighlightSet> HighlightSets => Set<HighlightSet>();
+    public DbSet<HighlightProperty> HighlightProperties => Set<HighlightProperty>();
+    public DbSet<HighlightClaim> HighlightClaims => Set<HighlightClaim>();
+    public DbSet<HighlightDoc> HighlightDocs => Set<HighlightDoc>();
+    public DbSet<HighlightView> HighlightViews => Set<HighlightView>();
+    public DbSet<HighlightSetAccess> HighlightSetAccess => Set<HighlightSetAccess>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
         b.Entity<AccessLog>().HasIndex(a => a.UtcTime);
         SiteTableModel.Configure(b);   // plain-SQL site tables, schema only (Data/SiteTableModels.cs)
+        HighlightModel.Configure(b);   // highlight sets (Data/Highlights.cs)
     }
 }
