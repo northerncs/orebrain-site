@@ -33,3 +33,6 @@ about 60 pages a reader, then map the page numbers back. No wrong page numbers i
 upright direction by reading it four ways with Tesseract: 188 of 500 were still turned after upright.py). Page list: `Knowledge Base/data/belt-pass2-pages.csv`. Lessons: fill `pages_total`
 before loading, or the loader refuses every fact in the file; a form's printed heading can be wrong (32D04SE0055 prints Ozs. Ag. but the geologist wrote ozs Au: noted METAL DOUBT);
 the same sheet is often filed twice in one report, and the reader records it once.
+
+**Missing units and the upside-down test (2026-12-19):** 1,193 gold values had no unit on their page; the unit was stated elsewhere in the same report (`App_Data/belt-read/fill_units.py`, one checked
+rule a report, reason in each note). 89 stay without one: never guess. After `upright.py`, run `upright4.py` on the files about to be read: it catches poor scans the first test misses.

@@ -20,6 +20,10 @@ readers' output, the web, or anything else.
 - Assays: one entry per sample and element, for gold first, then any other reported element. If a file has more than 150 results, take every gold
   result at or above 0.01 oz/ton (0.34 g/t, 340 ppb) plus the highest 20 of each other element, and set `assays_truncated` true with
   `assays_seen` = your count of all results.
+- **Unit missing on the page:** look for it in the column heading, the sheet's header, or the certificate, text or log pages of the same report that you are reading. If one of
+  those states it for the same results, use it and say so in `note` ("unit from p. 12"). If nothing states it, leave `unit` empty; never work it out from how big the number looks.
+- A "<" only where the page prints one. A decimal comma ("1,61") is copied as printed.
+- `pages_total` is always the number of pages in the whole PDF file, as given in the batch list.
 - The same result on a drill log and on a lab certificate: record it once, from the certificate, and put the log's page and value in `note`.
 - Table values that sit above or below their row (typed columns drift): count the rows and the values from the top **and** from the bottom
   before pairing them. If the counts don't match, use confidence low.
