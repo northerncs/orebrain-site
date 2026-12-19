@@ -148,6 +148,11 @@ else
       return L.circleMarker(ll, { pane: 'drill', renderer: canvas, radius: 2.5, color: '#000', weight: .6, fillColor: '#ffe600', fillOpacity: .9 });
     } });
     function rec(link, label) { return link ? ' · <a href="' + esc(link) + '" target="_blank" rel="noopener">' + label + '</a>' : ''; }
+    // a report by its file number: opens its PDF in the pop-up (kg-pdfview.js); Ctrl-click or no script = the province's record page
+    function report(id, label, page) {
+      return id ? '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(id) + '.html" data-report="' + esc(id) + '"' + (page ? ' data-page="' + page + '"' : '') +
+        ' target="_blank" rel="noopener">' + esc(label) + '</a>' : '';
+    }
     drill.on('click', function (e) { L.DomEvent.stopPropagation(e);
       var pop = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
       fetch('/api/geo/drill/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
@@ -155,7 +160,7 @@ else
           (d.company ? '<br>' + esc(d.company) : '') + (d.property ? '<br><small>' + esc(d.property) + '</small>' : '') +
           '<br><small>' + esc([d.holeType, d.lengthM != null ? Math.round(d.lengthM) + ' m' : '', d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) + '</small>' +
           (d.elements ? '<br><small>Assayed: ' + esc(d.elements) + '</small>' : '') + (d.township ? '<br><small>' + esc(d.township) + ' township</small>' : '') +
-          '<br><small>Hole ' + d.id + rec(d.infoLink, 'Drill-hole record') + (d.techId ? ' · from assessment file ' + esc(d.techId) : '') + '</small>' + cite('drill') + '</div>');
+          '<br><small>Hole ' + d.id + rec(d.infoLink, 'Drill-hole record') + (d.techId ? ' · ' + report(d.techId, 'Read report ' + d.techId) : '') + '</small>' + cite('drill') + '</div>');
       });
     });
     afri.on('click', function (e) { L.DomEvent.stopPropagation(e);
@@ -165,7 +170,7 @@ else
         pop.setContent('<div class="ob-pop"><b>Assessment file ' + esc(a.techId) + '</b>' + (yrs ? ' (' + yrs + ')' : '') +
           (a.property ? '<br>' + esc(a.property) : '') + (a.performedFor ? '<br><small>For ' + esc(a.performedFor) + '</small>' : '') +
           (a.workType ? '<br><small>' + esc(a.workType) + '</small>' : '') + (a.commodities ? '<br><small>' + esc(a.commodities) + '</small>' : '') +
-          (a.township ? '<br><small>' + esc(a.township) + ' township</small>' : '') + '<br><small>' + esc(a.submissionType || '') + rec(a.infoLink, 'Report and PDFs on GeologyOntario') + '</small>' + cite('afri') + '</div>');
+          (a.township ? '<br><small>' + esc(a.township) + ' township</small>' : '') + '<br><small>' + esc(a.submissionType || '') + (a.submissionType ? ' · ' : '') + report(a.techId, 'Read the report') + '</small>' + cite('afri') + '</div>');
       });
     });
     // ---- first-draft "where to look" heat map (Services/Prospect.cs): one small picture over the belt; a click explains the cell ----

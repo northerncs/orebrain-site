@@ -202,6 +202,7 @@ OreBrain.Services.SavedViews.MapSavedViews(app);         // /api/saved-views
 OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email opens and clicks), POST /api/track (kg-track.js)
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
+OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}, /api/pdf: the province's report PDFs for the pop-up viewer
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
 OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)
