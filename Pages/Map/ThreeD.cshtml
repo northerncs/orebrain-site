@@ -23,11 +23,12 @@
     .ob3-side select, .ob3-side input[type=range] { width:100%; font:inherit; } .ob3-side select { padding:6px; }
     .ob3-side input[type=radio], .ob3-side input[type=checkbox] { width:auto; margin:0; flex:none; }
     .ob3-side .key i { display:inline-block; width:12px; height:10px; margin-right:6px; border:1px solid rgba(0,0,0,.2); } .ob3-side .key { font-size:12px; line-height:1.6; }
+    .ob3-draft { background:#b3261e; color:#fff; border-radius:3px; padding:0 5px; font-size:11px; white-space:nowrap; }
     .ob3-side .fine { font-size:12px; color:var(--muted); }
     .ob3-btns { position:absolute; left:10px; top:10px; display:flex; gap:6px; }
     .ob3-btns button { font:inherit; font-size:13px; padding:6px 11px; border:0; border-radius:4px; background:rgba(255,255,255,.92); cursor:pointer; }
     #ob3-msg { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); background:#fff; border-radius:6px; padding:14px 18px; max-width:80%; }
-    #ob3-card { position:absolute; right:10px; top:10px; width:290px; max-width:calc(100% - 20px); background:#fff; border-radius:6px; padding:12px 14px; font-size:13px; box-shadow:0 3px 14px rgba(0,0,0,.4); }
+    #ob3-card { position:absolute; right:10px; top:10px; width:290px; max-width:calc(100% - 20px); max-height:calc(100% - 20px); overflow:auto; background:#fff; border-radius:6px; padding:12px 14px; font-size:13px; box-shadow:0 3px 14px rgba(0,0,0,.4); }
     #ob3-card .x { float:right; border:0; background:none; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px; } #ob3-card p { margin:4px 0; }
     #ob3-msg[hidden], #ob3-card[hidden] { display:none; }
     @@media (max-width:760px) { .ob3-wrap { flex-direction:column; height:auto; } .ob3-view { flex:none; height:65vh; } .ob3-side { width:auto; border-left:0; } }
@@ -61,6 +62,14 @@ else
       <label><input type="checkbox" id="l-holes" checked> Drill holes <span class="fine" id="ob3-holes-n"></span></label>
       <label><input type="checkbox" id="l-mdi" checked> Mines and showings</label>
       <label><input type="checkbox" id="l-faults" checked> Faults</label>
+      <label class="off"><input type="checkbox" id="l-heat" disabled> Where to look <span class="ob3-draft">FIRST DRAFT</span> <span class="fine" id="ob3-heat-note"></span></label>
+      <div class="key" id="ob3-heat-key" hidden>
+        <label><input type="checkbox" id="l-geo"> Geology only <span class="fine" id="ob3-geo-note"></span></label>
+        <div class="fine">Leaves out drilling, showings and past work.</div>
+        <div><i style="background:#800026"></i>Top 1% of the belt</div><div><i style="background:#d21e1e"></i>Top 5%</div><div><i style="background:#f56e1e"></i>Top 10%</div>
+        <div><i style="background:#faaf32"></i>Top 20%</div><div><i style="background:#ffeb78"></i>Top 40%</div>
+        <div class="fine">Click a coloured square to see why it scores.</div>
+      </div>
       <h3>Height <span id="ob3-vex-n">×3</span></h3>
       <input type="range" id="ob3-vex" min="1" max="6" step="0.5" value="3" aria-label="Height exaggeration">
       <p class="fine">Heights and hole depths are stretched by this much so the shape shows. ×1 is true to life.</p>

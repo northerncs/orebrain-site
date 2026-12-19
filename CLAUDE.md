@@ -62,6 +62,11 @@
   Ontario's LiDAR (else the 30 m DEM) and photos are fetched once and kept in `App_Data/terrain-cache` (git-ignored): **open each property once before a demo**, a first
   load takes 1-3 min. **The services answer black / empty instead of an error when asked for the wrong detail** (photos finer than 5, 7 or 40 m a pixel; LiDAR at
   10-14 m): the limits are in Terrain.cs. Hole paths are drawn only when the record has length, dip and bearing, never for underground holes.
+  "Where to look" tick (off at first) = the current `ProspectRun` over the ground, same colours and same click answer as /map; greyed out with a note where the run
+  doesn't reach (today only the Kirkland Lake-Larder Lake belt). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
+- **Heat map "Geology only" switch** (2026-12-19; /map legend and the 3D side panel): rank from rock + fault + contact alone, worked out from the stored `Why` weights
+  (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?geo=true` on the png and on `/api/geo/prospect/at`. Only 49 different scores, so big ties: no
+  cell reaches the top 1% colour. Deals.cs works out the same rank for itself: keep the two alike.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that

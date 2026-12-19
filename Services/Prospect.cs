@@ -205,7 +205,7 @@ public static class Prospect
             }
             db.ProspectCells.AddRange(batch); await db.SaveChangesAsync(ct); db.ChangeTracker.Clear();
             db.ChangeTracker.AutoDetectChangesEnabled = true;
-            Png.Clear();
+            Png.Clear(); GeoRanks.Clear();
             return $"Heat map run {run.Id}: {cells.Count:N0} cells ({cols}×{rows}, {CellKm * 1000:0} m), learned from {deposits.Count} known gold mines and deposits, " +
                    $"{(DateTime.UtcNow - t0).TotalSeconds:N0} s. {check}";
         }
@@ -217,19 +217,43 @@ public static class Prospect
     static double Median(List<double> l) { var s = l.OrderBy(x => x).ToList(); return s.Count == 0 ? 0 : s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2; }
 
     // ---------- serving ----------
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> Png = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Run, bool Geo), byte[]> Png = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (double[] Score, double[] Pct)> GeoRanks = new();
+
+    /// <summary>"Geology only": each cell's score and rank from rock, fault and contact alone, leaving out showings, drilling and assessment work.
+    /// Worked out from the weights stored with the run (each piece of evidence is weighed by itself, so nothing needs rebuilding). Index = row * cols + col.
+    /// Many cells tie, so a rank counts only the cells that score lower.</summary>
+    static async Task<(double[] Score, double[] Pct)> GeoRanksAsync(AppDbContext db, ProspectRun run)
+    {
+        if (GeoRanks.TryGetValue(run.Id, out var g)) return g;
+        var score = new double[run.Cols * run.Rows]; Array.Fill(score, double.NaN);
+        foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Why }).ToListAsync())
+            using (var why = JsonDocument.Parse(c.Why))
+                score[c.Row * run.Cols + c.Col] = Math.Round(why.RootElement.EnumerateArray().Where(IsGeology).Sum(w => w.GetProperty("w").GetDouble()), 2);
+        var sorted = score.Where(x => !double.IsNaN(x)).Order().ToArray();
+        return GeoRanks[run.Id] = (score, score.Select(x => double.IsNaN(x) ? 0 : Math.Round(100.0 * LowerBound(sorted, x) / sorted.Length, 1)).ToArray());
+    }
+    static bool IsGeology(JsonElement w) => w.GetProperty("f").GetString() is "Rock" or "Fault" or "Contact";
+
+    /// <summary>The held-out check reworded for geology alone: how many were hidden, how geology did, and what chance would give.</summary>
+    static string GeoCheck(string? check)
+    {
+        int a = check?.IndexOf(". ") ?? -1, b = check?.IndexOf("With geology alone") ?? -1;
+        return a < 0 || b < a ? check ?? "" : check![..(a + 2)] + check[b..] + " By chance it would be about 1 in 10 and 1 in 5.";
+    }
 
     /// <summary>The run as one small picture: a pixel per cell, coloured by rank (bottom 60% clear). Leaflet stretches it over the belt.</summary>
-    static async Task<byte[]> PngAsync(AppDbContext db, ProspectRun run)
+    static async Task<byte[]> PngAsync(AppDbContext db, ProspectRun run, bool geo)
     {
-        if (Png.TryGetValue(run.Id, out var b)) return b;
+        if (Png.TryGetValue((run.Id, geo), out var b)) return b;
+        var ranks = geo ? (await GeoRanksAsync(db, run)).Pct : null;
         var px = new byte[run.Cols * run.Rows * 4];
         foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Pct }).ToListAsync())
         {
-            var (r, g, bl, a) = Colour(c.Pct);
+            var (r, g, bl, a) = Colour(ranks is null ? c.Pct : ranks[c.Row * run.Cols + c.Col]);
             int i = (c.Row * run.Cols + c.Col) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = bl; px[i + 3] = a;
         }
-        return Png[run.Id] = EncodePng(run.Cols, run.Rows, px);
+        return Png[(run.Id, geo)] = EncodePng(run.Cols, run.Rows, px);
     }
     public static (byte, byte, byte, byte) Colour(double pct) => pct switch
     {
@@ -267,20 +291,25 @@ public static class Prospect
     {
         app.MapGet("/api/geo/prospect", async (AppDbContext db) =>
             await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is { } r
-                ? Results.Json(new { r.Id, r.Area, bounds = new[] { new[] { r.South, r.West }, new[] { r.North, r.East } }, r.CellM, r.Deposits, r.Check, created = r.CreatedUtc, png = $"/api/geo/prospect/{r.Id}.png" })
+                ? Results.Json(new { r.Id, r.Area, bounds = new[] { new[] { r.South, r.West }, new[] { r.North, r.East } }, r.CellM, r.Deposits, r.Check, created = r.CreatedUtc, png = $"/api/geo/prospect/{r.Id}.png", geoPng = $"/api/geo/prospect/{r.Id}.png?geo=true" })
                 : Results.NotFound()).RequireAuthorization("DataRoom");
-        app.MapGet("/api/geo/prospect/{id:int}.png", async (int id, AppDbContext db, HttpContext h) =>
+        app.MapGet("/api/geo/prospect/{id:int}.png", async (int id, bool? geo, AppDbContext db, HttpContext h) =>
         {
             if (await db.ProspectRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id) is not { } run) return Results.NotFound();
             h.Response.Headers.CacheControl = "private, max-age=3600";
-            return Results.Bytes(await PngAsync(db, run), "image/png");
+            return Results.Bytes(await PngAsync(db, run, geo == true), "image/png");
         }).RequireAuthorization("DataRoom");
-        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, AppDbContext db) =>
+        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, bool? geo, AppDbContext db) =>
         {
             if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } run) return Results.NotFound();
             if (lon < run.West || lon > run.East || lat < run.South || lat > run.North) return Results.NoContent();
             int col = (int)((lon - run.West) / ((run.East - run.West) / run.Cols)), row = (int)((run.North - lat) / ((run.North - run.South) / run.Rows));
             var cell = await db.ProspectCells.AsNoTracking().FirstOrDefaultAsync(c => c.RunId == run.Id && c.Col == col && c.Row == row);
+            if (cell is not null && geo == true)
+            {
+                var (score, pct) = await GeoRanksAsync(db, run); int i = row * run.Cols + col;
+                return Results.Json(new { Pct = pct[i], Score = score[i], why = JsonDocument.Parse(cell.Why).RootElement.EnumerateArray().Where(IsGeology).ToArray(), run.Deposits, Check = GeoCheck(run.Check), run.CellM, geo = true });
+            }
             return cell is null ? Results.NoContent() : Results.Json(new { cell.Pct, cell.Score, why = JsonDocument.Parse(cell.Why).RootElement, run.Deposits, run.Check, run.CellM });
         }).RequireAuthorization("DataRoom");
     }

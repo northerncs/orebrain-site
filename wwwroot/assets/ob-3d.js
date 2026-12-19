@@ -82,7 +82,7 @@
     var side = Math.min(window.innerWidth < 760 ? 2048 : 4096, renderer.capabilities.maxTextureSize), pic = document.createElement('canvas');
     pic.width = Math.round(side * W / SIZE); pic.height = Math.round(side * D / SIZE);
     var ctx = pic.getContext('2d'), tex = new THREE.CanvasTexture(pic); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    world.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+    var ground = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); world.add(ground);
 
     // ---- the shading (light from the north-west) and the height colours, one pixel per height
     function image(fill) { var cv = document.createElement('canvas'); cv.width = COLS; cv.height = ROWS; var x = cv.getContext('2d'), im = x.createImageData(COLS, ROWS); fill(im.data); x.putImageData(im, 0, 0); return cv; }
@@ -103,7 +103,7 @@
     });
 
     // ---- painting the picture
-    var look = 'relief', chosen = false, photo = null, bedrock = null, faults = null, PX = pic.width / W;
+    var look = 'relief', chosen = false, photo = null, bedrock = null, faults = null, heat = null, PX = pic.width / W;
     function trace(list, close) {
       ctx.beginPath();
       list.forEach(function (ring) {
@@ -118,6 +118,9 @@
       if (look === 'photo' && photo) { if (tint) grid(tint); ctx.drawImage(photo, 0, 0, pic.width, pic.height); }
       else if (look === 'geology' && bedrock) bedrock.forEach(function (f) { ctx.fillStyle = (GROUPS[f.properties.g] || GROUPS.other)[0]; trace(rings(f.geometry), true); ctx.fill('evenodd'); });
       else if (tint) grid(tint);
+      if (heat && $('l-heat').checked) {   // under the shading, so the shape of the ground still shows through
+        ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = look === 'geology' ? .9 : .75; ctx.setTransform.apply(ctx, heat.t); ctx.drawImage(heat.im, 0, 0); ctx.restore();
+      }
       if (shade) { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = look === 'photo' ? .35 : 1; grid(shade); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
       var u = Math.max(pic.width, pic.height) / 1000; ctx.lineJoin = 'round';
       if (faults && $('l-faults').checked) {
@@ -127,6 +130,7 @@
       if ($('l-ground').checked) S.grounds.slice().sort(function (a, b) { return a.main - b.main; }).forEach(function (g) {
         trace(rings(g.geometry), true); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = (g.main ? 4 : 3) * u; ctx.stroke(); ctx.strokeStyle = colour(g); ctx.lineWidth = (g.main ? 2.4 : 1.6) * u; ctx.stroke();
       });
+      if (heat && heat.at && $('l-heat').checked) { ctx.save(); ctx.setTransform.apply(ctx, heat.t); ctx.beginPath(); ctx.rect(heat.at[0], heat.at[1], 1, 1); ctx.restore(); ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * u; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.stroke(); }
       tex.needsUpdate = true; draw();
     }
 
@@ -236,6 +240,53 @@
       labels.sort(function (a, b) { return a.userData.rank - b.userData.rank; }); sizeLabels(); draw();
     }).catch(function () { });
 
+    // ---- the first-draft "where to look" heat map (Services/Prospect.cs): one pixel per 250 m cell on a latitude / longitude grid. Over one
+    // property that grid is a straight stretch and turn of ours to within about 15 m, so the picture goes on in one piece.
+    var hb = $('l-heat'), gb = $('l-geo');
+    get('/api/geo/prospect').then(function (d) {
+      var w = d.bounds[0][1], s = d.bounds[0][0], e = d.bounds[1][1], n = d.bounds[1][0];
+      if (S.box[0] > e || S.box[2] < w || S.box[1] > n || S.box[3] < s) { $('ob3-heat-note').textContent = '(not built for this area yet)'; return; }
+      return get(d.png, 'blob').then(createImageBitmap).then(function (im) {
+        var lon = (S.box[0] + S.box[2]) / 2, lat = (S.box[1] + S.box[3]) / 2, cw = (e - w) / im.width, ch = (n - s) / im.height;
+        function pt(x, y) { var m = xz([x, y]); return [(m[0] + W / 2) * PX, (m[1] + D / 2) * PX]; }
+        var o = pt(lon, lat), a = pt(lon + cw * 20, lat), b = pt(lon, lat - ch * 20), ax = (a[0] - o[0]) / 20, ay = (a[1] - o[1]) / 20, bx = (b[0] - o[0]) / 20, by = (b[1] - o[1]) / 20, c0 = (lon - w) / cw, r0 = (n - lat) / ch;
+        heat = { im: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, geo: false, all: [im, null], png: d.geoPng };
+        hb.disabled = false; hb.parentElement.classList.remove('off'); if (hb.checked) paint(); if (gb.checked) geology();
+      });
+    }).catch(function () { $('ob3-heat-note').textContent = '(not available)'; });
+    hb.onchange = function () { $('ob3-heat-key').hidden = !hb.checked; if (heat) heat.at = null; paint(); };
+    function geology() {   // "geology only" on or off. heat.geo says which picture is on the ground, so a click always explains what is shown
+      if (!heat) return;
+      var want = gb.checked, im = heat.all[want ? 1 : 0]; $('ob3-geo-note').textContent = im ? '' : 'loading…';
+      if (im) { heat.im = im; heat.geo = want; if (heat.at) { heat.at = null; card.hidden = true; } paint(); return; }
+      get(heat.png, 'blob').then(createImageBitmap).then(function (p) { heat.all[1] = p; geology(); })
+        .catch(function () { gb.checked = false; $('ob3-geo-note').textContent = '(didn\'t load, tick to try again)'; });
+    }
+    gb.onchange = geology;
+    function lonlat(x, z) {   // scene metres back to longitude / latitude, by closing in on it
+      var q = [(S.box[0] + S.box[2]) / 2, (S.box[1] + S.box[3]) / 2];
+      for (var j = 0; j < 8; j++) { var m = xz(q); q = [q[0] + (x - m[0]) / (111320 * Math.cos(q[1] * Math.PI / 180)), q[1] - (z - m[1]) / 111200]; }
+      return q;
+    }
+    function heatAt(ev) {   // why the cell under the click scores: the same answer as on /map
+      if (!heat || !hb.checked) return;
+      var b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), camera);
+      var h = ray.intersectObject(ground)[0]; if (!h) return;
+      var q = lonlat(h.point.x, h.point.z), c = Math.floor((q[0] - heat.w) / heat.cw), r = Math.floor((heat.n - q[1]) / heat.ch);
+      if (c < 0 || r < 0 || c >= heat.im.width || r >= heat.im.height) { show('<p>Outside the heat-map area.</p>'); return; }
+      heat.at = [c, r]; paint(); show('Loading…'); var mine = heat.at;
+      fetch('/api/geo/prospect/at?lat=' + (heat.n - (r + .5) * heat.ch).toFixed(6) + '&lon=' + (heat.w + (c + .5) * heat.cw).toFixed(6) + (heat.geo ? '&geo=true' : ''), { credentials: 'same-origin' }).then(function (x) { if (!x.ok) throw 0; return x.status === 200 ? x.json() : null; }).then(function (d) {
+        if (heat.at !== mine) return; if (!d) { show('<p>Outside the heat-map area.</p>'); return; }
+        var top = Math.max(.1, 100 - d.pct);
+        show('<b>Where to look: ' + (d.pct >= 60 ? 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt' : 'not in the top 40% of the belt') + (d.geo ? ', geology only' : '') + '</b> <span class="ob3-draft">FIRST DRAFT</span>' +
+          '<p>This ' + Math.round(d.cellM) + ' m square scores ' + d.score.toFixed(2) + '. Each line is one piece of public evidence: plus = known gold deposits in this belt are found with it more often than not.</p>' +
+          '<table style="width:100%;font-size:12px">' + d.why.map(function (x) { return '<tr><td>' + esc(x.c) + '</td><td style="text-align:right;color:' + (x.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (x.w > 0 ? '+' : '') + x.w.toFixed(2) + '</td></tr>'; }).join('') + '</table>' +
+          '<p style="font-size:11px;color:#666">Learned from ' + d.deposits + ' known gold mines and deposits (MDI) using ' + (d.geo ? 'only the bedrock, faults and rock contacts. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(d.check) +
+          (d.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</p>');
+      }).catch(function () { show('That didn\'t load. Click the square to try again.'); });
+    }
+
     // ---- the aerial photo: the sharpest flight on top, its black gaps filled from the next; redrawn as each one arrives
     var flights = [], left = S.photos, failed = 0, btn = document.querySelector('input[value=photo]'), note = $('ob3-photo-note');
     function stack() {
@@ -273,12 +324,13 @@
       }
       return best && best.what;
     }
-    function show(html) { card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; card.querySelector('.x').onclick = function () { card.hidden = true; }; }
+    function show(html) { card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; card.querySelector('.x').onclick = function () { card.hidden = true; if (heat && heat.at) { heat.at = null; paint(); } }; }
     function link(u, t) { return /^https?:/.test(u || '') ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; }
     canvas.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', function (e) {
       if (!downAt || e.button || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
-      var w = hit(e); if (!w) return;
+      var w = hit(e); if (!w) { heatAt(e); return; }
+      if (heat && heat.at) { heat.at = null; paint(); }
       if (w.mdi) { var m = w.mdi; show('<b>' + esc(m.n || m.id) + '</b><p>' + esc(m.s) + (m.c ? ' · ' + esc(m.c) : '') + '</p><p>' + link(m.link, 'Mineral inventory record') + '</p>'); return; }
       var h = w.hole; show('Loading…');
       get('/api/geo/drill/' + h[0]).then(function (d) {
@@ -290,7 +342,7 @@
       }).catch(function () { show('That record didn\'t load. Click the hole to try again.'); });
     });
     // for screenshots and checks: where a hole sits on the screen, in page pixels
-    window.ob3 = { camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
+    window.ob3 = { heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
       screen: function (n) { var b = canvas.getBoundingClientRect(), v = new THREE.Vector3(col[n * 3], col[n * 3 + 1] * VEX, col[n * 3 + 2]).project(camera); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; } };
     resize(); home(false); paint(); msg('');
   }
