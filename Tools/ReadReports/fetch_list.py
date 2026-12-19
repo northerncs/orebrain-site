@@ -1,11 +1,15 @@
 """Downloads the public PDFs named in a list (column tech_id), one at a time, and writes a scan-vs-text count per file. Safe to re-run.
    python fetch_list.py <list.csv> <pdf folder> <pages.csv>      Only run a list Graham has approved."""
-import csv, html, os, re, sys, time, urllib.error, urllib.parse, urllib.request, warnings
+import csv, html, os, re, subprocess, sys, time, urllib.parse, warnings
 warnings.filterwarnings('ignore'); import pymupdf
 src, out, rep = sys.argv[1:4]; os.makedirs(out, exist_ok=True); pymupdf.TOOLS.mupdf_display_errors(False)
 REC = 'https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/'
 DOC = 'https://prd-0420-geoontario-0000-blob-cge0eud7azhvfsf7.z01.azurefd.net/lrc-geology-documents/assessment/'
-get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0 (research; small sample)'}), timeout=300).read()
+# Windows' curl checks the certificate against the Windows store; Python can't, because the province's server leaves out a link in its chain (since 2026-12-16)
+def get(u):
+    r = subprocess.run([r'C:\Windows\System32\curl.exe', '-sf', '-m', '300', '-A', 'Mozilla/5.0 (research; small sample)', u], capture_output=True)
+    if r.returncode: raise OSError(f'curl {r.returncode}')
+    return r.stdout
 fails = 0; rows = []
 for r in csv.DictReader(open(src, encoding='utf-8')):
     t = r['tech_id']; p = f'{out}/{t}.pdf'
@@ -16,7 +20,7 @@ for r in csv.DictReader(open(src, encoding='utf-8')):
             m = re.search(r'/mndmfiles/afri/data/imaging/([^"/]+/[^"/]+)\.pdf"', get(REC + t + '.html').decode('utf-8', 'replace'), re.I)
             for ext in ('.Pdf', '.pdf', '.PDF') if m else ():
                 try: b = get(DOC + urllib.parse.quote(html.unescape(m[1])) + ext); break
-                except urllib.error.HTTPError as x: why = x.code; time.sleep(.5)
+                except OSError as x: why = x; time.sleep(.5)
         except Exception as x: why = x
         time.sleep(1)
         if b is None or b[:5] != b'%PDF-':

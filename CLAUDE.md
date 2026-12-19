@@ -53,3 +53,7 @@
 - **Report reading** (2026-12-18): a Claude Code job on Graham's Max plan, not a server worker and not the API: `Tools/ReadReports/README.md`.
   Writes JSON to `App_Data/reads`, loads `SourceDocs` / `SourcePages` / `Facts` (`Data/SourceFacts.cs`). Run `test1` = 20 reports read by Haiku and
   Sonnet, all `IsTest`: never show those to a visitor. Results and plan usage: `..\Knowledge Base\ai-read-cost-estimate.md` section 0.
+- **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
+  facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
+  a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that
+  file the card shows no reports. `Tools/ReadReports/list_nearest.py` uses the same file.
