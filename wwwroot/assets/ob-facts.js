@@ -18,7 +18,7 @@
     return '<table>' + list.map(function (g) {
       var at = g.from == null ? '' : (g.to == null ? 'at ' + g.from : g.from + '–' + g.to) + (g.iu ? ' ' + g.iu : '');
       return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>' + (g.whole ? 'lab, whole sample' : 'about ' + g.gpt + ' g/t') + '</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
-        (g.ok ? '<br><small style="color:#1d7a3a">✓ checked against page</small>' : '') + (g.on ? '' : '<br><small>Place not confirmed: may be off this ground</small>') + (g.note ? '<br><small>' + esc(g.note) + '</small>' : '') +
+        (g.ok ? '<br><small style="color:#1d7a3a">✓ checked against page</small>' : '') + (g.on !== null ? '' : '<br><small>Place not confirmed: may be off this ground</small>') + (g.note ? '<br><small>' + esc(g.note) + '</small>' : '') +
         (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') +
         (g.others && g.others.length ? '<br><small>Also printed: ' + g.others.map(function (o) {
           return esc(o.gpt) + ' g/t' + (o.label ? ' ' + esc(o.label) : '') + ' (' + o.pages.map(function (p) { return cite(r.id, p); }).join(', ') + ')';
