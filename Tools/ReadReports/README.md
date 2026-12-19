@@ -8,7 +8,8 @@ Ask Claude Code in this repo: "read the next batch of reports with Tools/ReadRep
    `python split_big.py <pdf> <folder>` for files over 100 MB: the reader cannot open them. Page numbers stay the same.
    Then `python make_batches.py <pdfs> App_Data/reads/<run>/<model>` lists what is unread, ~55 pages a batch. Stopping and restarting is safe.
 3. One helper agent per batch (13 at a time worked), told to follow `PROMPT.md`, with the folder, files and page counts, output folder and model label.
-4. `python load_reads.py App_Data/reads/<run>/<model> --run <run> --model <model>` loads SourceDocs / SourcePages / Facts (IsTest unless `--live`).
+4. `python fix_pages.py <reads> <pdfs> --write` first: it corrects wrong page numbers from the PDF text (375 of 5,713 testable assays in set 2). Then
+   `python load_reads.py App_Data/reads/<run>/<model> --run <run> --model <model>` loads SourceDocs / SourcePages / Facts (IsTest unless `--live`).
 5. `python compare.py <folder A> <folder B> -v` shows where two readers disagree; settle those on the page itself.
 Check the plan's weekly % before and after, and stop well short of the limit: it is shared with all of Graham's other Claude work.
 
@@ -17,3 +18,8 @@ have gold values, and poor scans, with Sonnet before using them.
 
 **Also seen in the 1,379-page run:** clean typed pages were right (35 of 35 checked). Handwritten assay sheets were not (29 of 34 values right, some at the wrong
 depth). Sonnet on the same sheets got 78 of 80, so use Sonnet there, and have a person check high grades: both models misread the same 7.08% copper as 3.08%. Big lab certificates (thousands of results) come back as a summary only: they are scans with no text, so they need a separate table step.
+
+**Seen in the 10,000-page set (2026-12-19):** (1) some French-style reports print decimal commas ("1,61" = 1.61): never strip the comma as a thousands mark.
+(2) 20000004135 prints "Au (g/t)" over a column that is really ppb (its certificate is ~1000 times lower); flagged low with UNIT DOUBT. Check high whole-number g/t
+columns against the certificate before showing them. (3) Some PDFs are bundles: the real pages are attachments (20000014031-2, 20000008937). (4) Files over 100 MB: split_big.py.
+For big sets, use one helper agent per ~20 batches, each running 4 readers at a time.
