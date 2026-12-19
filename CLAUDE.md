@@ -65,4 +65,6 @@
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that
-  file the card shows no reports. `Tools/ReadReports/list_nearest.py` uses the same file.
+  file the card shows no reports. `Tools/ReadReports/list_nearest.py` uses the same file. **Headline values** (2026-12-19): low confidence never ranks; a lab's whole-sample (metallic screen) result goes first with every other figure and page beside it,
+  from the hand-checked `Data/Seed/whole-sample-assays.json` (never from the word "metallic" in a reading: Baldwin's report misuses it); lab standards are dropped by the reader's note;
+  other-project pages and unmarked standards are in `Data/Seed/card-exclusions.json`. Map stars: `Data/Seed/sample-spots.json` (Development only).

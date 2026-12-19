@@ -6,7 +6,7 @@
   css.textContent = '.ob-facts{background:#fff;border:1px solid var(--line,#ddd);border-radius:4px;margin:-2px 0 10px;padding:10px 12px;font-size:13px;cursor:default}' +
     '.ob-facts h4{margin:0 0 4px;font-size:14px}.ob-facts .rep{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}' +
     '.ob-facts table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0}.ob-facts td{padding:3px 4px 3px 0;vertical-align:top;border-top:1px solid #eee;overflow-wrap:anywhere}' +
-    '.ob-facts td.p{white-space:nowrap;text-align:right;padding-right:0}.ob-facts .warn{background:#fff4d6;border-radius:3px;padding:5px 7px;margin:6px 0;font-size:12px}' +
+    '.ob-facts td:first-child{width:84px}.ob-facts td.p{white-space:nowrap;text-align:right;padding-right:0}.ob-facts .warn{background:#fff4d6;border-radius:3px;padding:5px 7px;margin:6px 0;font-size:12px}' +
     '.ob-facts .x{float:right;border:0;background:none;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px}.ob-facts p{margin:4px 0}.ob-facts small{display:inline;color:var(--muted,#666)}';
   document.head.appendChild(css);
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -17,8 +17,11 @@
   function goldTable(r, list) {
     return '<table>' + list.map(function (g) {
       var at = g.from == null ? '' : (g.to == null ? 'at ' + g.from : g.from + '–' + g.to) + (g.iu ? ' ' + g.iu : '');
-      return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>about ' + g.gpt + ' g/t</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
-        (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') + '</td><td class="p">' + cite(r.id, g.page) + '</td></tr>';
+      return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>' + (g.whole ? 'lab, whole sample' : 'about ' + g.gpt + ' g/t') + '</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
+        (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') +
+        (g.others && g.others.length ? '<br><small>Also printed: ' + g.others.map(function (o) {
+          return esc(o.gpt) + ' g/t' + (o.label ? ' ' + esc(o.label) : '') + ' (' + o.pages.map(function (p) { return cite(r.id, p); }).join(', ') + ')';
+        }).join('; ') + '</small>' : '') + '</td><td class="p">' + cite(r.id, g.page) + '</td></tr>';
     }).join('') + '</table>';
   }
   function report(r) {

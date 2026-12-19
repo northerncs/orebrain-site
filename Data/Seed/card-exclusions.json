@@ -1,0 +1,18 @@
+[
+  {"report": "20000021726", "from": 215, "to": 237, "why": "Knight project, another property (certificate TM21315870)"},
+  {"report": "20000021726", "sample": "D139470", "why": "lab standard: no sample weight on the certificate (p. 386) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139490", "why": "lab standard: no sample weight on the certificate (p. 384) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139540", "why": "lab standard: no sample weight on the certificate (p. 382) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139560", "why": "lab standard: no sample weight on the certificate (p. 380) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139600", "why": "lab standard: no sample weight on the certificate (p. 378) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139620", "why": "lab standard: no sample weight on the certificate (p. 378) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139680", "why": "lab standard: no sample weight on the certificate (p. 376) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139720", "why": "lab standard: no sample weight on the certificate (p. 374) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139740", "why": "lab standard: no sample weight on the certificate (p. 372) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139780", "why": "lab standard: no sample weight on the certificate (p. 370) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139800", "why": "lab standard: no sample weight on the certificate (p. 370) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139840", "why": "lab standard: no sample weight on the certificate (p. 366) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D139880", "why": "lab standard: no sample weight on the certificate (p. 364) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D151900", "why": "lab standard: no sample weight on the certificate (p. 362) and not in the core sample list"},
+  {"report": "20000021726", "sample": "D151920", "why": "lab standard: no sample weight on the certificate (p. 362) and not in the core sample list"}
+]
