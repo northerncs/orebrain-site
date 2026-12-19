@@ -28,3 +28,8 @@ For big sets, use one helper agent per ~20 batches, each running 4 readers at a 
 about 60 pages a reader, then map the page numbers back. No wrong page numbers in 2,440 testable values. Turn upside-down pages by 180 degrees first and look at a contact sheet.
 `load_reads.py` now stores "2,47" as 2.47 and keeps the printed form in the note. Don't drop results because the note says "QC check": real samples carry lab checks
 (a 740 g/t sample was nearly hidden that way); drop only standards and blanks.
+
+**Sonnet second pass on 500 hard pages (2026-12-19, run `belt2`, model `sonnet`):** scripts `App_Data/belt-read/pick2.py` (scores problem_pages) and `build2.py` (finds each page's
+upright direction by reading it four ways with Tesseract: 188 of 500 were still turned after upright.py). Page list: `Knowledge Base/data/belt-pass2-pages.csv`. Lessons: fill `pages_total`
+before loading, or the loader refuses every fact in the file; a form's printed heading can be wrong (32D04SE0055 prints Ozs. Ag. but the geologist wrote ozs Au: noted METAL DOUBT);
+the same sheet is often filed twice in one report, and the reader records it once.
