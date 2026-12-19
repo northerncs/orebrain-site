@@ -23,3 +23,8 @@ depth). Sonnet on the same sheets got 78 of 80, so use Sonnet there, and have a 
 (2) 20000004135 prints "Au (g/t)" over a column that is really ppb (its certificate is ~1000 times lower); flagged low with UNIT DOUBT. Check high whole-number g/t
 columns against the certificate before showing them. (3) Some PDFs are bundles: the real pages are attachments (20000014031-2, 20000008937). (4) Files over 100 MB: split_big.py.
 For big sets, use one helper agent per ~20 batches, each running 4 readers at a time.
+
+**Second pass with Sonnet (2026-12-19, run `drill1`):** cut the chosen pages (gold >= 1 g/t, unsure 0.34-1 g/t, handwritten, faint, sideways) out of the reports into small PDFs,
+about 60 pages a reader, then map the page numbers back. No wrong page numbers in 2,440 testable values. Turn upside-down pages by 180 degrees first and look at a contact sheet.
+`load_reads.py` now stores "2,47" as 2.47 and keeps the printed form in the note. Don't drop results because the note says "QC check": real samples carry lab checks
+(a 740 g/t sample was nearly hidden that way); drop only standards and blanks.
