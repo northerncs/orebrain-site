@@ -36,3 +36,8 @@ the same sheet is often filed twice in one report, and the reader records it onc
 
 **Missing units and the upside-down test (2026-12-19):** 1,193 gold values had no unit on their page; the unit was stated elsewhere in the same report (`App_Data/belt-read/fill_units.py`, one checked
 rule a report, reason in each note). 89 stay without one: never guess. After `upright.py`, run `upright4.py` on the files about to be read: it catches poor scans the first test misses.
+
+**Third set, 10,077 pages (2026-12-19):** both passes took about 3 points of the weekly meter. (1) **Digital tables need no AI:** 20000008726-4/-5/-6 hold 9,574 Gold Fields core assays as text; Haiku skipped most and
+misread some (0.95 as 1.95). `App_Data/belt-read/goldfields_table.py` reads them exactly. Check for a text layer before a second pass. (2) `upright.py` can turn a good page wrong (20000008726-5 p. 168, the best hole in the
+file); `upright4.py` put it back. (3) For small print, give Sonnet enlarged quarter-page tiles (`App_Data/belt-read/build3.py`). (4) `load_reads.py` now stores gold units in the spellings the site knows when the unit
+says per ton / tonne. (5) Marked low so they don't rank: 32D04SE2019 p. 23 (2448 "ppm" is ppb) and hand-sorted 1937 ore (10 and 17 oz from 1-ton lots).

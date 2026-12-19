@@ -16,6 +16,15 @@ def dots(s):
         if isinstance(s.get(k), str) and re.fullmatch(r'\s*(0,\d+|\d+,\d{1,2})\s*', s[k]): s[k] = s[k].strip().replace(',', '.')
     if s.get('value') != was: s['note'] = f"printed {was}; {s.get('note') or ''}".rstrip('; ')
     return s
+def unit(s):
+    """Gold units are printed a hundred ways ("ozs. Au/ton", "Gr Au/mt"). The site knows a few, so store those; the printed form goes in the note.
+    Only when the unit itself says per ton / tonne: a bare "oz" stays as it is."""
+    was = s.get('unit') or ''; u = re.sub(r'[^a-z/]', '', re.sub(r'\(.*', '', was.lower()).replace(' per ', '/')); u = re.sub(r'au|gold|of|troy|short', '', u)
+    new = ('oz/ton' if re.fullmatch(r'(oz|ozs|ounces?)/(t|ton|tons|st)', u) else 'g/t' if re.fullmatch(r'(g|gr|gm|gms|grams?)/(mt|tonne|tonnes)', u)
+           else 'ppb' if u == 'parts/billion' else 'ppm' if u == 'ppm' else None)
+    if s.get('element') == 'Au' and new and re.sub(r'[^a-z]', '', was.lower()) not in ('ozton', 'ozt', 'gt', 'gtonne', 'gmt', 'ppm'):
+        s['unit'] = new; s['note'] = f"{s.get('note') or ''} [unit printed {was}]".strip()
+    return s
 tot = bad = 0; cleared = set()
 for f in sorted(glob.glob(os.path.join(o.folder, '*.json'))):
     j = json.load(open(f, encoding='utf-8')); t = os.path.splitext(os.path.basename(f))[0].split('__')[0]; k = kinds.get(t, {})
@@ -28,7 +37,7 @@ for f in sorted(glob.glob(os.path.join(o.folder, '*.json'))):
     if doc not in cleared: c.execute('DELETE FROM Facts WHERE SourceDocId=? AND Run=? AND Model=?', doc, o.run, o.model); cleared.add(doc)   # parts of one report add up
     facts = [('summary', None, {'text': j.get('summary'), 'pages': j.get('summary_pages')}, (j.get('summary_pages') or [None])[0], None)]
     facts += [('hole', h.get('hole'), h, h.get('page'), h.get('confidence')) for h in j.get('holes') or []]
-    facts += [('assay', s.get('hole_or_sample'), dots(s), s.get('page'), s.get('confidence')) for s in j.get('assays') or []]
+    facts += [('assay', s.get('hole_or_sample'), unit(dots(s)), s.get('page'), s.get('confidence')) for s in j.get('assays') or []]
     facts += [('rock', r.get('name'), r, r.get('page'), None) for r in j.get('rocks') or []]
     facts += [('coordinate', x.get('what'), x, x.get('page'), None) for x in j.get('coordinates') or []]
     for kind, name, data, page, conf in facts:
