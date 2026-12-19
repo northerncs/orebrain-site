@@ -1,0 +1,221 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using OreBrain.Data;
+
+namespace OreBrain.Services;
+
+/// <summary>
+/// Real ground in 3D under a property of the set that is on (2026-12-19; idea and Ontario services from kirklandgold.com's Terrain.cs,
+/// rewritten for any property in Ontario: the UTM zone follows the property, so zones 15-18 all work). Page: Pages/Map/ThreeD.cshtml.
+///   GET /api/3d/scene?p=name       the box, outlines of the set's ground in it, and the drill holes
+///   GET /api/3d/ground?p=name      heights: uint16 decimetres, rows from the north, 0 = none; one more uint16 at the end = % LiDAR
+///   GET /api/3d/photo/{n}?p=name   aerial photo n (PhotoServices), 404 where that service has no picture
+/// Ground: Ontario LiDAR DTM where flown, gaps from the Provincial DEM (30 m). Open Government Licence – Ontario.
+/// The box always comes from the property, never from the caller, and each answer is kept in App_Data/terrain-cache (not in git), so
+/// Ontario is asked once per property. A changed outline gives a new box and a new fetch.
+/// </summary>
+public static class Terrain
+{
+    const string Base = "https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/";
+    const string Dtm = "Elevation/Ontario_DTM_LidarDerived", Dem = "Elevation/Ontario_Provincial_DEM";
+    // natural-colour services only (FRI T2 and the per-zone FRI ones are infrared), sharpest first; the page fills each one's gaps from the next.
+    // Finest = metres per pixel: asked for anything finer, the service answers all black instead of an error (tested 2026-12-19, tiles don't help).
+    static readonly (string Name, double Finest)[] PhotoServices =
+        [("AerialImagery/GEO_Imagery_Data_Service_2013to2017", 5), ("AerialImagery/GEO_Imagery_Data_Service_2018to2022", 7), ("AerialImagery/FRI_Imagery_T1", 40)];
+    const int GroundSide = 1600, MaxHoles = 8000;
+
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(4) };
+    static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
+
+    /// <summary>A property's 3D area in its own UTM zone (NAD83), metres.</summary>
+    public sealed record Area(int Zone, double E0, double N0, double Cell, int Cols, int Rows)
+    {
+        public double E1 => E0 + (Cols - 1) * Cell;
+        public double N1 => N0 + (Rows - 1) * Cell;
+        public int Epsg => 26900 + Zone;
+        public string Key => string.Create(CultureInfo.InvariantCulture, $"{Zone}|{E0}|{N0}|{Cell}|{Cols}|{Rows}");
+    }
+
+    /// <summary>Latitude / longitude to UTM (NAD83; Krüger series, better than a millimetre inside a zone). The page has the same sum in JavaScript.</summary>
+    public static (double E, double N) Utm(double lat, double lon, int zone)
+    {
+        const double a = 6378137.0, f = 1 / 298.257222101, n = f / (2 - f);
+        double A = a / (1 + n) * (1 + n * n / 4 + n * n * n * n / 64);
+        double[] al = [n / 2 - 2 * n * n / 3 + 5 * n * n * n / 16, 13 * n * n / 48 - 3 * n * n * n / 5, 61 * n * n * n / 240];
+        double p = lat * Math.PI / 180, l = (lon - (zone * 6 - 183)) * Math.PI / 180, e = 2 * Math.Sqrt(n) / (1 + n);
+        var t = Math.Sinh(Math.Atanh(Math.Sin(p)) - e * Math.Atanh(e * Math.Sin(p)));
+        double x = Math.Atan2(t, Math.Cos(l)), y = Math.Atanh(Math.Sin(l) / Math.Sqrt(1 + t * t)), E = y, N = x;
+        for (var j = 1; j <= 3; j++) { E += al[j - 1] * Math.Cos(2 * j * x) * Math.Sinh(2 * j * y); N += al[j - 1] * Math.Sin(2 * j * x) * Math.Cosh(2 * j * y); }
+        return (500000 + 0.9996 * A * E, 0.9996 * A * N);
+    }
+
+    /// <summary>The box round an outline: 8% (at least 500 m) of room on each side, at least 3 km across, on square cells of 2 m or more.</summary>
+    public static Area AreaOf(Geometry outline)
+    {
+        var env = outline.EnvelopeInternal;
+        var zone = (int)Math.Floor((env.Centre.X + 180) / 6) + 1;
+        var pts = outline.Coordinates.Select(c => Utm(c.Y, c.X, zone)).ToList();
+        double e0 = pts.Min(p => p.E), e1 = pts.Max(p => p.E), n0 = pts.Min(p => p.N), n1 = pts.Max(p => p.N);
+        var pad = Math.Max(500, Math.Max(e1 - e0, n1 - n0) * 0.08);
+        double w = Math.Max(3000, e1 - e0 + 2 * pad), h = Math.Max(3000, n1 - n0 + 2 * pad);
+        var cell = Math.Max(2, Math.Ceiling(Math.Max(w, h) / (GroundSide - 1) * 10) / 10);
+        return new Area(zone, Math.Round((e0 + e1 - w) / 2), Math.Round((n0 + n1 - h) / 2), cell, (int)Math.Ceiling(w / cell) + 1, (int)Math.Ceiling(h / cell) + 1);
+    }
+
+    static async Task<(HighlightSet Set, HighlightProperty Prop)?> Find(HttpContext h, AppDbContext db, string? name)
+    {
+        if (await HighlightSets.CurrentAsync(h, db) is not { } set) return null;
+        var p = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(x => x.SetId == set.Id && x.Name == name);
+        return p?.Outline is { IsEmpty: false } ? (set, p) : null;
+    }
+
+    public static void Map(WebApplication app)
+    {
+        var cacheDir = Path.Combine(app.Environment.ContentRootPath, "App_Data", "terrain-cache");
+
+        app.MapGet("/api/3d/scene", async (string? p, HttpContext h, AppDbContext db) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (await Find(h, db, p) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Prop.Outline!);
+            bool In((double E, double N) q) => q.E >= a.E0 && q.E <= a.E1 && q.N >= a.N0 && q.N <= a.N1;
+            var all = await db.HighlightProperties.AsNoTracking().Where(x => x.SetId == f.Set.Id && x.Outline != null).ToListAsync();
+            var grounds = all.Where(x => x.Outline is { IsEmpty: false } o && (x.Id == f.Prop.Id || o.Coordinates.Any(c => In(Utm(c.Y, c.X, a.Zone)))))
+                .Select(x => new { name = x.Name, main = x.Id == f.Prop.Id, nbr = x.IsNeighbour, geometry = HighlightSets.GeoJson(x.Outline!) }).ToList();
+
+            // drill holes in the box. A path is drawn only when the record gives all it takes: length, dip 1-90, and a bearing unless vertical.
+            // Underground holes start at a depth the record doesn't give, so they get a collar and no path.
+            var mid = f.Prop.Outline!.EnvelopeInternal.Centre;
+            double dLat = (a.N1 - a.N0) / 111000 / 2 * 1.1, dLon = (a.E1 - a.E0) / 111000 / Math.Cos(mid.Y * Math.PI / 180) / 2 * 1.1;
+            double s = mid.Y - dLat, n = mid.Y + dLat, w = mid.X - dLon, e = mid.X + dLon;
+            var rows = await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e)
+                .OrderByDescending(x => x.LengthM).Select(x => new { x.Id, x.Lat, x.Lon, x.LengthM, x.Azimuth, x.Dip, x.HoleType }).ToListAsync();
+            var inBox = rows.Where(x => In(Utm(x.Lat, x.Lon, a.Zone))).ToList();
+            var holes = inBox.Take(MaxHoles).Select(x =>
+            {
+                var under = x.HoleType?.StartsWith("Underground", StringComparison.OrdinalIgnoreCase) == true;
+                double? dip = x.Dip is { } d && Math.Abs(d) is >= 1 and <= 90 ? Math.Abs(d) : null;
+                double? az = x.Azimuth is >= 0 and <= 360 ? x.Azimuth : null;
+                var path = !under && x.LengthM is > 0 and < 6000 && dip is not null && (az is not null || dip >= 89.5);
+                return new object?[] { x.Id, x.Lat, x.Lon, path ? x.LengthM : null, path ? az ?? 0 : null, path ? dip : null, under ? 1 : 0 };
+            }).ToList();
+
+            return Results.Json(new
+            {
+                name = f.Prop.Name, zone = a.Zone, e0 = a.E0, n0 = a.N0, cell = a.Cell, cols = a.Cols, rows = a.Rows, photos = PhotoServices.Length,
+                box = new[] { w, s, e, n }, holesTotal = inBox.Count, grounds, holes,
+                colours = new { accent = HighlightSets.CleanColour(f.Set.ColourAccent) ?? "#d9a441", neighbour = HighlightSets.CleanColour(f.Set.ColourNeighbour) ?? "#3d8bd9" },
+            });
+        }).RequireAuthorization("DataRoom");
+
+        app.MapGet("/api/3d/ground", async (string? p, HttpContext h, AppDbContext db) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (await Find(h, db, p) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Prop.Outline!);
+            try { return Results.Bytes(await Cached(cacheDir, $"g2|{a.Key}", ".u16", () => Ground(a)), "application/octet-stream"); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+            {
+                app.Logger.LogWarning(ex, "3D ground for {Property} did not load from Ontario", f.Prop.Name);
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        }).RequireAuthorization("DataRoom");
+
+        app.MapGet("/api/3d/photo/{i:int}", async (int i, string? p, HttpContext h, AppDbContext db) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (i < 0 || i >= PhotoServices.Length || await Find(h, db, p) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Prop.Outline!);
+            try
+            {
+                // an empty file in the cache = Ontario answered and has no picture there (asked again after a week)
+                var jpg = await Cached(cacheDir, $"p|{PhotoServices[i].Name}|{PhotoServices[i].Finest}|{a.Key}", ".jpg", () => Photo(PhotoServices[i], a));
+                return jpg.Length > 0 ? Results.Bytes(jpg, "image/jpeg") : Results.NotFound();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+            {
+                app.Logger.LogWarning(ex, "3D photo {I} for {Property} did not load from Ontario", i, f.Prop.Name);
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        }).RequireAuthorization("DataRoom");
+    }
+
+    // ---------- Ontario's image services ----------
+    static async Task<byte[]> Ground(Area a)
+    {
+        var lidar = Heights(Dtm, a); var dem = Heights(Dem, a);
+        await Task.WhenAll(lidar, dem);
+        float[] l = lidar.Result, d = dem.Result;
+        // at some sizes (seen at 10-14 m cells) the LiDAR service leaves out ground it does have, without an error; at 5 m it is complete.
+        // So a partly covered box is asked for again on a grid m times finer, and every m-th height fills the holes.
+        int m = (int)Math.Ceiling(a.Cell / 5), got = l.Count(Ok);
+        if (got > l.Length * 0.005 && got < l.Length * 0.98 && m > 1 && Math.Max(a.Cols, a.Rows) * m <= 6500)
+        {
+            var fine = new Area(a.Zone, a.E0, a.N0, a.Cell / m, (a.Cols - 1) * m + 1, (a.Rows - 1) * m + 1);
+            var g = await Heights(Dtm, fine);
+            for (var r = 0; r < a.Rows; r++) for (var c = 0; c < a.Cols; c++)
+                if (!Ok(l[r * a.Cols + c])) l[r * a.Cols + c] = g[r * m * fine.Cols + c * m];
+        }
+        var z = new ushort[a.Cols * a.Rows + 1]; int have = 0, fromLidar = 0;
+        for (var i = 0; i < l.Length; i++)
+        {
+            var v = Ok(l[i]) ? l[i] : Ok(d[i]) ? d[i] : float.NaN;
+            if (float.IsNaN(v)) continue;
+            have++; if (Ok(l[i])) fromLidar++;
+            z[i] = (ushort)Math.Clamp(Math.Round(v * 10), 1, 65535);
+        }
+        if (have == 0) throw new InvalidDataException("no heights in the box");
+        z[^1] = (ushort)Math.Round(100.0 * fromLidar / l.Length);
+        var b = new byte[z.Length * 2]; Buffer.BlockCopy(z, 0, b, 0, b.Length); return b;
+        static bool Ok(float v) => v is > -100 and < 2000;
+    }
+
+    // heights at the grid points, rows from the north: the box grows by half a cell so the service's cell centres land on the points
+    static async Task<float[]> Heights(string svc, Area a)
+    {
+        var b = await Get(svc, a, a.Cell / 2, a.Cols, a.Rows, "&format=bip&pixelType=F32&noData=-9999&interpolation=RSP_BilinearInterpolation");
+        var z = new float[a.Cols * a.Rows];
+        if (b.Length < z.Length * 4) throw new InvalidDataException($"{svc}: {b.Length} bytes, {z.Length * 4} expected");   // (an error page, not heights)
+        Buffer.BlockCopy(b, 0, z, 0, z.Length * 4);
+        return z;
+    }
+
+    static async Task<byte[]> Photo((string Name, double Finest) svc, Area a)
+    {
+        double w = a.E1 - a.E0, h = a.N1 - a.N0, res = Math.Max(svc.Finest, Math.Max(w, h) / 3200);
+        int pw = (int)(w / res), ph = (int)(h / res);
+        var b = await Get(svc.Name, a, 0, pw, ph, "&format=jpg&compressionQuality=80");
+        if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) throw new InvalidDataException($"{svc.Name}: not a photo");
+        return b.Length < (long)pw * ph / 50 ? [] : b;   // all black = not flown here (an all-black JPEG is about 1 byte per 58 pixels)
+    }
+
+    static async Task<byte[]> Get(string svc, Area a, double grow, int w, int h, string more)
+    {
+        static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        var url = $"{Base}{svc}/ImageServer/exportImage?bbox={N(a.E0 - grow)},{N(a.N0 - grow)},{N(a.E1 + grow)},{N(a.N1 + grow)}&bboxSR={a.Epsg}&imageSR={a.Epsg}&size={w},{h}&f=image{more}";
+        try { return await Http.GetByteArrayAsync(url); }
+        catch (HttpRequestException) { await Task.Delay(2000); return await Http.GetByteArrayAsync(url); }
+    }
+
+    static async Task<byte[]> Cached(string dir, string key, string ext, Func<Task<byte[]>> make)
+    {
+        var f = Path.Combine(dir, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24] + ext);
+        bool Have() => new FileInfo(f) is { Exists: true } i && (i.Length > 0 || i.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-7));
+        if (Have()) return await File.ReadAllBytesAsync(f);
+        var gate = Gates.GetOrAdd(f, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            if (Have()) return await File.ReadAllBytesAsync(f);
+            var b = await make();
+            Directory.CreateDirectory(dir);
+            await File.WriteAllBytesAsync(f + ".part", b); File.Move(f + ".part", f, true);
+            return b;
+        }
+        finally { gate.Release(); }
+    }
+}

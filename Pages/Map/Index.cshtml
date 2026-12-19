@@ -61,7 +61,7 @@ else
         {
           <li data-name="@p.Name" class="@(p.Lat is null ? "off" : "")"><b>@p.Name</b>
             <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
-            @if (p.Lat is null) { <small>Not on the map yet</small> }</li>
+            @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
         }
       </ul>
       @if (props.Any(p => p.IsNeighbour))
@@ -71,7 +71,7 @@ else
           @foreach (var p in props.Where(p => p.IsNeighbour))
           {
             <li data-name="@p.Name" class="nbr @(p.Lat is null ? "off" : "")"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
-              @if (p.Lat is null) { <small>Not on the map yet</small> }</li>
+              @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
           }
         </ul>
       }
@@ -97,6 +97,7 @@ else
     var ON = [[41.6, -95.2], [56.9, -74.3]];
     var map = L.map('obmap', { zoomSnap: 0.5, minZoom: 4, maxBounds: [[38, -102], [60, -68]] }).fitBounds(ON);
     window.obMap = map;   // for screenshots and checks
+    document.querySelectorAll('.ob-3d').forEach(function (x) { ['click', 'keydown'].forEach(function (t) { x.addEventListener(t, function (e) { e.stopPropagation(); }); }); });   // the link only, not the row's zoom and card
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
     }).addTo(map);

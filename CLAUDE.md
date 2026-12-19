@@ -57,6 +57,11 @@
   **Cite a source with** `<a href="(record page)" data-report="42A01SE0034" data-page="12">` (`data-part="2"` = the report's second PDF), or
   `KGPdf.report(id, page, part)`. PDFs are looked up on the province's record page at the first click and passed through `/api/pdf`; nothing is
   stored. `Facts.PageNo` = the first PDF's page (the reader downloads only that one).
+- **3D ground** (2026-12-19): `/map/3d?p=<property>` ("3D view" in the /map side list). `Services/Terrain.cs` (`/api/3d/scene|ground|photo/{n}`), `Pages/Map/ThreeD.cshtml`,
+  `wwwroot/assets/ob-3d.js` (three.js r128 from the same CDNs as KG). Any property with an outline, any UTM zone; the box comes from the property, never the caller.
+  Ontario's LiDAR (else the 30 m DEM) and photos are fetched once and kept in `App_Data/terrain-cache` (git-ignored): **open each property once before a demo**, a first
+  load takes 1-3 min. **The services answer black / empty instead of an error when asked for the wrong detail** (photos finer than 5, 7 or 40 m a pixel; LiDAR at
+  10-14 m): the limits are in Terrain.cs. Hole paths are drawn only when the record has length, dip and bearing, never for underground holes.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that

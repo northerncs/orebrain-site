@@ -113,7 +113,7 @@ public static class HighlightSets
     }
 
     /// <summary>Polygon / MultiPolygon → GeoJSON geometry ([lon, lat], 5 decimals ≈ 1 m).</summary>
-    static System.Text.Json.Nodes.JsonObject? GeoJson(NetTopologySuite.Geometries.Geometry g)
+    internal static System.Text.Json.Nodes.JsonObject? GeoJson(NetTopologySuite.Geometries.Geometry g)
     {
         System.Text.Json.Nodes.JsonArray Ring(NetTopologySuite.Geometries.LineString r) =>
             new(r.Coordinates.Select(c => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonArray(Math.Round(c.X, 5), Math.Round(c.Y, 5))).ToArray());

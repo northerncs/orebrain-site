@@ -204,6 +204,7 @@ OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: 
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
 OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}, /api/pdf: the province's report PDFs for the pop-up viewer
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
+OreBrain.Services.Terrain.Map(app);                      // /api/3d/*: the real ground, photo and drill holes round a property (/map/3d)
 OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
