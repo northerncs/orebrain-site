@@ -1,0 +1,32 @@
+[
+  {
+    "title": "740 to 834 g/t gold, sample 11246 (1990)",
+    "lat": 48.12735,
+    "lon": -80.05579,
+    "text": "Channel sample across 0.45 m of a weathered quartz vein with gold visible to the naked eye. The lab got 740, 761 and 834 g/t. The company called it the 99-8030 zone.",
+    "caution": "The vein is 26 cm wide at this spot and pinches out 2.5 m to the east; to the west it is under cover. Three holes drilled to test the zone in 1990 (AK90-12 to 14) found no gold worth noting.",
+    "place": "Amalgamated Kirkland property, Teck Township, grid 8030E 9883N. Placed from the report's map, good to about 25 m.",
+    "sources": [
+      {
+        "id": "42A01NE0100",
+        "page": 324,
+        "label": "Lab certificate, report 42A01NE0100 p. 324"
+      },
+      {
+        "id": "42A01NE8930",
+        "page": 12,
+        "label": "Where it was taken, report 42A01NE8930 p. 12"
+      },
+      {
+        "id": "42A01NE0100",
+        "page": 458,
+        "label": "Map with the 8030 E trench, report 42A01NE0100 p. 458"
+      },
+      {
+        "id": "42A01NE0111",
+        "page": 11,
+        "label": "Drilling under it, report 42A01NE0111 p. 11"
+      }
+    ]
+  }
+]

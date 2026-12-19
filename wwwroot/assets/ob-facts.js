@@ -14,20 +14,36 @@
     return '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(id) + '.html" data-report="' + esc(id) + '" data-page="' + (+page || 1) +
       '" target="_blank" rel="noopener">' + esc(label || 'p. ' + page) + '</a>';
   }
-  function report(r) {
-    var h = '<div class="rep"><b>' + cite(r.id, 1, 'Report ' + r.id) + '</b> <small>' + esc([r.year, r.work, r.pages ? r.pages + ' pages' : ''].filter(Boolean).join(' · ')) + '</small>';
-    if (r.summary) h += '<details><summary>What the report is about</summary><p>' + esc(r.summary) + ' ' + cite(r.id, r.summaryPage) + '</p></details>';
-    if (r.gold.length) h += '<p><b>Highest gold read</b> <small>(' + r.goldCount + ' gold results read)</small></p><table>' + r.gold.map(function (g) {
+  function goldTable(r, list) {
+    return '<table>' + list.map(function (g) {
       var at = g.from == null ? '' : (g.to == null ? 'at ' + g.from : g.from + '–' + g.to) + (g.iu ? ' ' + g.iu : '');
       return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>about ' + g.gpt + ' g/t</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
         (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') + '</td><td class="p">' + cite(r.id, g.page) + '</td></tr>';
     }).join('') + '</table>';
-    else h += '<p><small>' + (r.goldCount ? r.goldCount + ' gold results read, none above trace.' : 'No gold results read.') + '</small></p>';
+  }
+  function report(r) {
+    var h = '<div class="rep"><b>' + cite(r.id, 1, 'Report ' + r.id) + '</b> <small>' + esc([r.year, r.work, r.pages ? r.pages + ' pages' : ''].filter(Boolean).join(' · ')) + '</small>';
+    if (r.summary) h += '<details><summary>What the report is about</summary><p>' + esc(r.summary) + ' ' + cite(r.id, r.summaryPage) + '</p></details>';
+    if (r.gold.length) h += '<p><b>Highest gold read</b> <small>(' + r.goldCount + ' gold results read)</small></p>' + goldTable(r, r.gold);
+    else h += '<p><small>' + (!r.goldCount ? 'No gold results read.' : r.goldCount + ' gold results read, ' + (r.lowCount ? 'none above trace that were read with confidence.' : 'none above trace, or the unit is unclear.')) + '</small></p>';
+    if (r.lowCount) h += '<details><summary><small>' + r.lowCount + (r.lowCount === 1 ? ' value' : ' values') + ' left out: low confidence</small></summary><p><small>Hard to read or doubtful on the page. Don\'t use without checking.' +
+      (r.lowCount > r.lowGold.length ? ' Highest ' + r.lowGold.length + ' shown.' : '') + '</small></p>' + goldTable(r, r.lowGold) + '</details>';
     if (r.holes.length) h += '<p><b>Drill holes</b> ' + r.holes.map(function (x) {
       return esc(x.name) + (x.length ? ' <small>(' + esc(x.length) + (x.lu ? ' ' + esc(x.lu) : '') + ')</small>' : '') + ' ' + cite(r.id, x.page);
     }).join(', ') + (r.holeCount > r.holes.length ? ' <small>and ' + (r.holeCount - r.holes.length) + ' more</small>' : '') + '</p>';
     return h + '</div>';
   }
+  // Samples traced to the spot they were taken (empty except on a development PC)
+  var map = window.obMap;
+  if (map && window.L) fetch('/api/facts/spots', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+    list.forEach(function (s) {
+      L.marker([s.lat, s.lon], { title: s.title, alt: s.title, icon: L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12],
+        html: '<span style="display:block;width:24px;height:24px;line-height:24px;text-align:center;font-size:24px;color:#ffc400;text-shadow:0 0 2px #000,0 0 2px #000,0 0 3px #000">★</span>' }) })
+        .bindPopup('<b>' + esc(s.title) + '</b><p style="margin:6px 0">' + esc(s.text) + '</p>' + (s.caution ? '<p style="margin:6px 0"><b>Keep in mind:</b> ' + esc(s.caution) + '</p>' : '') +
+          '<p style="margin:6px 0"><small>' + esc(s.place) + '</small></p><p style="margin:6px 0">' + s.sources.map(function (c) { return cite(c.id, c.page, c.label); }).join('<br>') +
+          '</p><small>Read by AI, not checked by a person.</small>', { maxWidth: 300 }).addTo(map);
+    });
+  }).catch(function () { });
   var open = null;
   function close() { if (open) { open.remove(); open = null; } }
   function show(li) {

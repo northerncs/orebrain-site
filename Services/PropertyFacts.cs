@@ -66,22 +66,34 @@ public static partial class PropertyFacts
                 var sum = mine.Where(x => x.Kind == "summary").OrderByDescending(x => x.Model == "sonnet").FirstOrDefault();
                 var gold = rows.Where(x => x.Kind == "assay" && (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold").ToList();
                 var top = gold.Select(x => (x, G: Gpt(S(x.D, "value"), S(x.D, "unit")))).Where(x => x.G > 0).OrderByDescending(x => x.G).ToList();
+                // low confidence never ranks or shows in the list: it goes in a closed "not sure" section
+                var low = top.Where(t => t.x.Confidence == "low").ToList(); top.RemoveAll(t => t.x.Confidence == "low");
+                object Row((int PageNo, string Kind, string? Name, string? Confidence, JsonElement D) x, double? g) => new
+                {
+                    name = x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = S(x.D, "value"), unit = S(x.D, "unit"),
+                    gpt = Math.Round(g!.Value, 2), page = x.PageNo, conf = x.Confidence,
+                };
+                var holes = rows.Where(x => x.Kind == "hole" && x.Name != null && x.Confidence != "low").ToList();
                 return new
                 {
                     id = f.TechId, year = f.YearTo ?? f.YearFrom, work = f.WorkGroup, township = f.Township, pages = mine.FirstOrDefault()?.Pages,
                     summary = sum is null ? null : S(JsonDocument.Parse(sum.Data).RootElement, "text"), summaryPage = sum?.PageNo,
                     goldCount = gold.Count, otherCount = rows.Count(x => x.Kind == "assay") - gold.Count, best = top.Count > 0 ? top[0].G : null,
-                    gold = top.Take(TopAssays).Select(t => new
-                    {
-                        name = t.x.Name, from = S(t.x.D, "from"), to = S(t.x.D, "to"), iu = S(t.x.D, "interval_unit"), value = S(t.x.D, "value"), unit = S(t.x.D, "unit"),
-                        gpt = Math.Round(t.G!.Value, 2), page = t.x.PageNo, conf = t.x.Confidence,
-                    }),
-                    holeCount = rows.Where(x => x.Kind == "hole").Select(x => x.Name).Distinct().Count(),
-                    holes = rows.Where(x => x.Kind == "hole" && x.Name != null).DistinctBy(x => x.Name).OrderBy(x => x.PageNo).Take(TopHoles).Select(x => new
+                    gold = top.Take(TopAssays).Select(t => Row(t.x, t.G)), lowCount = low.Count, lowGold = low.Take(TopAssays).Select(t => Row(t.x, t.G)),
+                    holeCount = holes.Select(x => x.Name).Distinct().Count(),
+                    holes = holes.DistinctBy(x => x.Name).OrderBy(x => x.PageNo).Take(TopHoles).Select(x => new
                         { name = x.Name, az = S(x.D, "azimuth"), dip = S(x.D, "dip"), length = S(x.D, "length"), lu = S(x.D, "length_unit"), page = x.PageNo }),
                 };
             }).OrderByDescending(r => r.best ?? -1).ThenByDescending(r => r.year).ToList();
             return Results.Json(new { outline = true, test = tests, reports });
+        }).RequireAuthorization("DataRoom");
+
+        // Samples traced by hand to the spot they were taken (Data/Seed/sample-spots.json), each with its report pages. Development only until a person has checked them.
+        app.MapGet("/api/facts/spots", (HttpContext h) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            var file = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "sample-spots.json");
+            return tests && File.Exists(file) ? Results.File(file, "application/json") : Results.Json(Array.Empty<object>());
         }).RequireAuthorization("DataRoom");
     }
 }
