@@ -28,5 +28,75 @@
         "label": "Drilling under it, report 42A01NE0111 p. 11"
       }
     ]
+  },
+  {
+    "title": "488 to 565 g/t gold, hole MC09-02 (2009)",
+    "lat": 47.644058,
+    "lon": -80.998389,
+    "text": "0.42 m of drill core from 59 m down the hole, with gold visible in thin quartz veins. Two quick lab tests gave 565 and 521 g/t; the fuller test on the whole sample gave 488. It sits in a longer stretch the company averaged at 16.1 g/t over 76.9 m.",
+    "caution": "The veins run almost along the hole, so they are thinner than the length suggests. The geologist noted that all the visible gold was in the half of the core sent to the lab, so the true grade could be as low as half. The first Minto hole, about 33 m away, missed the zone.",
+    "place": "Minto property, Tyrrell Township, beside the old open pit. The star is where the hole starts; the gold is about 57 m below ground and 14 m to the south-southeast.",
+    "sources": [
+      {
+        "id": "20000007631",
+        "page": 115,
+        "label": "Assay list, report 20000007631 p. 115"
+      },
+      {
+        "id": "20000007631",
+        "page": 126,
+        "label": "Lab's whole-sample test, p. 126"
+      },
+      {
+        "id": "20000007631",
+        "page": 125,
+        "label": "Lab's two quick tests, p. 125"
+      },
+      {
+        "id": "20000007631",
+        "page": 100,
+        "label": "Geologist's note on the core, p. 100"
+      },
+      {
+        "id": "20000007631",
+        "page": 9,
+        "label": "Hole location and averages, p. 9"
+      }
+    ]
+  },
+  {
+    "title": "386 g/t gold, hole BAL21-024 (2021)",
+    "lat": 48.110433,
+    "lon": -80.152285,
+    "text": "0.5 m of drill core from 923 m down the hole, with gold visible in a quartz-carbonate vein 1.9 cm wide. The report says 86.2 g/t, but the lab's test on the whole sample gave 386. The 86.2 is a repeat on the fine part only, which leaves out the coarse gold.",
+    "caution": "One thin vein, very deep. The samples on either side had almost no gold (under 0.1 g/t).",
+    "place": "Baldwin drilling, Kirkland West. The star is where the hole starts; in a straight line the gold is about 750 m below ground and 530 m to the southeast. The report gives no readings of how the hole bends.",
+    "sources": [
+      {
+        "id": "20000021726",
+        "page": 287,
+        "label": "Lab certificate, report 20000021726 p. 287"
+      },
+      {
+        "id": "20000021726",
+        "page": 16,
+        "label": "The company's 86.2 figure, p. 16"
+      },
+      {
+        "id": "20000021726",
+        "page": 85,
+        "label": "Sample list linking hole and sample number, p. 85"
+      },
+      {
+        "id": "20000021726",
+        "page": 49,
+        "label": "Geologist's log, p. 49"
+      },
+      {
+        "id": "20000021726",
+        "page": 15,
+        "label": "Hole location, p. 15"
+      }
+    ]
   }
 ]
