@@ -68,3 +68,6 @@
   file the card shows no reports. `Tools/ReadReports/list_nearest.py` uses the same file. **Headline values** (2026-12-19): low confidence never ranks; a lab's whole-sample (metallic screen) result goes first with every other figure and page beside it,
   from the hand-checked `Data/Seed/whole-sample-assays.json` (never from the word "metallic" in a reading: Baldwin's report misuses it); lab standards are dropped by the reader's note;
   other-project pages and unmarked standards are in `Data/Seed/card-exclusions.json`. Map stars: `Data/Seed/sample-spots.json` (Development only).
+  **Checked values** (2026-12-19): `Data/Seed/checked-values.json` = each shown value read a second time off its page by an AI not told ours (`was` = the stored value, `value` = the correction); new readings
+  show without the mark until checked. A report touching an outline is not proof: results from holes whose provincial collar is > 25 m outside are dropped, reports with < 5% of their area on the ground go in a
+  closed "only touch the edge" list, and the rest says "place not confirmed". Standards also hide as ordinary sample numbers (every 20th number, same value again and again): look for that in every new report.

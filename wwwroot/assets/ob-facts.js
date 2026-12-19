@@ -7,7 +7,7 @@
     '.ob-facts h4{margin:0 0 4px;font-size:14px}.ob-facts .rep{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}' +
     '.ob-facts table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0}.ob-facts td{padding:3px 4px 3px 0;vertical-align:top;border-top:1px solid #eee;overflow-wrap:anywhere}' +
     '.ob-facts td:first-child{width:84px}.ob-facts td.p{white-space:nowrap;text-align:right;padding-right:0}.ob-facts .warn{background:#fff4d6;border-radius:3px;padding:5px 7px;margin:6px 0;font-size:12px}' +
-    '.ob-facts .x{float:right;border:0;background:none;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px}.ob-facts p{margin:4px 0}.ob-facts small{display:inline;color:var(--muted,#666)}';
+    '.ob-facts .x{float:right;border:0;background:none;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px}.ob-facts p{margin:4px 0}.ob-side .ob-facts small{display:inline;margin:0;color:var(--muted,#666)}';
   document.head.appendChild(css);
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function cite(id, page, label) {
@@ -18,6 +18,7 @@
     return '<table>' + list.map(function (g) {
       var at = g.from == null ? '' : (g.to == null ? 'at ' + g.from : g.from + '–' + g.to) + (g.iu ? ' ' + g.iu : '');
       return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>' + (g.whole ? 'lab, whole sample' : 'about ' + g.gpt + ' g/t') + '</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
+        (g.ok ? '<br><small style="color:#1d7a3a">✓ checked against page</small>' : '') + (g.on ? '' : '<br><small>Place not confirmed: may be off this ground</small>') + (g.note ? '<br><small>' + esc(g.note) + '</small>' : '') +
         (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') +
         (g.others && g.others.length ? '<br><small>Also printed: ' + g.others.map(function (o) {
           return esc(o.gpt) + ' g/t' + (o.label ? ' ' + esc(o.label) : '') + ' (' + o.pages.map(function (p) { return cite(r.id, p); }).join(', ') + ')';
@@ -31,6 +32,8 @@
     else h += '<p><small>' + (!r.goldCount ? 'No gold results read.' : r.goldCount + ' gold results read, ' + (r.lowCount ? 'none above trace that were read with confidence.' : 'none above trace, or the unit is unclear.')) + '</small></p>';
     if (r.lowCount) h += '<details><summary><small>' + r.lowCount + (r.lowCount === 1 ? ' value' : ' values') + ' left out: low confidence</small></summary><p><small>Hard to read or doubtful on the page. Don\'t use without checking.' +
       (r.lowCount > r.lowGold.length ? ' Highest ' + r.lowGold.length + ' shown.' : '') + '</small></p>' + goldTable(r, r.lowGold) + '</details>';
+    var left = (r.off ? [r.off + (r.off === 1 ? ' result' : ' results') + ' from drill holes that start outside this ground'] : []).concat(r.why || []);
+    if (left.length) h += '<p><small>Left out: ' + esc(left.join('; ')) + '.</small></p>';
     if (r.holes.length) h += '<p><b>Drill holes</b> ' + r.holes.map(function (x) {
       return esc(x.name) + (x.length ? ' <small>(' + esc(x.length) + (x.lu ? ' ' + esc(x.lu) : '') + ')</small>' : '') + ' ' + cite(r.id, x.page);
     }).join(', ') + (r.holeCount > r.holes.length ? ' <small>and ' + (r.holeCount - r.holes.length) + ' more</small>' : '') + '</p>';
@@ -54,12 +57,13 @@
     var box = open = document.createElement('li'); box.className = 'ob-facts'; box.dataset.facts = name; box.style.borderLeft = '4px solid var(--gold)'; box.textContent = 'Loading…';
     li.after(box);
     fetch('/api/facts/property?name=' + encodeURIComponent(name), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-      var n = d.reports.length;
+      var n = d.reports.length, near = d.reports.filter(function (r) { return r.edge; }), main = d.reports.filter(function (r) { return !r.edge; });
       box.innerHTML = '<button type="button" class="x" aria-label="Close">×</button><h4>Read from public reports</h4>' +
         (!d.outline ? '<p>This property has no outline on the map yet, so reports can\'t be matched to it.</p>'
           : !n ? '<p>No report on this ground has been read yet.</p>'
           : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>Test data.</b> ' : '') +
-            'Read by AI and not checked by a person. Open the page before relying on a number.</div>' + d.reports.map(report).join(''));
+            'Read by AI and not checked by a person. Open the page before relying on a number. “Checked against page” means AI read the page a second time and the number matched.</div>' + main.map(report).join('') +
+            (near.length ? '<details class="rep"><summary><b>' + near.length + (near.length === 1 ? ' report' : ' reports') + ' that only touch the edge</b></summary><p><small>Less than 5% of the work area is on this ground, so these results are most likely from next door.</small></p>' + near.map(report).join('') + '</details>' : ''));
     }).catch(function () { box.textContent = 'That didn\'t load. Click the property to try again.'; if (open === box) box.dataset.facts = ''; });
     box.addEventListener('click', function (e) { if (e.target.closest('.x')) close(); });
   }
