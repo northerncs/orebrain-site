@@ -20,7 +20,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, e) =>
 
 var builder = WebApplication.CreateBuilder(args);
 var cfg = builder.Configuration;
-// DEV OWNER (development runs from the source folder, --DevOwner=true only) – see Services/DevOwner.cs
+// DEV OWNER / DEV AUTO LOGIN (development runs from the source folder only) – see Services/DevOwner.cs
 var devOwner = OreBrain.Services.DevOwner.Configure(builder);
 
 // Database: SQL Server only (dev: orebrain_dev on this PC's default instance, integrated security – appsettings.Development.json;
@@ -188,7 +188,7 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
-OreBrain.Services.DevOwner.UseDevOwner(app, devOwner);   // dev runs with --DevOwner=true: localhost = Owner view
+if (app.Environment.IsDevelopment()) OreBrain.Services.DevOwner.UseDevOwner(app, devOwner);   // localhost = Super admin, no password (DevAutoLogin)
 OreBrain.Services.SignInSecurity.UseOwnerTwoStep(app);      // owners: two-step before Owner pages when Security:RequireOwnerTwoStep
 app.UseAuthorization();
 app.Use(OreBrain.Services.PartnerTracking.Middleware);   // signed-in partners' visits (one row per visit)

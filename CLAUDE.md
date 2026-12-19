@@ -11,7 +11,8 @@
 - **Run:** `dotnet run --no-launch-profile --urls http://localhost:5300` with `ASPNETCORE_ENVIRONMENT=Development`.
   **Start it only when Graham says to** (2026-12-18: "i tell you when to start each site"). Once he has, leave it running and give him
   the link; if a rebuild stops it, start it again.
-  Port 5300 is not reserved; stop only a server you started. `--DevOwner=true` = localhost is the Owner view (dev only).
+  Port 5300 is not reserved; stop only a server you started. **No password on localhost:** `DevAutoLogin` in `appsettings.Development.json` signs this PC in as the Super admin
+  (`Services/DevOwner.cs`, Development only); `/Account/Login?manual=1` still shows the sign-in page.
 - **First admin:** on a fresh DB start-up creates `Seed:AdminEmail` (info@webdesignnorth.ca, Super since it is in Access:Super)
   and writes its password to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
 - **Noindex everywhere:** `<meta name="robots">` in `_Layout`, `X-Robots-Tag` on every response, robots.txt `Disallow: /`

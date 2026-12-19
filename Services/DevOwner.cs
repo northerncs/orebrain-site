@@ -11,11 +11,15 @@ namespace OreBrain.Services;
 /// (no local files, no SQL master, no /local/* endpoints); the kg_view cookie still previews Partner / Public.
 ///
 /// Safety, all of which must hold:
-///  * Switched on only by "--DevOwner=true" on the command line (.claude/launch.json), never by an appsettings file.
+///  * Switched on by "--DevOwner=true" on the command line, or "DevAutoLogin": true in appsettings.Development.json (Graham
+///    2026-12-19: "Can you add a localhost bypasss"). That file is read in Development only and never published.
 ///  * Development environment, started from the source project folder (a .csproj next to the content root: never a
-///    published install or the server) and not under IIS / a hosting environment – otherwise startup fails.
-///  * Per request: the connection is from loopback AND the Host is localhost / 127.0.0.1 (blocks DNS rebinding), and
+///    published install or the server) and not under IIS / a hosting environment – otherwise the command line fails startup
+///    and the setting is ignored.
+///  * Per request: the connection is from loopback AND the Host is localhost / 127.0.0.1 (blocks DNS rebinding), nothing
+///    came through a proxy or tunnel, and
 ///    only visitors who are not signed in are changed (a real sign-in keeps its own level).
+/// The sign-in page itself is skipped too; /Account/Login?manual=1 still shows it.
 /// </summary>
 public static class DevOwner
 {
@@ -23,14 +27,18 @@ public static class DevOwner
     {
         var args = Environment.GetCommandLineArgs();
         bool on = args.Any(a => a.Equals("--DevOwner=true", StringComparison.OrdinalIgnoreCase));
-        if (!on) return false;
+        bool setting = builder.Configuration.GetValue<bool>("DevAutoLogin");
+        if (!on && !setting) return false;
         bool projectFolder = Directory.EnumerateFiles(builder.Environment.ContentRootPath, "*.csproj").Any();
         bool hosted = Environment.GetEnvironmentVariable("APP_POOL_ID") is not null
                    || Environment.GetEnvironmentVariable("ASPNETCORE_IIS_PHYSICAL_PATH") is not null
                    || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is not null;
         if (!builder.Environment.IsDevelopment() || !projectFolder || hosted)
+        {
+            if (!on) return false;
             throw new InvalidOperationException("--DevOwner is for development runs from the source project folder on this PC only.");
-        Console.Error.WriteLine("warn: DevOwner on – requests from this PC (localhost) are the owner unless signed in.");
+        }
+        Console.Error.WriteLine("warn: DEV AUTO LOGIN IS ON – anyone on this PC opening localhost is the Super admin, no password. Development only.");
         return true;
     }
 
@@ -45,7 +53,8 @@ public static class DevOwner
         {
             var host = ctx.Request.Host.Host;
             bool local = ctx.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
-                         && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1");
+                         && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1")
+                         && !ctx.Request.Headers.ContainsKey("X-Forwarded-For") && !ctx.Request.Headers.ContainsKey("CF-Connecting-IP");
             if (local && ctx.User.Identity?.IsAuthenticated != true)
             {
                 // looked up again every 5 minutes, so a level change (four levels, Seeder.SuperRole) reaches a long-running 5080
@@ -63,6 +72,15 @@ public static class DevOwner
                     finally { gate.Release(); }
                 }
                 ctx.User = owner;
+                if (HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Path.Equals("/Account/Login", StringComparison.OrdinalIgnoreCase)
+                    && !ctx.Request.Query.ContainsKey("manual"))
+                {
+                    var back = ctx.Request.Query["ReturnUrl"].ToString();
+                    bool ours = back.StartsWith('/') && !back.StartsWith("//") && !back.Contains('\\') && !back.Any(char.IsControl)
+                                && !back.StartsWith("/Account", StringComparison.OrdinalIgnoreCase);
+                    ctx.Response.Redirect(ours ? back : "/map");
+                    return;
+                }
             }
             await next();
         });
@@ -73,7 +91,8 @@ public static class DevOwner
         // the seeded admin, so pages that need a real user (planned holes, admin) work as when signed in
         var users = sp.GetRequiredService<UserManager<IdentityUser>>();
         // the Super user first (four levels, owner 2026-10-23), so this PC's own tools – deploy, sync, mailing – stay open
-        var admin = (await users.GetUsersInRoleAsync(Seeder.SuperRole)).OrderBy(u => u.Email).FirstOrDefault()
+        var email = sp.GetRequiredService<IConfiguration>()["Seed:AdminEmail"] ?? "info@webdesignnorth.ca";
+        var admin = (await users.GetUsersInRoleAsync(Seeder.SuperRole)).OrderByDescending(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)).ThenBy(u => u.Email).FirstOrDefault()
                     ?? (await users.GetUsersInRoleAsync(Seeder.AdminRole)).OrderBy(u => u.Email).FirstOrDefault();
         if (admin is not null)
         {
