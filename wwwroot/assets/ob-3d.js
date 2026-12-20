@@ -242,7 +242,8 @@
 
     // ---- the first-draft "where to look" heat map (Services/Prospect.cs): one pixel per 250 m cell on a latitude / longitude grid. Over one
     // property that grid is a straight stretch and turn of ours to within about 15 m, so the picture goes on in one piece.
-    var hb = $('l-heat'), gb = $('l-geo');
+    var hb = $('l-heat'), views = [].slice.call(document.querySelectorAll('input[name=heatview]'));
+    function wanted() { return views.filter(function (v) { return v.checked; })[0].value; }
     get('/api/geo/prospect').then(function (d) {
       var w = d.bounds[0][1], s = d.bounds[0][0], e = d.bounds[1][1], n = d.bounds[1][0];
       if (S.box[0] > e || S.box[2] < w || S.box[1] > n || S.box[3] < s) { $('ob3-heat-note').textContent = '(not built for this area yet)'; return; }
@@ -250,19 +251,22 @@
         var lon = (S.box[0] + S.box[2]) / 2, lat = (S.box[1] + S.box[3]) / 2, cw = (e - w) / im.width, ch = (n - s) / im.height;
         function pt(x, y) { var m = xz([x, y]); return [(m[0] + W / 2) * PX, (m[1] + D / 2) * PX]; }
         var o = pt(lon, lat), a = pt(lon + cw * 20, lat), b = pt(lon, lat - ch * 20), ax = (a[0] - o[0]) / 20, ay = (a[1] - o[1]) / 20, bx = (b[0] - o[0]) / 20, by = (b[1] - o[1]) / 20, c0 = (lon - w) / cw, r0 = (n - lat) / ch;
-        heat = { im: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, geo: false, all: [im, null], png: d.geoPng };
-        hb.disabled = false; hb.parentElement.classList.remove('off'); if (hb.checked) paint(); if (gb.checked) geology();
+        heat = { im: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, view: 'all', all: { all: im }, png: { geo: d.geoPng, gap: d.gapPng } };
+        hb.disabled = false; hb.parentElement.classList.remove('off'); if (hb.checked) paint(); if (wanted() !== 'all') swap();
       });
     }).catch(function () { $('ob3-heat-note').textContent = '(not available)'; });
     hb.onchange = function () { $('ob3-heat-key').hidden = !hb.checked; if (heat) heat.at = null; paint(); };
-    function geology() {   // "geology only" on or off. heat.geo says which picture is on the ground, so a click always explains what is shown
+    function swap() {   // all evidence, geology only, or strong geology with little drilling. heat.view says which picture is on the ground, so a click always explains what is shown
       if (!heat) return;
-      var want = gb.checked, im = heat.all[want ? 1 : 0]; $('ob3-geo-note').textContent = im ? '' : 'loading…';
-      if (im) { heat.im = im; heat.geo = want; if (heat.at) { heat.at = null; card.hidden = true; } paint(); return; }
-      get(heat.png, 'blob').then(createImageBitmap).then(function (p) { heat.all[1] = p; geology(); })
-        .catch(function () { gb.checked = false; $('ob3-geo-note').textContent = '(didn\'t load, tick to try again)'; });
+      var want = wanted(), im = heat.all[want]; $('ob3-geo-note').textContent = im ? '' : 'loading…';
+      if (im) {
+        heat.im = im; heat.view = want; $('ob3-key-rank').hidden = want === 'gap'; $('ob3-key-gap').hidden = want !== 'gap'; $('ob3-key-geo').hidden = want !== 'geo';
+        if (heat.at) { heat.at = null; card.hidden = true; } paint(); return;
+      }
+      get(heat.png[want], 'blob').then(createImageBitmap).then(function (p) { heat.all[want] = p; swap(); })
+        .catch(function () { if (wanted() !== want) return; views.forEach(function (v) { v.checked = v.value === heat.view; }); $('ob3-geo-note').textContent = '(didn\'t load, pick it to try again)'; });
     }
-    gb.onchange = geology;
+    views.forEach(function (v) { v.onchange = swap; });
     function lonlat(x, z) {   // scene metres back to longitude / latitude, by closing in on it
       var q = [(S.box[0] + S.box[2]) / 2, (S.box[1] + S.box[3]) / 2];
       for (var j = 0; j < 8; j++) { var m = xz(q); q = [q[0] + (x - m[0]) / (111320 * Math.cos(q[1] * Math.PI / 180)), q[1] - (z - m[1]) / 111200]; }
@@ -276,14 +280,15 @@
       var q = lonlat(h.point.x, h.point.z), c = Math.floor((q[0] - heat.w) / heat.cw), r = Math.floor((heat.n - q[1]) / heat.ch);
       if (c < 0 || r < 0 || c >= heat.im.width || r >= heat.im.height) { show('<p>Outside the heat-map area.</p>'); return; }
       heat.at = [c, r]; paint(); show('Loading…'); var mine = heat.at;
-      fetch('/api/geo/prospect/at?lat=' + (heat.n - (r + .5) * heat.ch).toFixed(6) + '&lon=' + (heat.w + (c + .5) * heat.cw).toFixed(6) + (heat.geo ? '&geo=true' : ''), { credentials: 'same-origin' }).then(function (x) { if (!x.ok) throw 0; return x.status === 200 ? x.json() : null; }).then(function (d) {
+      fetch('/api/geo/prospect/at?lat=' + (heat.n - (r + .5) * heat.ch).toFixed(6) + '&lon=' + (heat.w + (c + .5) * heat.cw).toFixed(6) + '&view=' + heat.view, { credentials: 'same-origin' }).then(function (x) { if (!x.ok) throw 0; return x.status === 200 ? x.json() : null; }).then(function (d) {
         if (heat.at !== mine) return; if (!d) { show('<p>Outside the heat-map area.</p>'); return; }
         var top = Math.max(.1, 100 - d.pct);
-        show('<b>Where to look: ' + (d.pct >= 60 ? 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt' : 'not in the top 40% of the belt') + (d.geo ? ', geology only' : '') + '</b> <span class="ob3-draft">FIRST DRAFT</span>' +
+        var rank = d.pct >= 60 ? 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt' : 'not in the top 40% of the belt', inGap = d.gap != null;
+        show('<b>' + (inGap ? (d.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (d.geo ? ', geology only' : '')) + '</b> <span class="ob3-draft">FIRST DRAFT</span>' + (inGap ? '<p>Geology: ' + rank + '<br>' + esc(d.drill) + ' (public records)</p>' : '') +
           '<p>This ' + Math.round(d.cellM) + ' m square scores ' + d.score.toFixed(2) + '. Each line is one piece of public evidence: plus = known gold deposits in this belt are found with it more often than not.</p>' +
           '<table style="width:100%;font-size:12px">' + d.why.map(function (x) { return '<tr><td>' + esc(x.c) + '</td><td style="text-align:right;color:' + (x.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (x.w > 0 ? '+' : '') + x.w.toFixed(2) + '</td></tr>'; }).join('') + '</table>' +
           '<p style="font-size:11px;color:#666">Learned from ' + d.deposits + ' known gold mines and deposits (MDI) using ' + (d.geo ? 'only the bedrock, faults and rock contacts. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(d.check) +
-          (d.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</p>');
+          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : d.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</p>');
       }).catch(function () { show('That didn\'t load. Click the square to try again.'); });
     }
 

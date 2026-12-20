@@ -176,24 +176,30 @@ else
     });
     // ---- first-draft "where to look" heat map (Services/Prospect.cs): one small picture over the belt; a click explains the cell ----
     map.createPane('heat'); map.getPane('heat').style.zIndex = 355;
-    var heat = L.layerGroup(), heatRun = null, heatPic = null, heatGeo = false;   // heatGeo = geology only: no drilling, showings or past work
+    var heat = L.layerGroup(), heatRun = null, heatPic = null, rockAside = false, heatView = 'all';   // all | geo = rock, faults and contacts only | gap = strong geology with few or no drill holes
+    var HEATKEY = [['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']], GAPKEY = [['#8e00c9','Top 5%, no holes nearby'],['#cf8bf0','Top 20%, no holes nearby'],['#007f8c','Top 5%, 1–9 holes'],['#7ad3d0','Top 20%, 1–9 holes']];
+    var HEATNOTE = { all: '', geo: 'Leaves out drilling, showings and past work.', gap: 'Rank is on geology only. Nearby = public drill records within 500 m.' };
+    function heatUrl() { return heatView === 'gap' ? heatRun.gapPng : heatView === 'geo' ? heatRun.geoPng : heatRun.png; }
+    function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<i style="background:' + x[0] + '"></i>' + x[1]; }).join('<br>') + (HEATNOTE[heatView] ? '<br><small>' + HEATNOTE[heatView] + '</small>' : ''); }
     fetch('/api/geo/prospect', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return; heatRun = d;
-      heatPic = L.imageOverlay(heatGeo ? d.geoPng : d.png, d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic);
+      heatPic = L.imageOverlay(heatUrl(), d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic);
       heat.addLayer(L.rectangle(d.bounds, { pane: 'heat', color: '#800026', weight: 1, dashArray: '5 4', fill: false, interactive: false }));
     });
     function heatAt(ll) {
       if (!heatRun || !map.hasLayer(heat) || !L.latLngBounds(heatRun.bounds).contains(ll)) return false;
-      var pop = L.popup({ maxWidth: 340 }).setLatLng(ll).setContent('Loading…').openOn(map);
-      fetch('/api/geo/prospect/at?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5) + (heatGeo ? '&geo=true' : ''), { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (c) {
+      var lay = document.querySelector('#obmap .leaflet-control-layers'), wide = map.getSize().x > 900;   // keep the card clear of the legend (left) and the layer list (right)
+      var pop = L.popup(wide ? { maxWidth: 340, autoPanPaddingTopLeft: [legend.getContainer().offsetWidth + 20, 10], autoPanPaddingBottomRight: [lay.offsetWidth + 20, 10] } : { maxWidth: 340 }).setLatLng(ll).setContent('Loading…').openOn(map);
+      fetch('/api/geo/prospect/at?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5) + '&view=' + heatView, { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (c) {
         if (!c) { pop.setContent('Outside the heat-map area.'); return; }
         var top = Math.max(0.1, 100 - c.pct);
         var rows = c.why.map(function (w) { return '<tr><td>' + esc(w.c) + '</td><td style="text-align:right;color:' + (w.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (w.w > 0 ? '+' : '') + w.w.toFixed(2) + '</td></tr>'; }).join('');
-        pop.setContent('<div class="ob-pop"><b>Where to look: top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt' + (c.geo ? ', geology only' : '') + '</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 5px;font-size:11px">FIRST DRAFT</span>' +
+        var rank = 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt', inGap = c.gap != null;
+        pop.setContent('<div class="ob-pop"><b>' + (inGap ? (c.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (c.geo ? ', geology only' : '')) + '</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 5px;font-size:11px">FIRST DRAFT</span>' + (inGap ? '<br>Geology: ' + rank + '<br>' + esc(c.drill) + ' (public records)' : '') +
           '<br><small>This ' + Math.round(c.cellM) + ' m cell scores ' + c.score.toFixed(2) + '. Each line is one piece of public evidence: plus = known gold deposits in this belt are found with it more often than not.</small>' +
           '<table style="width:100%;font-size:12px;margin-top:4px">' + rows + '</table>' +
           '<span class="src">Learned from ' + c.deposits + ' known gold mines and deposits (MDI) using ' + (c.geo ? 'only the bedrock, faults and rock contacts. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(c.check) +
-          (c.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</span></div>');
+          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : c.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</span></div>');
       });
       return true;
     }
@@ -206,7 +212,7 @@ else
     var legend = L.control({ position: 'bottomleft' });
     legend.onAdd = function () {
       var d = L.DomUtil.create('div', 'ob-legend');
-      d.innerHTML = '<b>Where to look (first draft)</b>' + [['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']].map(function (x) { return '<i style="background:' + x[0] + '"></i>' + x[1]; }).join('<br>') + '<br><label style="display:block;margin-top:3px"><input type="checkbox" id="ob-heat-geo"> Geology only</label><small>Leaves out drilling, showings and past work.</small><br>' + 
+      d.innerHTML = '<b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div>' +
         '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
         '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
         '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
@@ -214,11 +220,13 @@ else
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d;
     };
     legend.addTo(map);
-    document.getElementById('ob-heat-geo').addEventListener('change', function () {
-      heatGeo = this.checked; map.closePopup();
-      if (heatPic) heatPic.setUrl(heatGeo ? heatRun.geoPng : heatRun.png);
+    document.querySelectorAll('input[name=ob-heat-view]').forEach(function (b) { b.addEventListener('change', function () {
+      heatView = b.value; map.closePopup();
+      // the rock colours bury the purple and teal: they step aside for this view and come back after it (the tick still turns them on)
+      if (heatView === 'gap' && map.hasLayer(bedrock)) { map.removeLayer(bedrock); rockAside = true; } else if (heatView !== 'gap' && rockAside) { bedrock.addTo(map); rockAside = false; } document.getElementById('ob-heat-key').innerHTML = heatKey();
+      if (heatPic) heatPic.setUrl(heatUrl());
       if (!map.hasLayer(heat)) heat.addTo(map);
-    });
+    }); });
     var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
     var seq = 0, timer = null;
     function refresh() {

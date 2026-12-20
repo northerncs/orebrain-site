@@ -65,8 +65,11 @@
   "Where to look" tick (off at first) = the current `ProspectRun` over the ground, same colours and same click answer as /map; greyed out with a note where the run
   doesn't reach (today only the Kirkland Lake-Larder Lake belt). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
 - **Heat map "Geology only" switch** (2026-12-19; /map legend and the 3D side panel): rank from rock + fault + contact alone, worked out from the stored `Why` weights
-  (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?geo=true` on the png and on `/api/geo/prospect/at`. Only 49 different scores, so big ties: no
+  (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?view=geo` on the png and on `/api/geo/prospect/at`. Only 49 different scores, so big ties: no
   cell reaches the top 1% colour. Deals.cs works out the same rank for itself: keep the two alike.
+- **"Strong geology, little drilling" view** (2026-12-19; third choice beside it, `?view=gap`): top 20% on geology alone with no, or 1-9, recorded holes within 500 m (`Prospect.Gap`, from the
+  stored drilling class; 4,566 + 3,143 of 46,190 cells in run 2). Drilling picks the cells, it never scores them. Colours and wording are in three places: `GapColour`, `Map/Index.cshtml`,
+  `ThreeD.cshtml` / `ob-3d.js`. Never call it "undrilled": only holes on the public record count, and the ground may be held or closed.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that

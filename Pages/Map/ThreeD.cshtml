@@ -64,10 +64,16 @@ else
       <label><input type="checkbox" id="l-faults" checked> Faults</label>
       <label class="off"><input type="checkbox" id="l-heat" disabled> Where to look <span class="ob3-draft">FIRST DRAFT</span> <span class="fine" id="ob3-heat-note"></span></label>
       <div class="key" id="ob3-heat-key" hidden>
-        <label><input type="checkbox" id="l-geo"> Geology only <span class="fine" id="ob3-geo-note"></span></label>
-        <div class="fine">Leaves out drilling, showings and past work.</div>
+        <label><input type="radio" name="heatview" value="all" checked> All evidence</label>
+        <label><input type="radio" name="heatview" value="geo"> Geology only</label>
+        <label><input type="radio" name="heatview" value="gap"> Strong geology, little drilling</label>
+        <div class="fine" id="ob3-geo-note"></div>
+        <div id="ob3-key-rank"><div class="fine" id="ob3-key-geo" hidden>Leaves out drilling, showings and past work.</div>
         <div><i style="background:#800026"></i>Top 1% of the belt</div><div><i style="background:#d21e1e"></i>Top 5%</div><div><i style="background:#f56e1e"></i>Top 10%</div>
-        <div><i style="background:#faaf32"></i>Top 20%</div><div><i style="background:#ffeb78"></i>Top 40%</div>
+        <div><i style="background:#faaf32"></i>Top 20%</div><div><i style="background:#ffeb78"></i>Top 40%</div></div>
+        <div id="ob3-key-gap" hidden><div><i style="background:#8e00c9"></i>Top 5%, no holes nearby</div><div><i style="background:#cf8bf0"></i>Top 20%, no holes nearby</div>
+        <div><i style="background:#007f8c"></i>Top 5%, 1–9 holes</div><div><i style="background:#7ad3d0"></i>Top 20%, 1–9 holes</div>
+        <div class="fine">Rank is on geology only. Nearby = public drill records within 500 m.</div></div>
         <div class="fine">Click a coloured square to see why it scores.</div>
       </div>
       <h3>Height <span id="ob3-vex-n">×3</span></h3>
