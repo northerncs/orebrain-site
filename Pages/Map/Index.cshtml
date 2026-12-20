@@ -35,6 +35,7 @@
     .ob-legend { background:rgba(255,255,255,.92); padding:6px 9px; border-radius:4px; font-size:12px; line-height:1.5; box-shadow:0 1px 4px rgba(0,0,0,.25); max-width:210px; max-height:calc(100vh - 225px); overflow:auto; }
     .ob-legend i { display:inline-block; width:12px; height:10px; margin-right:5px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); }
     .ob-legend b { display:block; margin-top:2px; } .ob-legend .dot { border-radius:50%; width:9px; height:9px; }
+    .ob-legend summary { display:none; cursor:pointer; font-weight:700; font-size:14px; padding:5px 4px; } /* shown on narrow screens only, where the legend folds away */
     .ob-pop small { color:#555; } .ob-pop .src { display:block; margin-top:6px; font-size:11px; color:#666; border-top:1px solid #ddd; padding-top:4px; }
     .ob-tag { display:inline-block; font-size:11px; border-radius:3px; padding:0 5px; background:#e8eaf0; color:#1d2730; margin-right:3px; } .ob-tag.open { background:#00897b; color:#fff; } .ob-tag.due { background:#b35806; color:#fff; } .ob-tag.draft { background:#b3261e; color:#fff; }
     .ob-target-f { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 8px; } .ob-target-f button { font:inherit; font-size:12px; padding:3px 8px; border:1px solid var(--line); background:#fff; border-radius:12px; cursor:pointer; } .ob-target-f button[aria-pressed=true] { background:var(--dark, #16232f); color:#fff; }
@@ -46,6 +47,7 @@
     #ob-who-find { width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; margin:0 0 6px; }
     #ob-who-card { background:#f3f5f8; border-radius:4px; padding:8px 10px; margin:0 0 8px; font-size:13px; }
     .ob-busy { background:rgba(255,255,255,.9); padding:2px 8px; border-radius:3px; font-size:12px; display:none; } .ob-busy.on { display:block; }
+    @@media (max-width:900px) { .ob-legend summary { display:block; } }
     @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; } #obmap { height:70vh; } .ob-legend { max-height:calc(70vh - 115px); } .ob-side { width:auto; border-left:0; } }
   </style>
 }
@@ -241,15 +243,21 @@ else
       'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill,
       'Where to look – FIRST DRAFT (KL–LL belt)': heat };
     bedrock.addTo(map); faults.addTo(map); mdi.addTo(map); drill.addTo(map);   // assessment areas start off (busy); one tick shows them
-    L.control.layers({ 'Street map': street, 'Satellite': photo }, overlays, { collapsed: false, position: 'topright' }).addTo(map);
+    // up to 900 px wide the layer list and the legend would cover each other: both fold into buttons, and opening one closes the other
+    var narrow = window.matchMedia('(max-width:900px)'), legendBox;
+    var layerList = L.control.layers({ 'Street map': street, 'Satellite': photo }, overlays, { collapsed: narrow.matches, position: 'topright' }).addTo(map);
+    var openList = layerList.expand; layerList.expand = function () { if (narrow.matches && legendBox) legendBox.open = false; return openList.call(this); };
+    map.on('popupopen', function () { if (narrow.matches) { layerList.collapse(); legendBox.open = false; } });   // and neither sits on top of a card
     var legend = L.control({ position: 'bottomleft' });
     legend.onAdd = function () {
       var d = L.DomUtil.create('div', 'ob-legend');
-      d.innerHTML = '<b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div>' +
+      d.innerHTML = '<details' + (narrow.matches ? '' : ' open') + '><summary>Legend</summary><b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div>' +
         '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
         '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
         '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
-        '<br><small>Prospects and showings appear from city scale, assessment areas and drill holes from township scale.</small>';
+        '<br><small>Prospects and showings appear from city scale, assessment areas and drill holes from township scale.</small></details>';
+      legendBox = d.firstChild; legendBox.addEventListener('toggle', function () { if (narrow.matches && legendBox.open) layerList.collapse(); });
+      narrow.addEventListener('change', function () { legendBox.open = !narrow.matches; });
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d;
     };
     legend.addTo(map);
