@@ -69,12 +69,12 @@ else
         <label><input type="radio" name="heatview" value="gap"> Strong geology, little drilling</label>
         <div class="fine" id="ob3-geo-note"></div>
         <div id="ob3-key-rank"><div class="fine" id="ob3-key-geo" hidden>Leaves out drilling, showings and past work.</div>
-        <div><i style="background:#800026"></i>Top 1% of the belt</div><div><i style="background:#d21e1e"></i>Top 5%</div><div><i style="background:#f56e1e"></i>Top 10%</div>
-        <div><i style="background:#faaf32"></i>Top 20%</div><div><i style="background:#ffeb78"></i>Top 40%</div></div>
-        <div id="ob3-key-gap" hidden><div><i style="background:#8e00c9"></i>Top 5%, no holes nearby</div><div><i style="background:#cf8bf0"></i>Top 20%, no holes nearby</div>
-        <div><i style="background:#007f8c"></i>Top 5%, 1–9 holes</div><div><i style="background:#7ad3d0"></i>Top 20%, 1–9 holes</div>
+        <label><input type="checkbox" class="heat-c" data-c="#800026" checked> <i style="background:#800026"></i>Top 1% of the belt</label><label><input type="checkbox" class="heat-c" data-c="#d21e1e" checked> <i style="background:#d21e1e"></i>Top 5%</label><label><input type="checkbox" class="heat-c" data-c="#f56e1e" checked> <i style="background:#f56e1e"></i>Top 10%</label>
+        <label><input type="checkbox" class="heat-c" data-c="#faaf32" checked> <i style="background:#faaf32"></i>Top 20%</label><label><input type="checkbox" class="heat-c" data-c="#ffeb78" checked> <i style="background:#ffeb78"></i>Top 40%</label></div>
+        <div id="ob3-key-gap" hidden><label><input type="checkbox" class="heat-c" data-c="#8e00c9" checked> <i style="background:#8e00c9"></i>Top 5%, no holes nearby</label><label><input type="checkbox" class="heat-c" data-c="#cf8bf0" checked> <i style="background:#cf8bf0"></i>Top 20%, no holes nearby</label>
+        <label><input type="checkbox" class="heat-c" data-c="#007f8c" checked> <i style="background:#007f8c"></i>Top 5%, 1–9 holes</label><label><input type="checkbox" class="heat-c" data-c="#7ad3d0" checked> <i style="background:#7ad3d0"></i>Top 20%, 1–9 holes</label>
         <div class="fine">Rank is on geology only. Nearby = public drill records within 500 m.</div></div>
-        <div class="fine">Click a coloured square to see why it scores.</div>
+        <div class="fine">Untick a colour to hide its squares. Click a coloured square to see why it scores.</div>
       </div>
       <h3>Height <span id="ob3-vex-n">×3</span></h3>
       <input type="range" id="ob3-vex" min="1" max="6" step="0.5" value="3" aria-label="Height exaggeration">

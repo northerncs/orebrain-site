@@ -251,7 +251,7 @@
         var lon = (S.box[0] + S.box[2]) / 2, lat = (S.box[1] + S.box[3]) / 2, cw = (e - w) / im.width, ch = (n - s) / im.height;
         function pt(x, y) { var m = xz([x, y]); return [(m[0] + W / 2) * PX, (m[1] + D / 2) * PX]; }
         var o = pt(lon, lat), a = pt(lon + cw * 20, lat), b = pt(lon, lat - ch * 20), ax = (a[0] - o[0]) / 20, ay = (a[1] - o[1]) / 20, bx = (b[0] - o[0]) / 20, by = (b[1] - o[1]) / 20, c0 = (lon - w) / cw, r0 = (n - lat) / ch;
-        heat = { im: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, view: 'all', all: { all: im }, png: { geo: d.geoPng, gap: d.gapPng } };
+        heat = { im: im, base: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, view: 'all', all: { all: im }, png: { geo: d.geoPng, gap: d.gapPng } };
         hb.disabled = false; hb.parentElement.classList.remove('off'); if (hb.checked) paint(); if (wanted() !== 'all') swap();
       });
     }).catch(function () { $('ob3-heat-note').textContent = '(not available)'; });
@@ -260,13 +260,23 @@
       if (!heat) return;
       var want = wanted(), im = heat.all[want]; $('ob3-geo-note').textContent = im ? '' : 'loading…';
       if (im) {
-        heat.im = im; heat.view = want; $('ob3-key-rank').hidden = want === 'gap'; $('ob3-key-gap').hidden = want !== 'gap'; $('ob3-key-geo').hidden = want !== 'geo';
+        heat.base = im; heat.im = cut(im); heat.view = want; $('ob3-key-rank').hidden = want === 'gap'; $('ob3-key-gap').hidden = want !== 'gap'; $('ob3-key-geo').hidden = want !== 'geo';
         if (heat.at) { heat.at = null; card.hidden = true; } paint(); return;
       }
       get(heat.png[want], 'blob').then(createImageBitmap).then(function (p) { heat.all[want] = p; swap(); })
         .catch(function () { if (wanted() !== want) return; views.forEach(function (v) { v.checked = v.value === heat.view; }); $('ob3-geo-note').textContent = '(didn\'t load, pick it to try again)'; });
     }
     views.forEach(function (v) { v.onchange = swap; });
+    // each colour row is a tick box (as on /map): an unticked colour's squares are taken out of the picture here; a click still explains the cell under it
+    function cut(im) {
+      var off = [].slice.call(document.querySelectorAll('input.heat-c')).filter(function (b) { return !b.checked; }).map(function (b) { var n = parseInt(b.getAttribute('data-c').slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+      if (!off.length) return im;
+      var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      var d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (var i = 0; i < p.length; i += 4) if (p[i + 3] && off.some(function (o) { return Math.abs(p[i] - o[0]) < 8 && Math.abs(p[i + 1] - o[1]) < 8 && Math.abs(p[i + 2] - o[2]) < 8; })) p[i + 3] = 0;   // < 8: the canvas rounds see-through colours a little
+      g.putImageData(d, 0, 0); return c;
+    }
+    [].slice.call(document.querySelectorAll('input.heat-c')).forEach(function (b) { b.onchange = function () { if (!heat) return; heat.im = cut(heat.base); if (heat.at) { heat.at = null; card.hidden = true; } paint(); }; });
     function lonlat(x, z) {   // scene metres back to longitude / latitude, by closing in on it
       var q = [(S.box[0] + S.box[2]) / 2, (S.box[1] + S.box[3]) / 2];
       for (var j = 0; j < 8; j++) { var m = xz(q); q = [q[0] + (x - m[0]) / (111320 * Math.cos(q[1] * Math.PI / 180)), q[1] - (z - m[1]) / 111200]; }
