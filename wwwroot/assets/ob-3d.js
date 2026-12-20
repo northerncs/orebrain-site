@@ -232,7 +232,7 @@
       var cs = [];
       g.features.forEach(function (f) {
         var m = xz(f.geometry.coordinates), y = at(m[0], m[1]); if (y == null) return;
-        var cc = new THREE.Color(MDI[f.properties.s] || '#555'); mdiPos.push(m[0], y + 2, m[1]); cs.push(cc.r, cc.g, cc.b); mdiRec.push(f.properties);
+        var cc = new THREE.Color(MDI[f.properties.s] || '#555'); mdiPos.push(m[0], y + 2, m[1]); cs.push(cc.r, cc.g, cc.b); mdiRec.push(Object.assign({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }, f.properties));
         if (/Mine|^Deposit/.test(f.properties.s || '') ) { var s = label(String(f.properties.n || f.properties.id).split(',')[0].slice(0, 26)); s.position.set(m[0], y + 2, m[1]); s.userData.rank = ['Producing Mine', 'Past Producing Mine', 'Deposit'].indexOf(f.properties.s); if (s.userData.rank < 0) s.userData.rank = 9; labels.push(s); mdiG.add(s); }
       });
       var mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mdiPos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
@@ -344,9 +344,9 @@
     canvas.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', function (e) {
       if (!downAt || e.button || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
-      var w = hit(e); if (!w) { heatAt(e); return; }
+      var w = hit(e); card.sc = null; if (!w) { heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
       if (heat && heat.at) { heat.at = null; paint(); }
-      if (w.mdi) { var m = w.mdi; show('<b>' + esc(m.n || m.id) + '</b><p>' + esc(m.s) + (m.c ? ' · ' + esc(m.c) : '') + '</p><p>' + link(m.link, 'Mineral inventory record') + '</p>'); return; }
+      if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h); }); return; }   // the card: wwwroot/assets/ob-showing.js
       var h = w.hole; show('Loading…');
       get('/api/geo/drill/' + h[0]).then(function (d) {
         show('<b>Drill hole ' + esc(d.companyHoleId || d.id) + '</b>' + (d.year ? ' (' + d.year + ')' : '') + (d.company ? '<p>' + esc(d.company) + '</p>' : '') +

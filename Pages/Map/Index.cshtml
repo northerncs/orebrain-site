@@ -123,6 +123,7 @@ else
   <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
   <script src="~/assets/ob-claims.js" asp-append-version="true"></script>
   <script src="~/assets/ob-targets.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
   <script>
   (function () {
@@ -170,10 +171,9 @@ else
     });
     faults.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties;
       L.popup().setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.t || 'Fault') + '</b>' + (p.l ? '<br>' + esc(p.l) : '') + cite('faults') + '</div>').openOn(map); });
-    mdi.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties;
-      L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.n || p.id) + '</b><br>' + esc(p.s || '') + (p.c ? '<br>' + esc(p.c) : '') +
-        (p.c2 ? '<br><small>Also: ' + esc(p.c2) + '</small>' : '') + (p.tw ? '<br><small>' + esc(p.tw) + ' township</small>' : '') +
-        '<br><small>' + esc(p.id) + (p.link ? ' · <a href="' + esc(p.link) + '" target="_blank" rel="noopener">MDI record</a>' : '') + '</small>' + cite('mdi') + '</div>').openOn(map); });
+    mdi.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties, ll = e.layer.getLatLng();   // the card: wwwroot/assets/ob-showing.js
+      var pop = L.popup({ maxWidth: 330 }).setLatLng(ll).setContent('Loading…').openOn(map);
+      obShowing(p.id, ll.lat, ll.lng, function (h) { pop.setContent(h); }); });
     // drill collars (zoom 10+) and assessment-file work areas (zoom 9+): too many for the province view, so they appear as you zoom in
     map.createPane('afri'); map.getPane('afri').style.zIndex = 370;
     map.createPane('drill'); map.getPane('drill').style.zIndex = 390;
