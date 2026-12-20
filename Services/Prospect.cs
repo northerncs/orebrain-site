@@ -33,7 +33,7 @@ public static class Prospect
     {
         ["maficvolc"] = "Mafic–intermediate volcanic (greenstone)", ["felsicvolc"] = "Felsic volcanic", ["ultramafic"] = "Ultramafic",
         ["ironfm"] = "Iron formation", ["maficintr"] = "Mafic–intermediate intrusive", ["alkalic"] = "Alkalic / syenite", ["granitic"] = "Granitic intrusive",
-        ["gneiss"] = "Gneiss, migmatite", ["sediment"] = "Sedimentary (Precambrian)", ["paleozoic"] = "Paleozoic and younger", ["other"] = "Other rock", ["none"] = "No bedrock mapped",
+        ["gneiss"] = "Gneiss, migmatite", ["sediment"] = "Sedimentary (Archean)", ["cobalt"] = "Cobalt Group cover (younger sedimentary)", ["paleozoic"] = "Paleozoic and younger", ["other"] = "Other rock", ["none"] = "No bedrock mapped",
     };
     static readonly SemaphoreSlim Gate = new(1, 1);
 
@@ -67,8 +67,8 @@ public static class Prospect
 
             // ---- evidence sources, projected to km ----
             var rockTree = new STRtree<(Geometry G, Geometry Edge, string Grp)>();
-            foreach (var b in await db.OgsBedrocks.AsNoTracking().Select(x => new { x.Shape, x.Group }).ToListAsync(ct))
-                if (b.Shape is not null && b.Shape.EnvelopeInternal.Intersects(env)) { var g = Proj(b.Shape); rockTree.Insert(g.EnvelopeInternal, (g, g.Boundary, b.Group)); }
+            foreach (var b in await db.OgsBedrocks.AsNoTracking().Select(x => new { x.Shape, x.Group, x.Strat }).ToListAsync(ct))
+                if (b.Shape is not null && b.Shape.EnvelopeInternal.Intersects(env)) { var g = Proj(b.Shape); rockTree.Insert(g.EnvelopeInternal, (g, g.Boundary, RockClass(b.Group, b.Strat))); }
             var faultTree = new STRtree<Geometry>();
             foreach (var f in await db.OgsFaults.AsNoTracking().Select(x => x.Shape).ToListAsync(ct))
                 if (f is not null && f.EnvelopeInternal.Intersects(env)) { var g = Proj(f); faultTree.Insert(g.EnvelopeInternal, g); }
@@ -211,6 +211,10 @@ public static class Prospect
         }
         finally { db.ChangeTracker.AutoDetectChangesEnabled = true; Gate.Release(); }
     }
+
+    /// <summary>The bedrock group as the heat map uses it. The Cobalt Group (Huronian, about 2.2-2.45 billion years) lies on top of the Archean rocks
+    /// that host the belt's gold, so it is its own class here (2026-12-20); the map layer keeps one "Sedimentary (Precambrian)" colour.</summary>
+    static string RockClass(string grp, string? strat) => grp == "sediment" && strat?.Contains("Cobalt Group", StringComparison.OrdinalIgnoreCase) == true ? "cobalt" : grp;
 
     static string Label(int f, string cls) => f == 0 ? RockNames.GetValueOrDefault(cls, cls) : cls;
     static int LowerBound(double[] a, double x) { int lo = 0, hi = a.Length; while (lo < hi) { int m = (lo + hi) / 2; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }

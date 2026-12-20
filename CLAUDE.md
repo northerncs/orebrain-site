@@ -50,6 +50,8 @@
   Tables ProspectRuns / ProspectCells (the "why" JSON per cell). Admin › Public map layers › Build the heat map (~40 s). /map layer "Where to
   look – FIRST DRAFT" = one PNG (`/api/geo/prospect/{id}.png`); a click calls `/api/geo/prospect/at`. Front-page shots in
   `wwwroot/assets/shots` were taken with the highlight-set panes hidden (public data only).
+  **Cobalt Group cover is its own rock class** since run 3 (2026-12-20, `Prospect.RockClass`): younger rock on top of the Archean, none of the 44 deposits on it, weight -2.65; Archean
+  sediments went from +0.37 to +1.48. The map's geology layer still shows one "Sedimentary (Precambrian)" colour. After any heat map build, rebuild the targets and deal lists too.
 - **Report reading** (2026-12-18): a Claude Code job on Graham's Max plan, not a server worker and not the API: `Tools/ReadReports/README.md`.
   Writes JSON to `App_Data/reads`, loads `SourceDocs` / `SourcePages` / `Facts` (`Data/SourceFacts.cs`). Run `test1` = 20 reports read by Haiku and
   Sonnet, all `IsTest`: never show those to a visitor. Results and plan usage: `..\Knowledge Base\ai-read-cost-estimate.md` section 0.
@@ -65,13 +67,13 @@
   "Where to look" tick (off at first) = the current `ProspectRun` over the ground, same colours and same click answer as /map; greyed out with a note where the run
   doesn't reach (today only the Kirkland Lake-Larder Lake belt). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
 - **Heat map "Geology only" switch** (2026-12-19; /map legend and the 3D side panel): rank from rock + fault + contact alone, worked out from the stored `Why` weights
-  (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?view=geo` on the png and on `/api/geo/prospect/at`. Only 49 different scores, so big ties: no
+  (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?view=geo` on the png and on `/api/geo/prospect/at`. Only about 50 different scores, so big ties: no
   cell reaches the top 1% colour. Deals.cs works out the same rank for itself: keep the two alike.
 - **"Strong geology, little drilling" view** (2026-12-19; third choice beside it, `?view=gap`): top 20% on geology alone with no, or 1-9, recorded holes within 500 m (`Prospect.Gap`, from the
   stored drilling class; 4,566 + 3,143 of 46,190 cells in run 2). Drilling picks the cells, it never scores them. Colours and wording are in three places: `GapColour`, `Map/Index.cshtml`,
   `ThreeD.cshtml` / `ob-3d.js`. Never call it "undrilled": only holes on the public record count, and the ground may be held or closed.
 - **Best targets, FIRST DRAFT** (2026-12-19; /map button "Show best targets", shows with the `gap` view only): `Services/Targets.cs` + `wwwroot/assets/ob-targets.js`, `/api/targets`. The purple squares (no recorded
-  hole within 500 m) joined by touching sides into blocks of 4+ squares (129 in run 2), ranked for the set that is on: geology 40 (15 + 25 x share in the top 5%), size of dry land 30, nearness 30. Holders come from the
+  hole within 500 m) joined by touching sides into blocks of 4+ squares (144 in run 3), ranked for the set that is on: geology 40 (15 + 25 x share in the top 5%), size of dry land 30, nearness 30. Holders come from the
   holder map's file, so **build order: heat map, holder map, then Admin › Public map layers › Build the targets list** (~1 min; MLAS grid and Ontario's lakes read fresh). Kept in `App_Data/targets.json.gz` (no table);
   hidden when the heat map is newer. Starts from untested geology whoever holds it; the deal list starts from the hottest ground that could be got.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
