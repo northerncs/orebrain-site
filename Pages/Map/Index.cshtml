@@ -214,7 +214,23 @@ else
     var HEATKEY = [['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']], GAPKEY = [['#8e00c9','Top 5%, no holes nearby'],['#cf8bf0','Top 20%, no holes nearby'],['#007f8c','Top 5%, 1–9 holes'],['#7ad3d0','Top 20%, 1–9 holes']];
     var HEATNOTE = { all: '', geo: 'Leaves out drilling, showings and past work.', gap: 'Rank is on geology only. Nearby = public drill records within 500 m.' };
     function heatUrl() { return heatView === 'gap' ? heatRun.gapPng : heatView === 'geo' ? heatRun.geoPng : heatRun.png; }
-    function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<i style="background:' + x[0] + '"></i>' + x[1]; }).join('<br>') + (HEATNOTE[heatView] ? '<br><small>' + HEATNOTE[heatView] + '</small>' : ''); }
+    // each colour row is a tick box: untick it and its squares leave the picture (heatOff[colour] = true); the picture is redrawn here, nothing is asked again
+    var heatOff = {}, heatSeq = 0;
+    function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<label style="display:block;cursor:pointer"><input type="checkbox" data-c="' + x[0] + '"' + (heatOff[x[0]] ? '' : ' checked') + '> <i style="background:' + x[0] + '"></i>' + x[1] + '</label>'; }).join('') + (HEATNOTE[heatView] ? '<small>' + HEATNOTE[heatView] + '</small>' : ''); }
+    function heatShow() {
+      if (!heatPic) return;
+      var url = heatUrl(), off = (heatView === 'gap' ? GAPKEY : HEATKEY).filter(function (x) { return heatOff[x[0]]; }).map(function (x) { var n = parseInt(x[0].slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+      var my = ++heatSeq;   // quick clicks: only the newest redraw is used
+      if (!off.length) { heatPic.setUrl(url); return; }
+      var im = new Image(); im.onload = function () {
+        if (my !== heatSeq) return;
+        var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
+        var d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+        for (var i = 0; i < p.length; i += 4) if (p[i + 3] && off.some(function (o) { return Math.abs(p[i] - o[0]) < 8 && Math.abs(p[i + 1] - o[1]) < 8 && Math.abs(p[i + 2] - o[2]) < 8; })) p[i + 3] = 0;   // < 8: the canvas rounds see-through colours a little
+        g.putImageData(d, 0, 0); heatPic.setUrl(c.toDataURL());
+      };
+      im.src = url;
+    }
     fetch('/api/geo/prospect', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return; heatRun = d;
       heatPic = L.imageOverlay(heatUrl(), d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic);
@@ -266,10 +282,11 @@ else
       heatView = b.value; map.closePopup();
       // the rock colours bury the purple and teal: they step aside for this view and come back after it (the tick still turns them on)
       if (heatView === 'gap' && map.hasLayer(bedrock)) { map.removeLayer(bedrock); rockAside = true; } else if (heatView !== 'gap' && rockAside) { bedrock.addTo(map); rockAside = false; } document.getElementById('ob-heat-key').innerHTML = heatKey();
-      if (heatPic) heatPic.setUrl(heatUrl());
+      heatShow();
       if (!map.hasLayer(heat)) heat.addTo(map);
       targets.show(heatView === 'gap');
     }); });
+    document.getElementById('ob-heat-key').addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; heatOff[c] = !e.target.checked; map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map); });
     map.on('overlayremove overlayadd', function (e) { if (e.layer === heat && heatView === 'gap') targets.show(e.type === 'overlayadd'); });   // the heat map tick turns the list off and on with it
     var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
     var seq = 0, timer = null;
@@ -283,11 +300,14 @@ else
         busy.getContainer().classList.add('on');
         Promise.all(jobs.map(function (x) {
           return fetch('/api/geo/' + x[0] + q, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-            if (my !== seq || !d) return; x[1].clearLayers(); x[1].addData(d);
+            if (my !== seq || !d) return; x[1].clearLayers(); x[1].addData(d); restack();
           });
         })).finally(function () { if (my === seq) busy.getContainer().classList.remove('on'); });
       }, 250);
     }
+    // all five share one canvas, where the last drawn is on top and gets the click: whichever answered last (often the slow bedrock) buried the dots
+    function restack() { [faults, afri, mdi, drill].forEach(function (l) { if (map.hasLayer(l)) l.bringToFront(); }); }
+    bedrock.on('add', function () { setTimeout(restack, 0); });
     map.on('moveend overlayadd', refresh);
     refresh();
 
