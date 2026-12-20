@@ -33,4 +33,22 @@
     <p>Current: run @r.Id, built @r.CreatedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"), @r.Cols × @r.Rows cells, learned from @r.Deposits deposits.<br><small class="muted">@r.Check</small></p>
   }
   <form method="post" asp-page-handler="Heat"><button class="btn" type="submit">Build the heat map</button></form>
+
+  <h2 style="margin-top:2rem">Who holds what</h2>
+  <p class="muted">Every mining claim, lease, patent and licence in Ontario from the province's claims service (MLAS), joined into one block per holder for the map.
+    Claims change hands and lapse daily, so build it again before showing it to anyone. Takes about five minutes; the old one stays up meanwhile.</p>
+  @if (Model.Sources.FirstOrDefault(s => s.Key == OreBrain.Services.Holders.SourceKey) is { } w)
+  {
+    <p>Last built @(w.RetrievedUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'")), from @w.Rows.ToString("N0") pieces.</p>
+  }
+  <form method="post" asp-page-handler="Holders"><button class="btn" type="submit">Build the holder map</button></form>
+
+  <h2 style="margin-top:2rem">Best targets <span class="tag red">first draft</span></h2>
+  <p class="muted">Strong geology with no recorded drilling, joined into blocks with who holds them. Build it after the heat map and the holder map; it also
+    reads the staking grid and lakes fresh from the province. Takes a minute or two.</p>
+  @if (Model.Target is { } tg)
+  {
+    <p>Last built @tg.BuiltUtc.ToString("yyyy-MM-dd HH:mm 'UTC'") from heat map run @tg.ProspectRunId.@(Model.Run is { } tr && tr.Id != tg.ProspectRunId ? " The heat map is newer, so the list is hidden: build this again." : "")<br><small class="muted">@tg.Note</small></p>
+  }
+  <form method="post" asp-page-handler="Targets"><button class="btn" type="submit">Build the targets list</button></form>
 </section>

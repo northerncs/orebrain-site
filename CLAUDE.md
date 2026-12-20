@@ -70,6 +70,10 @@
 - **"Strong geology, little drilling" view** (2026-12-19; third choice beside it, `?view=gap`): top 20% on geology alone with no, or 1-9, recorded holes within 500 m (`Prospect.Gap`, from the
   stored drilling class; 4,566 + 3,143 of 46,190 cells in run 2). Drilling picks the cells, it never scores them. Colours and wording are in three places: `GapColour`, `Map/Index.cshtml`,
   `ThreeD.cshtml` / `ob-3d.js`. Never call it "undrilled": only holes on the public record count, and the ground may be held or closed.
+- **Best targets, FIRST DRAFT** (2026-12-19; /map button "Show best targets", shows with the `gap` view only): `Services/Targets.cs` + `wwwroot/assets/ob-targets.js`, `/api/targets`. The purple squares (no recorded
+  hole within 500 m) joined by touching sides into blocks of 4+ squares (129 in run 2), ranked for the set that is on: geology 40 (15 + 25 x share in the top 5%), size of dry land 30, nearness 30. Holders come from the
+  holder map's file, so **build order: heat map, holder map, then Admin › Public map layers › Build the targets list** (~1 min; MLAS grid and Ontario's lakes read fresh). Kept in `App_Data/targets.json.gz` (no table);
+  hidden when the heat map is newer. Starts from untested geology whoever holds it; the deal list starts from the hottest ground that could be got.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that
@@ -79,3 +83,7 @@
   **Checked values** (2026-12-19): `Data/Seed/checked-values.json` = each shown value read a second time off its page by an AI not told ours (`was` = the stored value, `value` = the correction); new readings
   show without the mark until checked. A report touching an outline is not proof: results from holes whose provincial collar is > 25 m outside are dropped, reports with < 5% of their area on the ground go in a
   closed "only touch the edge" list, and the rest says "place not confirmed". Standards also hide as ordinary sample numbers (every 20th number, same value again and again): look for that in every new report.
+- **Who holds what** (2026-12-19): /map button "Show who holds what" (or `/map?who=1`). `Services/Holders.cs` + `wwwroot/assets/ob-claims.js`: all Ontario tenure (MLAS, ~435,000
+  pieces) grouped by client number, each holder's touching ground one block. Kept in `App_Data/claim-holders.json.gz` (git-ignored, no table): a new server needs one build, Admin › Public map layers ›
+  Build the holder map (~4 min; rebuild before a demo). Names come by position: layer 25 (numbers) and the claims layer (names) list holders in the same order; a company with only patents or leases shows as
+  "Company no. N". People are never named. Joint ground goes to the largest share. A click asks MLAS live (`/api/geo/holders/at`). Turning it on sets aside the geology, faults and dots and puts satellite under.

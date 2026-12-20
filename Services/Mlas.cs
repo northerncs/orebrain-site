@@ -240,7 +240,7 @@ public static class Mlas
     }
 
     // ---------- MLAS query (paged, WGS84 out) – copied from kirklandgold.com CampClaims.QueryAsync, envelope in WGS84 ----------
-    static async Task<List<(JsonObject Attr, List<List<double[]>> Rings)>> QueryAsync(int layer, string fields, string where, Envelope? env, bool geometry, CancellationToken ct)
+    internal static async Task<List<(JsonObject Attr, List<List<double[]>> Rings)>> QueryAsync(int layer, string fields, string where, Envelope? env, bool geometry, CancellationToken ct)
     {
         var all = new List<(JsonObject, List<List<double[]>>)>();
         for (int offset = 0; ; )
@@ -281,6 +281,19 @@ public static class Mlas
             offset += feats.Count;
         }
         return all;
+    }
+
+    /// <summary>How many rows a layer has for a filter (no geometry, no names).</summary>
+    internal static async Task<int> CountAsync(int layer, string where, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+            try
+            {
+                using var res = await Http.PostAsync($"{Url}/{layer}/query", new FormUrlEncodedContent(new Dictionary<string, string> { ["where"] = where, ["returnCountOnly"] = "true", ["f"] = "json" }), ct);
+                res.EnsureSuccessStatusCode();
+                return (int)JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!["count"]!;
+            }
+            catch (Exception) when (attempt < 3 && !ct.IsCancellationRequested) { await Task.Delay(5000, ct); }
     }
 
     // ---------- geometry ----------
@@ -337,7 +350,7 @@ public static class Mlas
     }
 
     /// <summary>SQL Server geography wants each outer ring counter-clockwise and each hole clockwise.</summary>
-    static Geometry Geographic(Geometry g)
+    internal static Geometry Geographic(Geometry g)
     {
         Polygon Fix(Polygon p)
         {
@@ -357,7 +370,7 @@ public static class Mlas
     }
 
     /// <summary>Rough distance in km between two WGS84 shapes (scaled to a local flat grid; fine for "within a few km").</summary>
-    static double Km(Geometry a, Geometry b)
+    internal static double Km(Geometry a, Geometry b)
     {
         var lat = (a.EnvelopeInternal.Centre.Y + b.EnvelopeInternal.Centre.Y) / 2;
         var k = Math.Cos(lat * Math.PI / 180);
@@ -377,11 +390,11 @@ public static class Mlas
         return g.Area * 110.57 * 111.32 * Math.Cos(lat * Math.PI / 180) * 100;   // deg² → km² → ha
     }
 
-    static string Str(JsonObject a, string k) => a.TryGetPropertyValue(k, out var v) && v is not null ? v.ToString().Trim() : "";
-    static string? Date(JsonObject a, string k) =>
+    internal static string Str(JsonObject a, string k) => a.TryGetPropertyValue(k, out var v) && v is not null ? v.ToString().Trim() : "";
+    internal static string? Date(JsonObject a, string k) =>
         a.TryGetPropertyValue(k, out var v) && v is not null && v.GetValueKind() == JsonValueKind.Number
             ? DateTimeOffset.FromUnixTimeMilliseconds((long)(double)v).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
     static string? Cut(string s, int n) => s.Length == 0 ? null : s.Length <= n ? s : s[..n];
-    static string Title(string s) => System.Text.RegularExpressions.Regex.Replace(CultureInfo.GetCultureInfo("en-CA").TextInfo.ToTitleCase(s.ToLowerInvariant()),
+    internal static string Title(string s) => System.Text.RegularExpressions.Regex.Replace(CultureInfo.GetCultureInfo("en-CA").TextInfo.ToTitleCase(s.ToLowerInvariant()),
         @"\bMc([a-z])", m => "Mc" + m.Groups[1].Value.ToUpperInvariant());
 }

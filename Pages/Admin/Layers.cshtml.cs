@@ -8,7 +8,7 @@ namespace OreBrain.Pages.Admin;
 
 /// <summary>Admin › Public map layers (2026-12-18): the free Ontario Geological Survey layers under every set's map - where each came
 /// from, when it was loaded, how many rows - and a button to load it again from the province's service.</summary>
-public class LayersModel(AppDbContext db) : PageModel
+public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
 {
     [TempData] public string? Flash { get; set; }
     public List<GeoSource> Sources { get; private set; } = [];
@@ -17,6 +17,7 @@ public class LayersModel(AppDbContext db) : PageModel
     {
         Sources = await db.GeoSources.AsNoTracking().ToListAsync();
         Run = await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        Target = await Targets.CurrentAsync(web);
     }
 
     public ProspectRun? Run { get; private set; }
@@ -25,6 +26,22 @@ public class LayersModel(AppDbContext db) : PageModel
     {
         try { Flash = await Prospect.BuildAsync(db, ct); }
         catch (Exception ex) { Flash = "Heat map not built: " + ex.Message; }
+        return RedirectToPage();
+    }
+
+    public Targets.Book? Target { get; private set; }
+
+    public async Task<IActionResult> OnPostTargetsAsync(CancellationToken ct)
+    {
+        try { Flash = await Targets.BuildAsync(db, web, ct); }
+        catch (Exception ex) { Flash = "Targets list not built: " + ex.Message; }
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostHoldersAsync([FromServices] IWebHostEnvironment env, CancellationToken ct)
+    {
+        try { Flash = await Holders.BuildAsync(db, env, ct); }
+        catch (Exception ex) { Flash = "Holder map not built: " + ex.Message; }
         return RedirectToPage();
     }
 

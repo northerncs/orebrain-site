@@ -223,7 +223,7 @@ public static class Prospect
     /// <summary>"Geology only": each cell's score and rank from rock, fault and contact alone, leaving out showings, drilling and assessment work.
     /// Worked out from the weights stored with the run (each piece of evidence is weighed by itself, so nothing needs rebuilding). Index = row * cols + col.
     /// Many cells tie, so a rank counts only the cells that score lower. Drill = the cell's stored drilling class.</summary>
-    static async Task<(double[] Score, double[] Pct, string[] Drill)> GeoRanksAsync(AppDbContext db, ProspectRun run)
+    internal static async Task<(double[] Score, double[] Pct, string[] Drill)> GeoRanksAsync(AppDbContext db, ProspectRun run)
     {
         if (GeoRanks.TryGetValue(run.Id, out var g)) return g;
         var score = new double[run.Cols * run.Rows]; Array.Fill(score, double.NaN);
@@ -241,7 +241,7 @@ public static class Prospect
 
     /// <summary>"Strong geology, little drilling": top 20% on geology alone, with no or 1-9 recorded drill holes within 500 m. Drilling only picks
     /// the cells here, it never scores them. 0 = not in the view; 1 / 2 = no holes, top 5% / top 20%; 3 / 4 = a few holes, top 5% / top 20%.</summary>
-    static int Gap(double geoPct, string drill)
+    internal static int Gap(double geoPct, string drill)
     {
         int few = drill.StartsWith("No drill holes") ? 0 : drill.StartsWith("1–9 ") ? 2 : -1;
         return few < 0 || geoPct < 80 ? 0 : geoPct >= 95 ? few + 1 : few + 2;
