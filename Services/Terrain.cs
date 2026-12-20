@@ -15,7 +15,7 @@ namespace OreBrain.Services;
 ///   GET /api/3d/ground?p=name      heights: uint16 decimetres, rows from the north, 0 = none; one more uint16 at the end = % LiDAR
 ///   GET /api/3d/photo/{n}?p=name   aerial photo n (PhotoServices), 404 where that service has no picture
 /// Ground: Ontario LiDAR DTM where flown, gaps from the Provincial DEM (30 m). Open Government Licence – Ontario.
-/// The box always comes from the property, never from the caller, and each answer is kept in App_Data/terrain-cache (not in git), so
+/// The box comes from the property, or from a drawn box (?box=, checked and capped at 10 km a side by ParseBox), never a free size, and each answer is kept in App_Data/terrain-cache (not in git), so
 /// Ontario is asked once per property. A changed outline gives a new box and a new fetch.
 /// </summary>
 public static class Terrain
@@ -66,30 +66,57 @@ public static class Terrain
         return new Area(zone, Math.Round((e0 + e1 - w) / 2), Math.Round((n0 + n1 - h) / 2), cell, (int)Math.Ceiling(w / cell) + 1, (int)Math.Ceiling(h / cell) + 1);
     }
 
-    static async Task<(HighlightSet Set, HighlightProperty Prop)?> Find(HttpContext h, AppDbContext db, string? name)
+    /// <summary>What the 3D view shows: a property of the set that is on (?p=name), or a box drawn on /map or taken from a best target
+    /// (?box=west,south,east,north). Either way the set's outlines and colours come with it.</summary>
+    sealed record Spot(HighlightSet Set, Geometry Outline, string Name, int Id);
+
+    /// <summary>Largest side of a drawn box, km. Bigger would ask the province for a lot of ground at a coarse cell; the page says so.</summary>
+    public const double MaxBoxKm = 10;
+
+    /// <summary>A drawn box, checked: four numbers inside Ontario, 200 m to <see cref="MaxBoxKm"/> km a side. Rounded to 0.001 degrees (about
+    /// 100 m) so the same box drawn twice uses the same cached ground.</summary>
+    public static double[]? ParseBox(string? box)
+    {
+        var v = (box ?? "").Split(',').Select(x => double.TryParse(x, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 3) : double.NaN).ToArray();
+        if (v.Length != 4 || v.Any(double.IsNaN)) return null;
+        double w = v[0], s = v[1], e = v[2], n = v[3];
+        if (w >= e || s >= n || s < 41.5 || n > 57 || w < -95.5 || e > -74) return null;
+        double km = 111.2, wide = (e - w) * km * Math.Cos((s + n) / 2 * Math.PI / 180), tall = (n - s) * km;
+        return wide < 0.2 || tall < 0.2 || wide > MaxBoxKm * 1.02 || tall > MaxBoxKm * 1.02 ? null : v;
+    }
+
+    static readonly GeometryFactory Wgs84 = new(new PrecisionModel(), 4326);
+
+    static async Task<Spot?> Find(HttpContext h, AppDbContext db, string? name, string? box)
     {
         if (await HighlightSets.CurrentAsync(h, db) is not { } set) return null;
+        if (!string.IsNullOrEmpty(box))
+        {
+            if (ParseBox(box) is not { } b) return null;
+            var ring = Wgs84.CreatePolygon([new(b[0], b[1]), new(b[2], b[1]), new(b[2], b[3]), new(b[0], b[3]), new(b[0], b[1])]);
+            return new Spot(set, ring, "Selected area", -1);
+        }
         var p = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(x => x.SetId == set.Id && x.Name == name);
-        return p?.Outline is { IsEmpty: false } ? (set, p) : null;
+        return p?.Outline is { IsEmpty: false } ? new Spot(set, p.Outline, p.Name, p.Id) : null;
     }
 
     public static void Map(WebApplication app)
     {
         var cacheDir = Path.Combine(app.Environment.ContentRootPath, "App_Data", "terrain-cache");
 
-        app.MapGet("/api/3d/scene", async (string? p, HttpContext h, AppDbContext db) =>
+        app.MapGet("/api/3d/scene", async (string? p, string? box, HttpContext h, AppDbContext db) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
-            if (await Find(h, db, p) is not { } f) return Results.NotFound();
-            var a = AreaOf(f.Prop.Outline!);
+            if (await Find(h, db, p, box) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Outline);
             bool In((double E, double N) q) => q.E >= a.E0 && q.E <= a.E1 && q.N >= a.N0 && q.N <= a.N1;
             var all = await db.HighlightProperties.AsNoTracking().Where(x => x.SetId == f.Set.Id && x.Outline != null).ToListAsync();
-            var grounds = all.Where(x => x.Outline is { IsEmpty: false } o && (x.Id == f.Prop.Id || o.Coordinates.Any(c => In(Utm(c.Y, c.X, a.Zone)))))
-                .Select(x => new { name = x.Name, main = x.Id == f.Prop.Id, nbr = x.IsNeighbour, geometry = HighlightSets.GeoJson(x.Outline!) }).ToList();
+            var grounds = all.Where(x => x.Outline is { IsEmpty: false } o && (x.Id == f.Id || o.Coordinates.Any(c => In(Utm(c.Y, c.X, a.Zone)))))
+                .Select(x => new { name = x.Name, main = x.Id == f.Id, nbr = x.IsNeighbour, geometry = HighlightSets.GeoJson(x.Outline!) }).ToList();
 
             // drill holes in the box. A path is drawn only when the record gives all it takes: length, dip 1-90, and a bearing unless vertical.
             // Underground holes start at a depth the record doesn't give, so they get a collar and no path.
-            var mid = f.Prop.Outline!.EnvelopeInternal.Centre;
+            var mid = f.Outline.EnvelopeInternal.Centre;
             double dLat = (a.N1 - a.N0) / 111000 / 2 * 1.1, dLon = (a.E1 - a.E0) / 111000 / Math.Cos(mid.Y * Math.PI / 180) / 2 * 1.1;
             double s = mid.Y - dLat, n = mid.Y + dLat, w = mid.X - dLon, e = mid.X + dLon;
             var rows = await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e)
@@ -106,30 +133,30 @@ public static class Terrain
 
             return Results.Json(new
             {
-                name = f.Prop.Name, zone = a.Zone, e0 = a.E0, n0 = a.N0, cell = a.Cell, cols = a.Cols, rows = a.Rows, photos = PhotoServices.Length,
+                name = f.Name, zone = a.Zone, e0 = a.E0, n0 = a.N0, cell = a.Cell, cols = a.Cols, rows = a.Rows, photos = PhotoServices.Length,
                 box = new[] { w, s, e, n }, holesTotal = inBox.Count, grounds, holes,
                 colours = new { accent = HighlightSets.CleanColour(f.Set.ColourAccent) ?? "#d9a441", neighbour = HighlightSets.CleanColour(f.Set.ColourNeighbour) ?? "#3d8bd9" },
             });
         }).RequireAuthorization("DataRoom");
 
-        app.MapGet("/api/3d/ground", async (string? p, HttpContext h, AppDbContext db) =>
+        app.MapGet("/api/3d/ground", async (string? p, string? box, HttpContext h, AppDbContext db) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
-            if (await Find(h, db, p) is not { } f) return Results.NotFound();
-            var a = AreaOf(f.Prop.Outline!);
+            if (await Find(h, db, p, box) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Outline);
             try { return Results.Bytes(await Cached(cacheDir, $"g2|{a.Key}", ".u16", () => Ground(a)), "application/octet-stream"); }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
             {
-                app.Logger.LogWarning(ex, "3D ground for {Property} did not load from Ontario", f.Prop.Name);
+                app.Logger.LogWarning(ex, "3D ground for {Property} did not load from Ontario", f.Name);
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }).RequireAuthorization("DataRoom");
 
-        app.MapGet("/api/3d/photo/{i:int}", async (int i, string? p, HttpContext h, AppDbContext db) =>
+        app.MapGet("/api/3d/photo/{i:int}", async (int i, string? p, string? box, HttpContext h, AppDbContext db) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
-            if (i < 0 || i >= PhotoServices.Length || await Find(h, db, p) is not { } f) return Results.NotFound();
-            var a = AreaOf(f.Prop.Outline!);
+            if (i < 0 || i >= PhotoServices.Length || await Find(h, db, p, box) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Outline);
             try
             {
                 // an empty file in the cache = Ontario answered and has no picture there (asked again after a week)
@@ -138,7 +165,7 @@ public static class Terrain
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
             {
-                app.Logger.LogWarning(ex, "3D photo {I} for {Property} did not load from Ontario", i, f.Prop.Name);
+                app.Logger.LogWarning(ex, "3D photo {I} for {Property} did not load from Ontario", i, f.Name);
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }).RequireAuthorization("DataRoom");

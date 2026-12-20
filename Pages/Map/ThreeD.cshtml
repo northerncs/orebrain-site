@@ -10,7 +10,11 @@
     var names = set is null ? [] : await Db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id && p.Outline != null)
         .OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).Select(p => p.Name).ToListAsync();
     var want = Request.Query["p"].ToString();
-    var name = names.Contains(want) ? want : names.FirstOrDefault();
+    // or a box drawn on /map, or a best target's block: ?box=west,south,east,north (checked, at most 10 km a side) &t=its title
+    var box = OreBrain.Services.Terrain.ParseBox(Request.Query["box"]);
+    var boxText = box is null ? null : string.Join(",", box.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    var title = Request.Query["t"].ToString().Trim();
+    var name = box is not null ? (title.Length is > 0 and <= 80 ? title : "Selected area") : names.Contains(want) ? want : names.FirstOrDefault();
 }
 @section Head {
   <style>
@@ -40,18 +44,18 @@
 }
 else
 {
-  <div class="ob3-wrap" id="ob3-root" data-name="@name">
+  <div class="ob3-wrap" id="ob3-root" data-name="@name" data-box="@boxText">
     <div class="ob3-view">
       <canvas id="ob3" role="img" aria-label="3D view of the ground at @name"></canvas>
       <div class="ob3-btns"><button type="button" id="ob3-home">Reset view</button><button type="button" id="ob3-top">From above</button></div>
-      <div id="ob3-msg" role="status">Loading the ground… The first time a property is opened this can take a few minutes; after that it is quick.</div>
+      <div id="ob3-msg" role="status">Loading the ground… The first time a property or area is opened this can take a few minutes; after that it is quick.</div>
       <div id="ob3-card" hidden></div>
     </div>
     <aside class="ob3-side">
       <p style="margin:0 0 8px"><a href="/map">← Back to the map</a></p>
       <h2>@name</h2>
       <label for="ob3-prop" class="fine">Property</label>
-      <select id="ob3-prop">@foreach (var n in names) { <option selected="@(n == name)">@n</option> }</select>
+      <select id="ob3-prop">@if (box is not null) { <option selected value="">@name</option> }@foreach (var n in names) { <option selected="@(box is null && n == name)">@n</option> }</select>
       <h3>Ground</h3>
       <label><input type="radio" name="look" value="photo" disabled> Aerial photo <span class="fine" id="ob3-photo-note">loading…</span></label>
       <label><input type="radio" name="look" value="relief" checked> Bare ground (relief)</label>

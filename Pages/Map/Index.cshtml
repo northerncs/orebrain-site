@@ -124,6 +124,7 @@ else
   <script src="~/assets/ob-claims.js" asp-append-version="true"></script>
   <script src="~/assets/ob-targets.js" asp-append-version="true"></script>
   <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-box3d.js" asp-append-version="true"></script>
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
   <script>
   (function () {
@@ -277,6 +278,7 @@ else
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d;
     };
     legend.addTo(map);
+    obBox3d(map);   // "3D this area": drag a box, see it in 3D (wwwroot/assets/ob-box3d.js)
     var targets = obTargets(map, { esc: esc, view: function (v) { var b = document.querySelector('input[name=ob-heat-view][value=' + v + ']'); b.checked = true; b.dispatchEvent(new Event('change')); } });   // best targets (wwwroot/assets/ob-targets.js)
     document.querySelectorAll('input[name=ob-heat-view]').forEach(function (b) { b.addEventListener('change', function () {
       heatView = b.value; map.closePopup();

@@ -60,7 +60,7 @@
   `KGPdf.report(id, page, part)`. PDFs are looked up on the province's record page at the first click; since 2026-12-20 (Graham) the browser shows them
   **straight from the province's file host** at the cited page (`#page=`), never through our server (`/api/pdf` removed). Nothing is stored. `Facts.PageNo` = the first PDF's page (the reader downloads only that one).
 - **3D ground** (2026-12-19): `/map/3d?p=<property>` ("3D view" in the /map side list). `Services/Terrain.cs` (`/api/3d/scene|ground|photo/{n}`), `Pages/Map/ThreeD.cshtml`,
-  `wwwroot/assets/ob-3d.js` (three.js r128 from the same CDNs as KG). Any property with an outline, any UTM zone; the box comes from the property, never the caller.
+  `wwwroot/assets/ob-3d.js` (three.js r128 from the same CDNs as KG). Any property with an outline, any UTM zone; the box comes from the property, or (2026-12-20) from `?box=w,s,e,n` drawn with "3D this area" on /map (`ob-box3d.js`) or a best target's "3D view" link, checked by `Terrain.ParseBox`: at most 10 km a side (the limit is in ob-box3d.js too), rounded to ~100 m so the same box reuses the cache.
   Ontario's LiDAR (else the 30 m DEM) and photos are fetched once and kept in `App_Data/terrain-cache` (git-ignored): **open each property once before a demo**, a first
   load takes 1-3 min. **The services answer black / empty instead of an error when asked for the wrong detail** (photos finer than 5, 7 or 40 m a pixel; LiDAR at
   10-14 m): the limits are in Terrain.cs. Hole paths are drawn only when the record has length, dip and bearing, never for underground holes.

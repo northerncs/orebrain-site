@@ -13,7 +13,7 @@
       return kind === 'bin' ? r.arrayBuffer() : kind === 'blob' ? r.blob() : r.json();
     });
   }
-  $('ob3-prop').addEventListener('change', function () { location.href = '/map/3d?p=' + encodeURIComponent(this.value); });
+  $('ob3-prop').addEventListener('change', function () { if (this.value) location.href = '/map/3d?p=' + encodeURIComponent(this.value); });
   if (!window.THREE || !THREE.OrbitControls) { msg('The 3D library didn\'t load. Check the internet connection and reload the page.'); return; }
 
   // same colours as /map
@@ -39,7 +39,7 @@
       : g.type === 'MultiPolygon' ? [].concat.apply([], g.coordinates) : g.type === 'GeometryCollection' ? [].concat.apply([], g.geometries.map(rings)) : [];
   }
 
-  var p = 'p=' + encodeURIComponent(NAME);
+  var p = root.dataset.box ? 'box=' + root.dataset.box : 'p=' + encodeURIComponent(NAME);   // a drawn box or a target block, else a property
   get('/api/3d/scene?' + p).then(function (S) {
     return get('/api/3d/ground?' + p, 'bin').then(function (b) { return new Uint16Array(b); }, function () { return null; }).then(function (H) { build(S, H); });
   }).catch(function (e) { console.error(e); msg('The 3D view didn\'t load. Reload the page to try again.'); });
