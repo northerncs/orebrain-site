@@ -202,7 +202,7 @@ OreBrain.Services.SavedViews.MapSavedViews(app);         // /api/saved-views
 OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email opens and clicks), POST /api/track (kg-track.js)
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
-OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}, /api/pdf: the province's report PDFs for the pop-up viewer
+OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}: where the province's report PDFs are, for the pop-up viewer
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
 OreBrain.Services.ShowingCard.Map(app);                  // /api/geo/mdi/{id}: the bigger card for one mine or showing (/map and /map/3d)
 OreBrain.Services.Terrain.Map(app);                      // /api/3d/*: the real ground, photo and drill holes round a property (/map/3d)

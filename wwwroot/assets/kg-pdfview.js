@@ -6,7 +6,9 @@
 //   a GeologyOntario record link (…/persistent-linking?assessment=…, …/records/….html) – the same, without the attribute;
 //   a .pdf on our site or on GeologyOntario's file host (#page=12 opens it there), or any link marked data-pdf (data-cap = title).
 // Left alone: PDFs on other sites, data-nopdf, download links, Ctrl/Shift/middle clicks (those follow the link's own address).
-// PDF.js (wwwroot/lib/pdfjs) draws the pages: 100% at the start, only the pages being looked at load (/api/pdf, byte ranges). If it
+// GeologyOntario's PDFs (2026-12-20, Graham): shown straight from the province's file host in the browser's own viewer, at the cited page
+// (#page=); a phone gets a card that opens the province's copy. Never passed through our server.
+// PDF.js (wwwroot/lib/pdfjs) draws only PDFs on our own site: 100% at the start, only the pages being looked at load. If it
 // can't open a file, the browser's own viewer shows it in a frame, or a card with an Open button on phones.
 // API: KGPdf.open([{ url, title, pages, record }], startIndex) and KGPdf.report(fileNumber, page, part)
 (() => {
@@ -246,12 +248,10 @@ dialog.kgpdf.kgpdf--card .kgpdf-acts { margin-left:auto; }
       document.head.appendChild(sc);
     }).catch(e => { pdfLib = null; throw e; });
   }
-  // where PDF.js reads the file: ours as it is, GeologyOntario's through /api/pdf; anything else stays with the browser's viewer
+  // where PDF.js reads the file: ours only. GeologyOntario's and anything else stay with the browser's viewer, from their own site
   function sourceOf(url) {
     const u = new URL(url, location.href); u.hash = "";
-    if (u.origin === location.origin) return u.href;
-    if (u.protocol === "https:" && GO_PDF.test(u.hostname)) return "/api/pdf?u=" + encodeURIComponent(u.href);
-    return null;
+    return u.origin === location.origin ? u.href : null;
   }
   function closeDoc() {
     V.gen++;

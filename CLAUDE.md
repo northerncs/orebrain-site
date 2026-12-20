@@ -57,8 +57,8 @@
   Sonnet, all `IsTest`: never show those to a visitor. Results and plan usage: `..\Knowledge Base\ai-read-cost-estimate.md` section 0.
 - **Report PDFs in a pop-up** (2026-12-18, from KG): `wwwroot/assets/kg-pdfview.js` (signed-in pages, via `_Layout`) + `Services/ReportPdfs.cs`.
   **Cite a source with** `<a href="(record page)" data-report="42A01SE0034" data-page="12">` (`data-part="2"` = the report's second PDF), or
-  `KGPdf.report(id, page, part)`. PDFs are looked up on the province's record page at the first click and passed through `/api/pdf`; nothing is
-  stored. `Facts.PageNo` = the first PDF's page (the reader downloads only that one).
+  `KGPdf.report(id, page, part)`. PDFs are looked up on the province's record page at the first click; since 2026-12-20 (Graham) the browser shows them
+  **straight from the province's file host** at the cited page (`#page=`), never through our server (`/api/pdf` removed). Nothing is stored. `Facts.PageNo` = the first PDF's page (the reader downloads only that one).
 - **3D ground** (2026-12-19): `/map/3d?p=<property>` ("3D view" in the /map side list). `Services/Terrain.cs` (`/api/3d/scene|ground|photo/{n}`), `Pages/Map/ThreeD.cshtml`,
   `wwwroot/assets/ob-3d.js` (three.js r128 from the same CDNs as KG). Any property with an outline, any UTM zone; the box comes from the property, never the caller.
   Ontario's LiDAR (else the 30 m DEM) and photos are fetched once and kept in `App_Data/terrain-cache` (git-ignored): **open each property once before a demo**, a first

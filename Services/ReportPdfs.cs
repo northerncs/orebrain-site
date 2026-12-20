@@ -9,9 +9,9 @@ namespace OreBrain.Services;
 /// The province's assessment-report PDFs for the pop-up viewer (wwwroot/assets/kg-pdfview.js), 2026-12-18. Nothing is stored here:
 ///  * GET /api/report-pdfs/{file} – one report's PDFs (title, pages, address), read from its public GeologyOntario record page when
 ///    someone first opens it, then kept in memory for 12 hours. 404 = no record or no PDF; 502 = the province's site didn't answer.
-///  * GET /api/pdf?u=… – such a PDF passed through our own address (copied from kirklandgold.com's AfriPdfs.cs): the province's file
-///    host sends no CORS headers. Only that host's assessment PDFs; byte ranges go through, so only the pages looked at load.
-/// Both need a sign-in (DataRoom), like the rest of the map.
+/// The PDFs themselves are never passed through our server (2026-12-20, Graham: saves our bandwidth and shows the province's own copy):
+/// the viewer frames them straight from the province's file host at the cited page. The old /api/pdf pass-through was removed.
+/// Needs a sign-in (DataRoom), like the rest of the map.
 /// </summary>
 public static partial class ReportPdfs
 {
@@ -21,7 +21,7 @@ public static partial class ReportPdfs
 
     static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10), AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromMinutes(10) };
-    // the file host answers 429 when asked for many pieces at once (fast scrolling): at most 4 requests at a time, "too many" is retried
+    // the file host answers 429 when asked for many pieces at once: at most 4 requests at a time, "too many" is retried
     static readonly SemaphoreSlim Upstream = new(4, 4);
     static readonly ConcurrentDictionary<string, Lazy<Task<Pdf[]>>> Loading = new();   // two clicks on one report = one look-up
 
@@ -49,38 +49,6 @@ public static partial class ReportPdfs
                 cache.Set("report-pdfs:" + file, list, TimeSpan.FromHours(list.Length > 0 ? 12 : 1));
             }
             return list!.Length == 0 ? Results.NotFound() : Results.Json(new { file, record = Record + file + ".html", pdfs = list });
-        }).RequireAuthorization("DataRoom");
-
-        app.MapGet("/api/pdf", async (string? u, HttpContext http) =>
-        {
-            if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || !uri.AbsoluteUri.StartsWith(Base, StringComparison.Ordinal)
-                || !uri.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
-            HttpResponseMessage? res = null;
-            try
-            {
-                await Upstream.WaitAsync(http.RequestAborted);
-                try
-                {
-                    res = await Ask(uri, http.Request.Headers.Range.ToString(), http.RequestAborted);
-                    if (!res.IsSuccessStatusCode) return Results.StatusCode(res.StatusCode == HttpStatusCode.NotFound ? 404 : 502);
-                    var o = http.Response;
-                    o.StatusCode = (int)res.StatusCode;
-                    o.ContentType = "application/pdf";
-                    o.ContentLength = res.Content.Headers.ContentLength;
-                    if (res.Content.Headers.ContentRange is { } cr) o.Headers.ContentRange = cr.ToString();
-                    o.Headers.AcceptRanges = "bytes";
-                    if (res.Headers.ETag is { } tag) o.Headers.ETag = tag.ToString();
-                    o.Headers.CacheControl = "private, max-age=86400";
-                    await res.Content.CopyToAsync(o.Body, http.RequestAborted);
-                    return Results.Empty;
-                }
-                finally { res?.Dispose(); Upstream.Release(); }
-            }
-            catch (OperationCanceledException) { return Results.Empty; }   // the viewer moved on – PDF.js cancels ranges it no longer needs
-            catch (Exception e) when (e is HttpRequestException or IOException)
-            {
-                return http.Response.HasStarted ? Results.Empty : Results.StatusCode(StatusCodes.Status502BadGateway);
-            }
         }).RequireAuthorization("DataRoom");
     }
 
