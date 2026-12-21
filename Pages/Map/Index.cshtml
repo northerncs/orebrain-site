@@ -216,29 +216,34 @@ else
     var HEATNOTE = { all: '', geo: 'Leaves out drilling, showings and past work.', gap: 'Rank is on geology only. Nearby = public drill records within 500 m.' };
     function heatUrl() { return heatView === 'gap' ? heatRun.gapPng : heatView === 'geo' ? heatRun.geoPng : heatRun.png; }
     // each colour row is a tick box: untick it and its squares leave the picture (heatOff[colour] = true); the picture is redrawn here, nothing is asked again
-    var heatOff = {}, heatSeq = 0;
+    var heatOff = {}, heatSeq = 0, heatMask = null;   // heatMask: which pixels the ticks hid, so a click there gives no reasons
+    try { JSON.parse(localStorage.getItem('ob-heat-off') || '[]').forEach(function (c) { heatOff[c] = true; }); } catch (e) { }   // the ticks are remembered (the 3D view shares them)
     function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<label style="display:block;cursor:pointer"><input type="checkbox" data-c="' + x[0] + '"' + (heatOff[x[0]] ? '' : ' checked') + '> <i style="background:' + x[0] + '"></i>' + x[1] + '</label>'; }).join('') + (HEATNOTE[heatView] ? '<small>' + HEATNOTE[heatView] + '</small>' : ''); }
     function heatShow() {
       if (!heatPic) return;
       var url = heatUrl(), off = (heatView === 'gap' ? GAPKEY : HEATKEY).filter(function (x) { return heatOff[x[0]]; }).map(function (x) { var n = parseInt(x[0].slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
       var my = ++heatSeq;   // quick clicks: only the newest redraw is used
-      if (!off.length) { heatPic.setUrl(url); return; }
+      if (!off.length) { heatMask = null; heatPic.setUrl(url); return; }
       var im = new Image(); im.onload = function () {
         if (my !== heatSeq) return;
         var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
-        var d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-        for (var i = 0; i < p.length; i += 4) if (p[i + 3] && off.some(function (o) { return Math.abs(p[i] - o[0]) < 8 && Math.abs(p[i + 1] - o[1]) < 8 && Math.abs(p[i + 2] - o[2]) < 8; })) p[i + 3] = 0;   // < 8: the canvas rounds see-through colours a little
-        g.putImageData(d, 0, 0); heatPic.setUrl(c.toDataURL());
+        var d = g.getImageData(0, 0, c.width, c.height), p = d.data, bits = new Uint8Array(c.width * c.height);
+        for (var i = 0; i < p.length; i += 4) if (p[i + 3] && off.some(function (o) { return Math.abs(p[i] - o[0]) < 8 && Math.abs(p[i + 1] - o[1]) < 8 && Math.abs(p[i + 2] - o[2]) < 8; })) { p[i + 3] = 0; bits[i / 4] = 1; }   // < 8: the canvas rounds see-through colours a little
+        g.putImageData(d, 0, 0); heatMask = { w: c.width, h: c.height, bits: bits }; heatPic.setUrl(c.toDataURL());
       };
       im.src = url;
     }
     fetch('/api/geo/prospect', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return; heatRun = d;
-      heatPic = L.imageOverlay(heatUrl(), d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic);
+      heatPic = L.imageOverlay(heatUrl(), d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic); heatShow();
       heat.addLayer(L.rectangle(d.bounds, { pane: 'heat', color: '#800026', weight: 1, dashArray: '5 4', fill: false, interactive: false }));
     });
     function heatAt(ll) {
       if (!heatRun || !map.hasLayer(heat) || !L.latLngBounds(heatRun.bounds).contains(ll)) return false;
+      if (heatMask) {   // a square whose colour is unticked: say so instead of explaining it
+        var hb = L.latLngBounds(heatRun.bounds), hc = Math.floor((ll.lng - hb.getWest()) / (hb.getEast() - hb.getWest()) * heatMask.w), hr = Math.floor((hb.getNorth() - ll.lat) / (hb.getNorth() - hb.getSouth()) * heatMask.h);
+        if (heatMask.bits[hr * heatMask.w + hc]) { L.popup({ maxWidth: 260 }).setLatLng(ll).setContent('<div class="ob-pop">This square\'s colour is unticked in the legend. Tick it to see the square and why it scores.</div>').openOn(map); return true; }
+      }
       var lay = document.querySelector('#obmap .leaflet-control-layers'), wide = map.getSize().x > 900;   // keep the card clear of the legend (left) and the layer list (right)
       var pop = L.popup(wide ? { maxWidth: 340, autoPanPaddingTopLeft: [legend.getContainer().offsetWidth + 20, 10], autoPanPaddingBottomRight: [lay.offsetWidth + 20, 10] } : { maxWidth: 340 }).setLatLng(ll).setContent('Loading…').openOn(map);
       fetch('/api/geo/prospect/at?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5) + '&view=' + heatView, { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (c) {
@@ -288,7 +293,7 @@ else
       if (!map.hasLayer(heat)) heat.addTo(map);
       targets.show(heatView === 'gap');
     }); });
-    document.getElementById('ob-heat-key').addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; heatOff[c] = !e.target.checked; map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map); });
+    document.getElementById('ob-heat-key').addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; heatOff[c] = !e.target.checked; try { localStorage.setItem('ob-heat-off', JSON.stringify(Object.keys(heatOff).filter(function (k) { return heatOff[k]; }))); } catch (x) { } map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map); });
     map.on('overlayremove overlayadd', function (e) { if (e.layer === heat && heatView === 'gap') targets.show(e.type === 'overlayadd'); });   // the heat map tick turns the list off and on with it
     var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
     var seq = 0, timer = null;
