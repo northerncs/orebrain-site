@@ -125,6 +125,7 @@ else
   <script src="~/assets/ob-targets.js" asp-append-version="true"></script>
   <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
   <script src="~/assets/ob-box3d.js" asp-append-version="true"></script>
+  <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
   <script>
   (function () {
@@ -264,6 +265,7 @@ else
     var overlays = { 'Who holds what (claims by holder)': who, 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi,
       'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill,
       'Where to look – FIRST DRAFT (KL–LL belt)': heat };
+    if (window.obGold) overlays['Gold results (test data)'] = obGold(map, { renderer: canvas });   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
     bedrock.addTo(map); faults.addTo(map); mdi.addTo(map); drill.addTo(map);   // assessment areas start off (busy); one tick shows them
     // up to 900 px wide the layer list and the legend would cover each other: both fold into buttons, and opening one closes the other
     var narrow = window.matchMedia('(max-width:900px)'), legendBox;

@@ -209,6 +209,7 @@ OreBrain.Services.Terrain.Map(app);                      // /api/3d/*: the real 
 OreBrain.Services.Holders.Map(app);                      // /api/geo/holders: who holds what, all Ontario, one block per holder
 OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)
+OreBrain.Services.GoldTestLayer.Map(app);                // /api/gold/test (/map layer "Gold results (test data)": AI-read gold, IsTest, Development only)
 OreBrain.Services.Targets.Map(app);                      // /api/targets (strong geology, no recorded drilling: blocks ranked for the set that is on)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
