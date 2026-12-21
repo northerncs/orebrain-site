@@ -1,0 +1,338 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using NetTopologySuite.Geometries.Prepared;
+using NetTopologySuite.Index.Strtree;
+using NetTopologySuite.IO;
+using OreBrain.Data;
+
+namespace OreBrain.Services;
+
+/// <summary>
+/// The grading table (FIRST DRAFT, 2026-12-20; idea from kirklandgold.com's target weights): every metal showing in Ontario's mineral inventory scored
+/// out of 100 and given a letter. Data/Seed/grading-table.json holds the criteria, levels in words, standard weights, grade cut-offs and host-rock table.
+/// Build measures each spot once (0 to 1 per criterion, with the reason) into App_Data/grading.json.gz. Weights are applied when the list is read, so
+/// changing one needs no rebuild. Saved weights: App_Data/grading-weights.json; every save is also kept in grading-weights-history.jsonl.
+/// Grade and width (Services/GradeWidth.cs) exists only where reports have been read: elsewhere its value is -1 (NotRead) and the line is left out of that
+/// spot's total, so an unread spot is neither helped nor hurt.
+/// Stops (reserve, park, conservation reserve, withdrawn and unheld) never change the score: they take the spot off the normal list.
+/// Not graded: quarries, producing mines, and metals outside the five families. Admin only: the method is not for clients.
+/// </summary>
+public static class Grading
+{
+    const string Lio = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open03/MapServer/";
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(3) };
+    static readonly SemaphoreSlim Gate = new(1, 1);
+    static readonly object SaveGate = new();
+    static readonly GeometryFactory Gf = NetTopologySuite.NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
+    static readonly JsonSerializerOptions Js = new(JsonSerializerDefaults.Web);
+    public static readonly (string Key, string Name, string[] Metals)[] Families =
+    [
+        ("gold", "Gold", ["Gold"]), ("base", "Copper, zinc, lead (some with gold)", ["Copper", "Zinc", "Lead"]), ("nickel", "Nickel, platinum, palladium", ["Nickel", "Platinum", "Palladium"]),
+        ("silver", "Silver, cobalt", ["Silver", "Cobalt"]), ("lithium", "Lithium, cesium, tantalum", ["Lithium", "Cesium", "Tantalum", "Rubidium"]),
+    ];
+
+    public sealed class Level { public string Letter { get; set; } = ""; public double From { get; set; } }
+    public sealed class Criterion
+    {
+        public string Key { get; set; } = ""; public string Group { get; set; } = ""; public string Label { get; set; } = ""; public double Weight { get; set; }
+        public string Why { get; set; } = ""; public string Levels { get; set; } = ""; public string Source { get; set; } = "";
+    }
+    public sealed class Gap { public string Label { get; set; } = ""; public string Why { get; set; } = ""; }
+    public sealed class Table
+    {
+        public List<Level> Grades { get; set; } = []; public List<Criterion> Criteria { get; set; } = []; public List<Gap> Missing { get; set; } = [];
+        public Dictionary<string, Dictionary<string, double>> Rocks { get; set; } = [];
+    }
+    public sealed class Spot
+    {
+        public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Status { get; set; } = ""; public string Metals { get; set; } = ""; public string Family { get; set; } = "";
+        public string? Township { get; set; } public string? District { get; set; } public double Lat { get; set; } public double Lon { get; set; } public string? Link { get; set; }
+        public double[] V { get; set; } = []; public string[] Why { get; set; } = []; public string Holder { get; set; } = ""; public string Land { get; set; } = "";   // held / open / private / closed / unchecked
+        public string? Stop { get; set; } public string? Note { get; set; } public string? Report { get; set; } public int Page { get; set; }   // where the best gold interval is printed
+    }
+    public sealed class Book { public string Grades { get; set; } = ""; public DateTime BuiltUtc { get; set; } public DateTime HoldersUtc { get; set; } public string[] Keys { get; set; } = []; public List<Spot> Spots { get; set; } = []; }
+    sealed class Saved { public DateTime SavedUtc { get; set; } public string By { get; set; } = ""; public Dictionary<string, double> Weights { get; set; } = []; }
+
+    static string AppData(IWebHostEnvironment w, string f) => Path.Combine(w.ContentRootPath, "App_Data", f);
+
+    // ---------- the table ----------
+    public static Table Defaults(IWebHostEnvironment web) => JsonSerializer.Deserialize<Table>(File.ReadAllText(Path.Combine(web.ContentRootPath, "Data", "Seed", "grading-table.json")), Js)!;
+
+    public static (Table Table, string? Saved) Current(IWebHostEnvironment web)
+    {
+        var t = Defaults(web); var f = AppData(web, "grading-weights.json");
+        if (!File.Exists(f)) return (t, null);
+        var s = JsonSerializer.Deserialize<Saved>(File.ReadAllText(f), Js)!;
+        foreach (var c in t.Criteria) if (s.Weights.TryGetValue(c.Key, out var w)) c.Weight = w;
+        return (t, $"{s.SavedUtc:yyyy-MM-dd HH:mm} UTC");
+    }
+
+    /// <summary>Null when saved, else what was wrong. Weights need not add to 100: a score is the share of the total.</summary>
+    public static string? Save(IWebHostEnvironment web, Dictionary<string, double> weights, string by)
+    {
+        var keys = Defaults(web).Criteria.Select(c => c.Key).ToHashSet();
+        if (!keys.SetEquals(weights.Keys)) return "some weights were missing.";
+        if (weights.Values.Any(v => !double.IsFinite(v) || v < 0 || v > 100)) return "each weight must be between 0 and 100.";
+        if (weights.Values.Sum() <= 0) return "at least one weight must be above 0.";
+        lock (SaveGate)
+        {
+            var s = new Saved { SavedUtc = DateTime.UtcNow, By = by, Weights = weights };
+            File.AppendAllText(AppData(web, "grading-weights-history.jsonl"), JsonSerializer.Serialize(s, Js) + Environment.NewLine);
+            var f = AppData(web, "grading-weights.json");
+            File.WriteAllText(f + ".new", JsonSerializer.Serialize(s, Js)); File.Move(f + ".new", f, true);
+        }
+        return null;
+    }
+
+    // ---------- measuring ----------
+    static string? FamilyOf(string? primary)
+    {
+        var m = (primary ?? "").Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Any(string fam) => Families.First(f => f.Key == fam).Metals.Any(m.Contains);
+        return Any("lithium") ? "lithium" : m.Contains("Silver") && m.Contains("Cobalt") ? "silver" : Any("nickel") ? "nickel" : Any("base") ? "base" : Any("gold") ? "gold" : Any("silver") ? "silver" : null;
+    }
+    const double NotRead = -1;
+    static double Steps(int n) => n == 0 ? 0 : n == 1 ? .4 : n < 5 ? .7 : 1;
+    static string S(int n) => n == 1 ? "" : "s";
+    const double Ky = 111.2;
+    static double Kx(double lat) => 111.32 * Math.Cos(lat * Math.PI / 180);
+    static double Km(double lat1, double lon1, double lat2, double lon2) { double x = (lon1 - lon2) * Kx((lat1 + lat2) / 2), y = (lat1 - lat2) * Ky; return Math.Sqrt(x * x + y * y); }
+    static Envelope Box(double lat, double lon, double km) => new(lon - km / Kx(lat), lon + km / Kx(lat), lat - km / Ky, lat + km / Ky);
+
+    /// <summary>Km from a point to a shape's lines (a polygon counts by its edges, so a point inside is not at zero).</summary>
+    static double LineKm(Geometry g, double lat, double lon)
+    {
+        if (g is GeometryCollection gc) return gc.Geometries.Select(x => LineKm(x, lat, lon)).DefaultIfEmpty(99).Min();
+        if (g is Polygon p) return p.InteriorRings.Append(p.ExteriorRing).Min(r => LineKm(r, lat, lon));
+        if (g is not LineString l) return 99;
+        double best = double.MaxValue, kx = Kx(lat); var s = l.CoordinateSequence;
+        for (int i = 1; i < s.Count; i++)
+        {
+            double ax = (s.GetX(i - 1) - lon) * kx, ay = (s.GetY(i - 1) - lat) * Ky, dx = (s.GetX(i) - lon) * kx - ax, dy = (s.GetY(i) - lat) * Ky - ay, len = dx * dx + dy * dy;
+            double t = len == 0 ? 0 : Math.Clamp(-(ax * dx + ay * dy) / len, 0, 1), x = ax + t * dx, y = ay + t * dy;
+            best = Math.Min(best, x * x + y * y);
+        }
+        return Math.Sqrt(best);
+    }
+
+    public static async Task<string> BuildAsync(AppDbContext db, IWebHostEnvironment web, CancellationToken ct = default)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var t0 = DateTime.UtcNow; var table = Defaults(web);
+            var holderFile = AppData(web, "claim-holders.json.gz");
+            if (!File.Exists(holderFile)) throw new InvalidOperationException("build the holder map first.");
+
+            var mdi = (await db.MdiOccurrences.AsNoTracking().Select(m => new { m.MdiId, m.Name, m.Status, m.Primary, m.Township, m.District, m.Lat, m.Lon, m.InfoLink }).ToListAsync(ct))
+                .Select(m => (M: m, Fam: FamilyOf(m.Primary))).Where(x => x.Fam is not null && !(x.M.Status ?? "").Contains("Quarry") && x.M.Lat > 40 && x.M.Lon < -70).ToList();
+            var mdiTree = new STRtree<(string Id, string Fam, string Status, double Lat, double Lon)>();
+            foreach (var (m, fam) in mdi) mdiTree.Insert(new Envelope(new Coordinate(m.Lon, m.Lat)), (m.MdiId, fam!, m.Status ?? "", m.Lat, m.Lon));
+
+            var rock = new STRtree<(IPreparedGeometry P, Geometry G, string Grp)>();
+            foreach (var b in await db.OgsBedrocks.AsNoTracking().Select(x => new { x.Shape, x.Group, x.Strat }).ToListAsync(ct))
+                if (b.Shape is { IsEmpty: false } g) rock.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g), g, b.Group == "sediment" && b.Strat?.Contains("Cobalt Group", StringComparison.OrdinalIgnoreCase) == true ? "cobalt" : b.Group ?? "other"));
+            // (Cobalt Group cover is its own class: the same rule as Prospect.RockClass, keep the two alike)
+            var fault = new STRtree<Geometry>();
+            foreach (var g in await db.OgsFaults.AsNoTracking().Select(x => x.Shape).ToListAsync(ct)) if (g is { IsEmpty: false }) fault.Insert(g.EnvelopeInternal, g);
+            var holes = new STRtree<(double Lat, double Lon, double? Len, string El)>();
+            foreach (var d in await db.DrillHoles.AsNoTracking().Where(d => d.HoleType == null || !d.HoleType.StartsWith("Overburden")).Select(d => new { d.Lat, d.Lon, d.LengthM, d.Elements }).ToListAsync(ct))
+                holes.Insert(new Envelope(new Coordinate(d.Lon, d.Lat)), (d.Lat, d.Lon, d.LengthM, d.Elements ?? ""));
+            var files = new STRtree<(IPreparedGeometry P, string Work)>();
+            foreach (var a in await db.AssessmentFiles.AsNoTracking().Where(a => a.MaxLon - a.MinLon < 0.5).Select(a => new { a.Shape, a.WorkGroup }).ToListAsync(ct))
+                if (a.Shape is { IsEmpty: false } g) files.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g.IsValid ? g : g.Buffer(0)), a.WorkGroup ?? ""));
+
+            var held = new STRtree<(IPreparedGeometry P, string Name, string Type, int Pieces)>(); DateTime holdersUtc;
+            await using (var f = File.OpenRead(holderFile))
+            await using (var z = new GZipStream(f, CompressionMode.Decompress))
+            {
+                var b = (await JsonSerializer.DeserializeAsync<Holders.Book>(z, cancellationToken: ct))!; holdersUtc = b.BuiltUtc;
+                var rd = new WKBReader(NetTopologySuite.NtsGeometryServices.Instance);
+                foreach (var h in b.Holders)
+                    foreach (var k in h.Blocks) { var g = rd.Read(k.Wkb); held.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g), h.Name, h.Type, h.Pieces.Values.Sum())); }
+            }
+
+            var (cores, coreNote) = await GradeWidth.ReadAsync(db, web, ct);
+            var coreTree = new STRtree<GradeWidth.Hole>();
+            foreach (var h in cores) coreTree.Insert(new Envelope(new Coordinate(h.Lon, h.Lat)), h);
+
+            // ground nobody can have, read fresh from the province
+            var stops = new STRtree<(IPreparedGeometry P, string Kind, string Text)>(); int nStops = 0;
+            void Stop(Geometry? g, string kind, string text) { if (g is null || g.IsEmpty) return; stops.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g), kind, text)); nStops++; }
+            foreach (var (layer, field, kind, words) in new[] { (12, "OFFICIAL_NAME", "reserve", "First Nation reserve"), (4, "PROTECTED_AREA_NAME_ENG", "park", "Provincial park"), (2, "PROTECTED_AREA_NAME_ENG", "park", "Conservation reserve") })
+            {
+                var got = await LioAsync(layer, field, ct);
+                if (got.Count < 100) throw new InvalidOperationException($"the province's {words} layer answered with only {got.Count} areas; the old grades were kept.");
+                foreach (var (name, g) in got) Stop(g, kind, $"{words}: {name}");
+            }
+            var gone = await Mlas.QueryAsync(11, "ALIENATION_CLASS", "ALIENATION_CLASS IN ('Wsm','Wm','Nfp')", null, true, ct);
+            if (gone.Count < 1000) throw new InvalidOperationException("the province's withdrawn-land layer answered with too little; the old grades were kept.");
+            foreach (var (_, rings) in gone) Stop(Mlas.PolygonFromRings(rings), "withdrawn", "Withdrawn from staking");
+
+            var spots = new List<Spot>();
+            foreach (var (m, fam) in mdi.Where(x => x.M.Status != "Producing Mine"))
+            {
+                ct.ThrowIfCancellationRequested();
+                double lat = m.Lat, lon = m.Lon; var pt = Gf.CreatePoint(new Coordinate(lon, lat)); var here = pt.EnvelopeInternal; var metals = Families.First(f => f.Key == fam).Metals;
+                var v = new Dictionary<string, (double V, string Why)>();
+
+                var near = mdiTree.Query(Box(lat, lon, 10)).Where(x => x.Fam == fam && x.Id != m.MdiId).Select(x => (x.Status, Km: Km(lat, lon, x.Lat, x.Lon))).Where(x => x.Km <= 10).ToList();
+                int camp = near.Count(x => x.Km > 1 && x.Status is ("Producing Mine" or "Past Producing Mine" or "Deposit")), other = near.Count(x => x.Km is >= .25 and <= 2);
+                v["camp"] = (Steps(camp), camp == 0 ? "No mine or deposit of this kind 1 to 10 km away" : $"{camp} mine{S(camp)} or deposit{S(camp)} of this kind 1 to 10 km away");
+                v["stage"] = (m.Status switch { "Deposit" => 1, "Past Producing Mine" => .9, "Past Producing Mine (Low Tonnage)" => .75, "Prospect" => .6, "Occurrence" => .3, _ => .1 }, $"Listed by the province as: {m.Status}");
+                v["cluster"] = (Steps(other), other == 0 ? "No other showing of this kind within 2 km" : $"{other} other showing{S(other)} of this kind within 2 km");
+
+                var at = rock.Query(here).FirstOrDefault(x => x.P.Intersects(pt));
+                v["rock"] = at.Grp is null ? (0, "No bedrock mapped here") : (table.Rocks[fam!].GetValueOrDefault(at.Grp, .3), Prospect.RockNames.GetValueOrDefault(at.Grp, at.Grp));
+                double fk = fault.Query(Box(lat, lon, 2)).Select(g => LineKm(g, lat, lon)).DefaultIfEmpty(99).Min(), ck = at.G is null ? 99 : LineKm(at.G, lat, lon);
+                v["fault"] = (fk < .5 ? 1 : fk < 1 ? .7 : fk < 2 ? .4 : 0, fk < 2 ? $"{fk:0.0} km from a mapped fault" : "No mapped fault within 2 km");
+                v["contact"] = (ck < .25 ? 1 : ck < .75 ? .5 : 0, ck < .75 ? $"{ck * 1000:0} m from a rock contact" : "No rock contact within 750 m");
+
+                var dh = holes.Query(Box(lat, lon, .5)).Where(d => Km(lat, lon, d.Lat, d.Lon) <= .5).ToList();
+                int named = dh.Count(d => metals.Any(n => d.El.Contains(n, StringComparison.OrdinalIgnoreCase)));
+                v["drillmetal"] = (named == 0 ? 0 : named < 5 ? .6 : 1, dh.Count == 0 ? "No drill hole on record within 500 m" : $"{named} of {dh.Count} hole{S(dh.Count)} within 500 m name this metal");
+                double deep = dh.Where(d => d.Len is > 0 and < 5000).Select(d => d.Len!.Value).DefaultIfEmpty(0).Max();
+                v["room"] = dh.Count == 0 ? (.6, "No drill hole on record within 500 m") : deep == 0 ? (.6, "Drilled, but no hole length is on record")
+                    : (deep < 150 ? 1 : deep < 300 ? .8 : deep < 600 ? .4 : .1, $"Longest hole within 500 m is {deep:0} m");
+                // a real past mine was worked to depths the hole records do not show
+                if (m.Status == "Past Producing Mine" && v["room"].V > .4) v["room"] = (.4, $"{v["room"].Why}, but it was mined and the depth of the workings is not in our records");
+                var core = fam == "gold" ? coreTree.Query(Box(lat, lon, .5)).Where(h => Km(lat, lon, h.Lat, h.Lon) <= .5).OrderByDescending(h => h.Gm).ToList() : [];
+                var hit = core.FirstOrDefault();
+                // a miss counts only once three holes have been read; a hit counts from the first
+                v["grade"] = fam != "gold" ? (NotRead, "Only gold has been worked out so far") : hit is null ? (NotRead, "No drill results read here yet") : hit.Gm < 1 && core.Count < 3 ? (NotRead, $"Only {core.Count} hole{S(core.Count)} read here so far, nothing of note")
+                    : (hit.Gm >= 50 ? 1 : hit.Gm >= 20 ? .8 : hit.Gm >= 10 ? .6 : hit.Gm >= 5 ? .4 : hit.Gm >= 1 ? .2 : 0,
+                       string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). AI-read, not checked by a person"));
+                var work = files.Query(here).Where(x => x.P.Intersects(pt)).Select(x => x.Work).ToList();
+                var kinds = new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Where(k => work.Any(w => w.Contains(k))).Select(k => k.ToLowerInvariant()).ToList();
+                v["surveys"] = (kinds.Count / 4.0, work.Count == 0 ? "No assessment report covers the spot" : $"{work.Count} report{S(work.Count)} on file: {(kinds.Count == 0 ? "other work only" : string.Join(", ", kinds))}");
+
+                var who = held.Query(here).Where(x => x.P.Intersects(pt)).Select(x => (x.Name, x.Type, x.Pieces)).Distinct().OrderByDescending(x => x.Pieces).ToList();
+                // the private holders are one lump in the holder file, so a company in an overlap decides the points
+                var firm = who.FirstOrDefault(x => x.Type != "private");
+                v["gettable"] = who.Count == 0 ? (0, "") /* set by the land check below */ : firm.Name is null ? (.7, "Held by a private person")
+                    : (firm.Pieces <= 100 ? .8 : firm.Pieces <= 300 ? .5 : .2, $"{firm.Name} holds {firm.Pieces:N0} piece{S(firm.Pieces)} in Ontario");
+                var st = stops.Query(here).Where(x => x.P.Intersects(pt)).ToList();
+                var hard = st.Where(x => x.Kind is "reserve" or "park" || who.Count == 0).Select(x => x.Text).Distinct().ToList();
+                spots.Add(new Spot
+                {
+                    Id = m.MdiId, Name = m.Name ?? m.MdiId, Status = m.Status ?? "", Metals = m.Primary ?? "", Family = fam!, Township = m.Township, District = m.District, Lat = Math.Round(lat, 5), Lon = Math.Round(lon, 5), Link = m.InfoLink,
+                    Report = v["grade"].V >= 0 ? hit?.Report : null, Page = hit?.Page ?? 0,
+                    V = table.Criteria.Select(c => v[c.Key].V).ToArray(), Why = table.Criteria.Select(c => v[c.Key].Why).ToArray(),
+                    Holder = who.Count == 0 ? "" : string.Join(" and ", who.Select(x => x.Type == "private" ? "a private person" : x.Name).Distinct()), Land = who.Count == 0 ? "unchecked" : "held",
+                    Stop = hard.Count == 0 ? null : string.Join("; ", hard), Note = who.Count > 0 && st.Any(x => x.Kind == "withdrawn") ? "Held, but the land here is withdrawn from new staking"
+                        : who.Count == 0 && held.Query(Box(lat, lon, .3)).Where(x => LineKm(x.P.Geometry, lat, lon) <= .3).Select(x => x.Type == "private" ? "a private person" : x.Name).Distinct().ToList() is { Count: > 0 } by
+                        ? $"Title within 300 m is held by {string.Join(" and ", by)} (the province's point can be off by that much)" : null,
+                });
+            }
+
+            // No holder is not the same as free: ask the province's staking grid (layer 0) and private-land layer (20) at each such spot
+            int gi = table.Criteria.FindIndex(c => c.Key == "gettable"); var today = t0.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            await Parallel.ForEachAsync(spots.Where(s => s.Land == "unchecked"), new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, async (s, c) =>
+            {
+                var tiny = Box(s.Lat, s.Lon, .001); string holder; double pts;
+                try
+                {
+                    var land = (await Mlas.QueryAsync(20, "DISPOSITION_LEGAL_RIGHT_DESC", "1=1", tiny, false, c)).Select(x => Mlas.Str(x.Attr, "DISPOSITION_LEGAL_RIGHT_DESC")).ToList();
+                    var cells = await Mlas.QueryAsync(0, "CELL_STATUS_CODE,CELL_REOPENING_DATE", "1=1", tiny, false, c);
+                    (s.Land, holder, pts) = land.Contains("MSR") ? ("private", "Private land with its mining rights, owner not in our data", .4)
+                        : s.Stop is null && cells.Any(x => Mlas.Str(x.Attr, "CELL_STATUS_CODE") == "A" && string.CompareOrdinal(Mlas.Date(x.Attr, "CELL_REOPENING_DATE") ?? "", today) <= 0) ? ("open", "Open to stake", 1.0)
+                        : ("closed", "Not open to stake, no holder on our map", .2);
+                }
+                catch (Exception) when (!c.IsCancellationRequested) { holder = "No holder on our map, land status not checked"; pts = .2; }
+                s.Holder = holder; s.V[gi] = pts; s.Why[gi] = holder;
+            });
+            int blind = spots.Count(s => s.Land == "unchecked");
+            if (spots.Count < 1000) throw new InvalidOperationException("too few showings were found; the old grades were kept.");
+            var book = new Book { BuiltUtc = DateTime.UtcNow, HoldersUtc = holdersUtc, Grades = coreNote, Keys = table.Criteria.Select(c => c.Key).ToArray(), Spots = spots };
+            var path = AppData(web, "grading.json.gz");
+            await using (var f = File.Create(path + ".new"))
+            await using (var z = new GZipStream(f, CompressionLevel.Optimal)) await JsonSerializer.SerializeAsync(z, book, cancellationToken: ct);
+            File.Move(path + ".new", path, true);
+            return $"Graded {spots.Count:N0} spots in {(DateTime.UtcNow - t0).TotalSeconds:N0} s; {nStops:N0} closed areas checked, {spots.Count(s => s.Stop is not null):N0} spots stopped, {spots.Count(s => s.Report is not null):N0} with gold grades ({coreNote}), {spots.Count(s => s.Land == "open"):N0} open to stake{(blind > 0 ? $", {blind:N0} with land status not checked (the province did not answer)" : "")}.";
+        }
+        finally { Gate.Release(); }
+    }
+
+    static async Task<List<(string Name, Geometry? G)>> LioAsync(int layer, string field, CancellationToken ct)
+    {
+        for (int attempt = 1; ; attempt++)
+            try
+            {
+                var p = new Dictionary<string, string> { ["where"] = "1=1", ["outFields"] = field, ["returnGeometry"] = "true", ["outSR"] = "4326", ["geometryPrecision"] = "5", ["maxAllowableOffset"] = "0.0002", ["f"] = "json" };
+                using var res = await Http.PostAsync(Lio + layer + "/query", new FormUrlEncodedContent(p), ct); res.EnsureSuccessStatusCode();
+                var d = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!.AsObject();
+                if (d["error"] is { } e) throw new InvalidOperationException("Ontario land layer: " + e.ToJsonString());
+                if (d["exceededTransferLimit"]?.GetValue<bool>() == true) throw new InvalidOperationException("Ontario land layer: not every area was returned.");
+                return d["features"]!.AsArray().Select(f => (Mlas.Str(f!["attributes"]!.AsObject(), field),
+                    Mlas.PolygonFromRings((f["geometry"]?["rings"]?.AsArray() ?? []).Select(r => r!.AsArray().Select(q => new[] { (double)q![0]!, (double)q[1]! }).ToList()).ToList()))).ToList();
+            }
+            catch (Exception) when (attempt < 3 && !ct.IsCancellationRequested) { await Task.Delay(5000, ct); }
+    }
+
+    // ---------- reading ----------
+    static (DateTime Stamp, Book Book)? loaded;
+    public static async Task<Book?> LoadAsync(IWebHostEnvironment web)
+    {
+        var path = AppData(web, "grading.json.gz");
+        if (!File.Exists(path)) return null;
+        var stamp = File.GetLastWriteTimeUtc(path);
+        if (loaded is { } l && l.Stamp == stamp) return l.Book;
+        await using var f = File.OpenRead(path); await using var z = new GZipStream(f, CompressionMode.Decompress);
+        var b = (await JsonSerializer.DeserializeAsync<Book>(z))!; loaded = (stamp, b); return b;
+    }
+
+    static bool Known(Spot s) => s.Status is "Deposit" or "Past Producing Mine";
+    /// <summary>How often a known deposit or past mine beats an ordinary showing, ties counting half (50 = a coin toss).</summary>
+    static double? Beats(Book b, Func<Spot, double> score)
+    {
+        double yes = 0, no = 0, win = 0;
+        foreach (var g in b.Spots.Where(s => Known(s) || s.Status.EndsWith("Occurrence")).Select(s => (Yes: Known(s), V: Math.Round(score(s), 6))).Where(x => x.V >= 0).GroupBy(x => x.V).OrderBy(g => g.Key))
+        { int y = g.Count(x => x.Yes), n = g.Count() - y; win += y * (no + n / 2.0); yes += y; no += n; }
+        return yes == 0 || no == 0 ? null : Math.Round(100 * win / yes / no);
+    }
+
+    public static object List(Book b, Table t, string? family, string? land, string? q, int take)
+    {
+        var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
+        double Total(Spot s) => s.V.Select((v, i) => v < 0 ? 0 : w[i]).Sum();
+        double Part(Spot s, Func<string, bool> use)
+        {
+            double got = 0, of = 0;
+            for (int i = 0; i < s.V.Length; i++) if (s.V[i] >= 0 && use(b.Keys[i])) { got += s.V[i] * w[i]; of += w[i]; }
+            return of == 0 ? 0 : got / of * 100;
+        }
+        string Letter(double s) => t.Grades.OrderByDescending(g => g.From).First(g => Math.Round(s) >= g.From).Letter;
+        q = q?.Trim();
+
+        // one place, one row: records of the same metal family within 500 m sit under the best of them
+        var grid = new Dictionary<(string, int, int), List<(Spot S, int[] More)>>(); var rows = new List<(Spot S, double Sc, int[] More)>();
+        foreach (var (s, sc) in b.Spots.Where(s => (string.IsNullOrEmpty(family) || s.Family == family) && (land == "stopped") == (s.Stop is not null) && (land != "grades" || s.Report is not null)).Select(s => (S: s, Sc: Part(s, _ => true)))
+                     .OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal))
+        {
+            int cx = (int)Math.Floor(s.Lon * 100), cy = (int)Math.Floor(s.Lat * 100);
+            var into = (from i in new[] { -1, 0, 1 } from j in new[] { -1, 0, 1 } from o in grid.GetValueOrDefault((s.Family, cx + i, cy + j)) ?? [] where Km(s.Lat, s.Lon, o.S.Lat, o.S.Lon) <= .5 select o.More).FirstOrDefault();
+            if (into is not null) { into[0]++; continue; }
+            var more = new int[1]; rows.Add((s, sc, more));
+            if (!grid.TryGetValue((s.Family, cx, cy), out var cell)) grid[(s.Family, cx, cy)] = cell = [];
+            cell.Add((s, more));
+        }
+        var ranked = rows.Select((r, i) => (r.S, r.Sc, r.More, Rank: i + 1)).ToList();
+        var hit = ranked.Where(r => (land is not ("held" or "open" or "private" or "closed") || r.S.Land == land || land == "closed" && r.S.Land == "unchecked")
+            && (string.IsNullOrEmpty(q) || new[] { r.S.Name, r.S.Township, r.S.District, r.S.Holder, r.S.Id }.Any(x => x?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
+        return new
+        {
+            total = ranked.Count, matches = hit.Count, grades = t.Grades.Select(g => new { g.Letter, g.From, n = ranked.Count(r => Letter(r.Sc) == g.Letter) }),
+            check = b.Keys.Select((k, i) => new { key = k, beats = k == "stage" ? null : Beats(b, s => s.V[i]) }),
+            geology = Beats(b, s => Part(s, k => k is "rock" or "fault" or "contact")), untold = Beats(b, s => Part(s, k => k != "stage")),
+            spots = hit.Take(take).Select(r => new
+            {
+                rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page,
+                parts = r.S.V.Select((v, i) => new { key = b.Keys[i], points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
+            }),
+        };
+    }
+}

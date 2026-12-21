@@ -32,24 +32,24 @@ public static partial class PropertyFacts
 
     /// <summary>A lab's whole-sample ("metallic screen") result, read off its certificate and listed by hand in Data/Seed/whole-sample-assays.json: the AI
     /// readings can't be trusted to tell one (Baldwin's report calls its fine-part figure a metallic screen). Also = other figures on the certificate.</summary>
-    sealed record Whole(string Report, string Sample, string Hole, double Gpt, int Page, string? From = null, string? To = null, Other[]? Also = null);
-    sealed record Other(double Gpt, int Page, string Label);
+    internal sealed record Whole(string Report, string Sample, string Hole, double Gpt, int Page, string? From = null, string? To = null, Other[]? Also = null);
+    internal sealed record Other(double Gpt, int Page, string Label);
     /// <summary>Left off the cards, checked against the report: pages of another project, one lab standard by sample number, or (Gold) only the gold results of those
     /// pages. With Lat/Lon = a sample traced to that spot: left off only where the spot is outside the property. Data/Seed/card-exclusions.json.</summary>
-    sealed record Exclusion(string Report, string Why, int From = 0, int To = 0, string? Sample = null, bool Gold = false, double? Lat = null, double? Lon = null);
+    internal sealed record Exclusion(string Report, string Why, int From = 0, int To = 0, string? Sample = null, bool Gold = false, double? Lat = null, double? Lon = null);
     /// <summary>A lab's own standards and blanks, as the reader marked them: not rock from the ground, so never a gold result.</summary>
-    [GeneratedRegex(@"\bQC (certified |probable )?(standard|reference|control sample)|certified reference|probable standard|quality-control blank", RegexOptions.IgnoreCase)] private static partial Regex LabStandardNote();
-    [GeneratedRegex(@"^\s*(STD|STANDARD|BLANK)\b", RegexOptions.IgnoreCase)] private static partial Regex LabStandardName();
+    [GeneratedRegex(@"\bQC (certified |probable )?(standard|reference|control sample)|certified reference|probable standard|quality-control blank", RegexOptions.IgnoreCase)] internal static partial Regex LabStandardNote();
+    [GeneratedRegex(@"^\s*(STD|STANDARD|BLANK)\b", RegexOptions.IgnoreCase)] internal static partial Regex LabStandardName();
     [GeneratedRegex(@"\b[A-Z]{0,2}\d{4,}\b", RegexOptions.RightToLeft)] private static partial Regex SampleNumber();
-    static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>A value a second reader looked up on its page without being told ours (Data/Seed/checked-values.json). Drop = why it must not show; Value/Unit = a correction.</summary>
-    sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null);
+    internal sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null);
 
     const double OnGroundM = 25, EdgeShare = 0.05;   // a collar this close counts as on the ground; a work area with less than this share on it only touches the edge
 
     /// <summary>Finds a drill hole's company name inside a sample's name ("OM 83-54" in "83-54 / 1537"), never half a number ("1-22" in "1-2:2-7").</summary>
-    static Regex? HoleIn(string? hole)
+    internal static Regex? HoleIn(string? hole)
     {
         var parts = Regex.Matches(hole ?? "", @"[A-Za-z]+|\d+").Select(m => m.Value).ToList();
         if (parts.Count < 2 || !parts.Any(p => char.IsDigit(p[0])) || parts.Sum(p => p.Length) < 3) return null;
