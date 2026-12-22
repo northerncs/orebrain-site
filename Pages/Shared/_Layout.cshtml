@@ -89,5 +89,6 @@
 <script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
 @if (canDataRoom) { <script src="~/assets/kg-pdfview.js" asp-append-version="true" defer></script> }@* report PDFs in a pop-up, at the cited page (data-report / data-page links) *@
 @await RenderSectionAsync("Scripts", required: false)
+@if (canDataRoom) { <script src="~/assets/ob-rank-link.js" asp-append-version="true" defer></script> }@* right-click on /map: "Rank this spot" *@
 </body>
 </html>

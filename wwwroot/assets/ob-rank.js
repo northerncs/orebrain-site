@@ -47,14 +47,19 @@
 
     // ---------- headline ----------
     var r = d.rating;
-    h += '<div class="rk-head"><div class="rk-grade rk-g' + (r ? r.grade : 'N') + '"><b>' + (r ? r.grade : '–') + '</b><span>' + (r ? 'Top ' + r.top + '% of Ontario' : 'Not rated') + '</span></div><div class="rk-sum">';
+    h += '<div class="rk-head"><div class="rk-grade rk-g' + (r ? r.grade : 'N') + '"><b>' + (r ? r.grade : '–') + '</b><span>' + (r ? 'Top ' + r.top + '% of Ontario' : (d.geology.read && d.geology.read[0] ? 'Not graded · geology beats ' + Math.round(d.geology.read[0].pct) + '%' : 'Not rated')) + '</span></div><div class="rk-sum">';
     if (r) {
       h += '<p><b>' + (r.basis === 'on' ? 'Best record on this ground: ' : 'No graded record on the ground. Best within 1 km: ') + esc(r.record.name || 'a record named after a person') + '</b> (' + esc(STATUS[r.record.status] || r.record.status) +
         (r.record.primary ? ', ' + esc(r.record.primary) : '') + (r.basis === 'near' ? ', ' + r.record.km + ' km away' : '') + ').</p>';
       h += '<p>Grade <b>' + r.grade + '</b>, score ' + r.score + ' of 100 (potential ' + r.potential + ', practical ' + r.practical + '). Place <b>' + n(r.rank) + ' of ' + n(r.of) + '</b> graded mineral records in Ontario.</p>';
       h += '<p class="rk-note">The grade is our first-draft grading table, built ' + day(r.built) + ' from public records. It has not been reviewed by a geologist. ' +
         (r.basis === 'near' ? 'Because the record is next door, not on the ground, read it as a guide to the neighbourhood only.' : '') + '</p>';
-    } else h += '<p><b>No graded mineral record on this ground or within 1 km.</b> The rating table covers recorded showings, so this ground can\'t be ranked against them. The facts below still show what is on file.</p>';
+    } else {
+      var gr = d.geology.read && d.geology.read[0];
+      h += '<p><b>No graded mineral record on this ground or within 1 km</b>, so it gets no grade. ' + (gr ? 'On geology alone it looks best for <b>' + esc(gr.name.toLowerCase()) + '</b>: as good as or better than <b>' + gr.pct + '%</b> of Ontario\'s ' + n(gr.of) +
+        ' graded ' + esc(gr.name.toLowerCase()) + ' records on the same four lines (mines nearby, host rock, fault, rock contact).' : 'The facts below still show what is on file.') + '</p>' +
+        '<p class="rk-note">A geology-only reading is weaker than a grade: nothing has been found here on the public record, and most ground with good geology holds no deposit.</p>';
+    }
     h += '</div></div>';
     if (d.plus.length || d.minus.length) h += '<div class="rk-pm"><div class="rk-plus"><h4>In its favour</h4><ul>' + (d.plus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') +
       '</ul></div><div class="rk-minus"><h4>Against, or still unknown</h4><ul>' + (d.minus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') + '</ul></div></div>';
@@ -89,6 +94,10 @@
       return '<tr><td>' + esc(x.rock || '') + '</td><td>' + esc(x.name) + '</td><td class="num">' + x.pct + '%</td></tr>'; }).join('') + '</table>' : '<p>No bedrock mapped here in our copy.</p>';
     h += '<p>' + (!g.fault ? 'No mapped fault within 5 km.' : g.fault.m === 0 ? 'A mapped fault crosses the ground' + (g.fault.label ? ' (' + esc(g.fault.label) + ')' : '') + '.' : 'Nearest mapped fault: ' + n(g.fault.m) + ' m away' + (g.fault.label ? ' (' + esc(g.fault.label) + ')' : '') + '.') +
       ' <span class="rk-note">A map this scale shows only the larger rock units and faults.</span></p>';
+    if (g.read && g.read.length) h += '<p style="margin-top:12px"><b>Geology alone, by metal</b> <span class="rk-note">(the grading table\'s four geology lines at the best point on the ground, against every graded record of that metal in Ontario)</span></p>' +
+      '<table><tr><th>Metal family</th><th class="num">Score</th><th class="num">Better than</th><th>Best point and why</th></tr>' + g.read.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.score + '</td><td class="num">' + x.pct + '%</td><td>' + x.lat + ', ' + x.lon + '<br><span class="rk-note">' + esc(x.why.join('; ')) + '</span></td></tr>';
+      }).join('') + '</table>';
 
     // ---------- heat map ----------
     if (d.heat) {

@@ -361,6 +361,65 @@ public static class Grading
         return places;
     }
 
+    /// <summary>Geology-only reading of any ground (for "Rank my property" where no graded record is on or near it): the four lines that need no showing
+    /// (mines nearby, host rock, fault, rock contact), measured exactly as Build does, at the centre and up to 48 more points spread over the ground; the best
+    /// point per metal family is compared with the same four lines of every graded record of that family. Pct = share of those records that score lower.
+    /// It is not a grade: there is no showing, so the "what has been found" and "test results" lines are missing, and it says so.</summary>
+    public sealed record GeoRead(string Family, string Name, double Score, double Pct, int Of, double Lat, double Lon, string[] Why);
+    public static async Task<List<GeoRead>> GeologyAsync(AppDbContext db, IWebHostEnvironment web, Book b, Geometry ground, CancellationToken ct)
+    {
+        string[] keys = ["camp", "rock", "fault", "contact"];
+        var t = Current(web).Table;
+        var w = keys.ToDictionary(k => k, k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0);
+        if (w.Values.Sum() <= 0) return [];
+        var idx = keys.ToDictionary(k => k, k => Array.IndexOf(b.Keys, k));
+        if (idx.Values.Any(i => i < 0)) return [];
+
+        // points: the centre, then a grid over the ground (about 7 x 7), keeping those inside
+        var env = ground.EnvelopeInternal; var pts = new List<(double Lat, double Lon)> { (ground.InteriorPoint.Y, ground.InteriorPoint.X) };
+        for (int i = 0; i < 7; i++) for (int j = 0; j < 7; j++)
+        {
+            double lo = env.MinX + (i + .5) * env.Width / 7, la = env.MinY + (j + .5) * env.Height / 7;
+            if (ground.Contains(Gf.CreatePoint(new Coordinate(lo, la)))) pts.Add((la, lo));
+        }
+        var big = Box(env.Centre.Y, env.Centre.X, 0); big.ExpandToInclude(env); var k10 = big.Copy(); k10.ExpandBy(10 / Kx(env.Centre.Y), 10 / Ky); var k2 = big.Copy(); k2.ExpandBy(2 / Kx(env.Centre.Y), 2 / Ky);
+        var area = Mlas.Geographic(Gf.ToGeometry(k2)); var near = Mlas.Geographic(Gf.ToGeometry(big));   // SQL geography wants the outer ring counter-clockwise
+        var rocks = (await db.OgsBedrocks.AsNoTracking().Where(x => x.Shape != null && x.Shape.Intersects(near)).Select(x => new { x.Shape, x.Group, x.Strat }).ToListAsync(ct))
+            .Select(x => (P: PreparedGeometryFactory.Prepare(x.Shape!), G: x.Shape!, Grp: x.Group == "sediment" && x.Strat?.Contains("Cobalt Group", StringComparison.OrdinalIgnoreCase) == true ? "cobalt" : x.Group ?? "other")).ToList();
+        var faults = await db.OgsFaults.AsNoTracking().Where(x => x.Shape != null && x.Shape.Intersects(area)).Select(x => x.Shape!).ToListAsync(ct);
+        var mines = (await db.MdiOccurrences.AsNoTracking().Where(m => m.Lat >= k10.MinY && m.Lat <= k10.MaxY && m.Lon >= k10.MinX && m.Lon <= k10.MaxX
+                && (m.Status == "Producing Mine" || m.Status == "Past Producing Mine" || m.Status == "Deposit")).Select(m => new { m.Primary, m.Lat, m.Lon }).ToListAsync(ct))
+            .Select(m => (Fam: FamilyOf(m.Primary), m.Lat, m.Lon)).Where(m => m.Fam is not null).ToList();
+
+        var list = new List<GeoRead>();
+        foreach (var (fam, name, _) in Families)
+        {
+            (double Sc, double Lat, double Lon, string[] Why) best = (-1, 0, 0, []);
+            foreach (var (lat, lon) in pts)
+            {
+                var pt = Gf.CreatePoint(new Coordinate(lon, lat));
+                int camp = mines.Count(m => m.Fam == fam && Km(lat, lon, m.Lat, m.Lon) is > 1 and <= 10);
+                var at = rocks.FirstOrDefault(x => x.P.Intersects(pt));
+                double rv = at.Grp is null ? 0 : t.Rocks[fam].GetValueOrDefault(at.Grp, .3);
+                double fk = faults.Select(g => LineKm(g, lat, lon)).DefaultIfEmpty(99).Min(), ck = at.G is null ? 99 : LineKm(at.G, lat, lon);
+                var v = new Dictionary<string, (double V, string Why)>
+                {
+                    ["camp"] = (Steps(camp), camp == 0 ? "No mine or deposit of this kind 1 to 10 km away" : $"{camp} mine{S(camp)} or deposit{S(camp)} of this kind 1 to 10 km away"),
+                    ["rock"] = (rv, at.Grp is null ? "No bedrock mapped here" : Prospect.RockNames.GetValueOrDefault(at.Grp, at.Grp)),
+                    ["fault"] = (fk < .5 ? 1 : fk < 1 ? .7 : fk < 2 ? .4 : 0, fk < 2 ? $"{fk:0.0} km from a mapped fault" : "No mapped fault within 2 km"),
+                    ["contact"] = (ck < .25 ? 1 : ck < .75 ? .5 : 0, ck < .75 ? $"{ck * 1000:0} m from a rock contact" : "No rock contact within 750 m"),
+                };
+                var sc = keys.Sum(k => v[k].V * w[k]) / w.Values.Sum() * 100;
+                if (sc > best.Sc) best = (sc, lat, lon, keys.Select(k => v[k].Why).ToArray());
+            }
+            var theirs = b.Spots.Where(x => x.Family == fam && x.Stop is null).Select(x => keys.Sum(k => Math.Max(0, x.V[idx[k]]) * w[k]) / w.Values.Sum() * 100).ToList();
+            if (theirs.Count == 0 || best.Sc < 0) continue;
+            double lower = theirs.Count(x => x < best.Sc - 1e-9), same = theirs.Count(x => Math.Abs(x - best.Sc) <= 1e-9);
+            list.Add(new(fam, name, Math.Round(best.Sc), Math.Round(100 * (lower + same / 2) / theirs.Count, 1), theirs.Count, Math.Round(best.Lat, 5), Math.Round(best.Lon, 5), best.Why));
+        }
+        return list.OrderByDescending(x => x.Pct).ToList();
+    }
+
     public static object List(Book b, Table t, string? family, string? land, string? q, int take, string? by = null)
     {
         var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();

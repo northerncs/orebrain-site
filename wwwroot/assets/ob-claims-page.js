@@ -134,9 +134,10 @@
     fetch('/api/geo/holders/at?lat=' + e.latlng.lat.toFixed(6) + '&lon=' + e.latlng.lng.toFixed(6), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var t = d.pieces.map(function (p) {
         return '<div style="margin-bottom:4px"><b>' + esc(cap(p.kind) + ' ' + p.id) + '</b>' + (p.due ? ' · due ' + esc(p.due) : '') + (p.status && p.status !== 'Active' ? ' · ' + esc(p.status) : '') +
-          (/^surface/i.test(p.right) ? ' · surface rights only' : '') + '<br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></div>';
+          (/^surface/i.test(p.right) ? ' · surface rights only' : '') + ' · <a href="/map/rank?q=' + encodeURIComponent(p.id) + '">Rank it</a><br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></div>';
       }).join('');
-      pop.setContent(body(t || '<small>The province shows no claim at this exact spot today.</small>'));
+      var spot = '<div style="margin-top:4px"><a href="/map/rank?q=' + e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></div>';
+      pop.setContent(body((t || '<small>The province shows no claim at this exact spot today.</small>') + spot));
     }).catch(function () { pop.setContent(body('<small>The province\'s claims service did not answer. Try again in a minute.</small>')); });
   });
   map.on('baselayerchange', function () { blocks.setStyle(style); });

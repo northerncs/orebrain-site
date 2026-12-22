@@ -66,7 +66,12 @@ public static partial class RankProperty
             h.Response.Headers.CacheControl = "private, no-store";
             q = (q ?? "").Trim();
             if (q.Length is 0 or > 600) return Results.BadRequest(new { error = "Type one or more claim numbers, or a latitude and longitude." });
-            try { return Results.Json(await BuildAsync(q, Math.Clamp(r ?? 1, 0.25, MaxKm), db, env, app.Logger, ct)); }
+            var km = Math.Clamp(r ?? 1, 0.25, MaxKm);
+            // the same question within 30 minutes gets the same report (MLAS takes 20-60 s); "made" in the report says when it was built
+            var key = Regex.Replace(q.ToUpperInvariant(), @"\s+", " ") + "|" + (ParsePoint(q) is null ? "" : km.ToString(CultureInfo.InvariantCulture));
+            foreach (var old in Cache.Where(c => c.Value.At < DateTime.UtcNow.AddMinutes(-30)).Select(c => c.Key).ToList()) Cache.TryRemove(old, out _);
+            if (Cache.TryGetValue(key, out var hit)) return Results.Json(hit.Report);
+            try { var rep = await BuildAsync(q, km, db, env, app.Logger, ct); Cache[key] = (DateTime.UtcNow, rep); return Results.Json(rep); }
             catch (BadInput e) { return Results.BadRequest(new { error = e.Message }); }
             catch (Exception e) when (e is HttpRequestException || e is InvalidOperationException && e.Message.StartsWith("MLAS")) { app.Logger.LogWarning(e, "Rank my property: MLAS"); return Results.Json(new { error = "The province's claims service (MLAS) didn't answer. Try again in a minute." }, statusCode: 502); }
             catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { error = "The province's claims service (MLAS) took too long. Try again in a minute." }, statusCode: 504); }
@@ -74,6 +79,7 @@ public static partial class RankProperty
     }
 
     sealed class BadInput(string m) : Exception(m);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Report)> Cache = new();
 
     static async Task<object> BuildAsync(string q, double radiusKm, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct)
     {
@@ -136,6 +142,8 @@ public static partial class RankProperty
         var lead = graded.Where(g => g.x.Km == 0).OrderBy(g => g.P.Rank).FirstOrDefault();
         var basis = "on";
         if (lead.P is null) { lead = graded.Where(g => g.x.Km <= NearKm).OrderBy(g => g.P.Rank).FirstOrDefault(); basis = "near"; }
+        // geology alone, for every metal family: what the ground offers even where no showing is recorded
+        var geoRead = book is null ? [] : await Grading.GeologyAsync(db, env, book, ground, ct);
         object? rating = lead.P is null ? null : new
         {
             basis, grade = lead.P.Grade, score = lead.P.Score, potential = lead.P.Potential, practical = lead.P.Practical, rank = lead.P.Rank, of = lead.P.Of,
@@ -229,6 +237,7 @@ public static partial class RankProperty
         if (hc == 0 && onRecs.Count > 0) plus.Add("Showings on the ground but no drill hole on the public record there");
         else if (hc == 0) minus.Add("No drill hole on the public record on the ground");
         if (hc > 0 && ha > 0 && hc / (ha / 100) > 40) minus.Add($"Heavily drilled already ({hc:N0} holes, about {hc / (ha / 100):0} per km²)");
+        if (lead.P is null && geoRead.FirstOrDefault() is { Pct: >= 75 } gr) plus.Add($"Geology alone ranks in the top {Math.Max(1, 100 - gr.Pct):0}% of Ontario's graded {gr.Name.ToLowerInvariant()} records");
         if (heat is not null && CellCount(heat) > 0) { var b = (double)((dynamic)heat).best; if (b >= 90) plus.Add($"Heat map: best square in the top {Math.Max(0.1, 100 - b):0.#}% of its belt"); else if (b < 50) minus.Add("Heat map: below the middle of its belt"); }
         static int CellCount(object o) => (int)((dynamic)o).cells;
 
@@ -240,7 +249,8 @@ public static partial class RankProperty
             tenure = new { read = DateTime.UtcNow, pieces = pieces.Take(400).Select(p => p.Row), count = pieces.Count, outlines = pieces.Where(p => p.G is not null).Take(400).Select(p => new { p.Id, g = Rings(p.G!) }) },
             rating, plus, minus,
             records = new { on = records.Count(r => ((dynamic)r).on), list = records.Take(60), count = records.Count, graded = book?.BuiltUtc },
-            geology = new { rocks = rockRows, fault = nearestFault is null ? null : new { m = Math.Round(nearestFault.M), feature = nearestFault.Feature, type = nearestFault.Type, label = nearestFault.Label }, faults = faults.Count(f => f.M == 0) },
+            geology = new { rocks = rockRows, fault = nearestFault is null ? null : new { m = Math.Round(nearestFault.M), feature = nearestFault.Feature, type = nearestFault.Type, label = nearestFault.Label }, faults = faults.Count(f => f.M == 0),
+                read = geoRead.Select(g => new { g.Family, name = g.Name, g.Score, g.Pct, g.Of, top = Math.Max(1, Math.Round(100 - g.Pct)), g.Lat, g.Lon, why = g.Why }) },
             drilling = new { on = HoleSum(onHoles), near = HoleSum(nearHoles), dots = holeDots },
             work = new { files = files.Count, readCount = files.Count(f => f.Read), decades, kinds = work, recent },
             read,

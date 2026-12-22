@@ -105,4 +105,7 @@
   Tenure + holders asked live from MLAS (`Holders.PiecesAsync`, shared with `/api/geo/holders/at`; layer 25 is asked by id in chunks, because a box over it answers an error once it holds a few hundred rows). 20-60 s a report (MLAS).
   **The rating** = the best place on the grading table (`Grading.Places`, the Admin list's own ranking with no filter) among graded MDI records on the ground, else within 1 km (said so); letter, score, place of ~8,800 and the record's reasons in words, **never the weights**.
   Plus bedrock shares and nearest fault (SQL geography), MDI within 5 km, drill holes on / within 1 km, AFRI work areas, read results via `PropertyFacts.ReportsAsync` (the card's rules, shared), heat-map squares where the run reaches, and plain "in its favour / against" rules over those facts.
-  Prints to PDF from the browser. Not done: a geologist's review of the rating, AI reading on demand, ground with no graded record gets no letter.
+  Prints to PDF from the browser. Not done: a geologist's review of the rating, AI reading on demand.
+  - **Added the same day:** `Grading.GeologyAsync` = the four lines that need no showing (camp, rock, fault, contact; Build's own rules and weights) at the centre + up to 48 grid points, best point per metal family against
+    the same four lines of every graded record of that family ("geology beats N%"); headline for ground with no graded record (no letter), table under Geology always. Reports cached 30 min by query (`RankProperty.Cache`, in memory).
+    Ways in: right-click on /map (`ob-rank-link.js`, from `_Layout`), "Rank it" / "Rank 1 km round this spot" in the /claims pop-up (`ob-claims-page.js`).
