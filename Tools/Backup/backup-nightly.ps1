@@ -18,6 +18,7 @@ $day   = Get-Date -Format 'yyyyMMdd'
 $log   = Join-Path $dest 'backup.log'
 $ftpHost = '216.223.91.118'; $ftpDir = '/_backups/orebrain'
 New-Item -ItemType Directory -Force $dest | Out-Null
+try { Start-Transcript -Path (Join-Path $dest 'last-run.txt') -Force | Out-Null } catch {}
 function Log($m) { $line = "{0}  {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m; Add-Content -Path $log -Value $line -Encoding utf8; Write-Output $line }
 $bad = 0
 
@@ -85,8 +86,14 @@ if ($rc -ge 8) { $bad++; Log "FILES FAILED (robocopy $rc)" } else { Log "files o
 
 # 4. Off-PC: encrypted zip -> IIS server by FTP
 if (-not $SkipUpload) {
-    $ftp = [OB.Cred]::Get('orebrain-backup-ftp'); $zip = [OB.Cred]::Get('orebrain-backup-zip')
-    if (-not $ftp -or -not $zip) { Log "server upload skipped: saved credentials orebrain-backup-ftp / orebrain-backup-zip not made yet" }
+    # Secrets: D:\SQLBackups\orebrain\secrets\ftp.bin / zip.bin (made by backup-setup.ps1, DPAPI this computer), else Windows saved credentials.
+    Add-Type -AssemblyName System.Security
+    function Secret($n) { $f = Join-Path $dest "secrets\$n.bin"; if (Test-Path $f) { [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($f), $null, 'LocalMachine')) } }
+    $ftp = $null; $zip = $null
+    if ($p = Secret 'ftp') { $ftp = @('northerncs', $p) } else { $ftp = [OB.Cred]::Get('orebrain-backup-ftp') }
+    if ($p = Secret 'zip') { $zip = @('zip', $p) } else { $zip = [OB.Cred]::Get('orebrain-backup-zip') }
+    Remove-Variable p -ErrorAction SilentlyContinue
+    if (-not $ftp -or -not $zip) { Log "server upload skipped: run Tools\Backup\backup-setup.ps1 once to save the FTP password and zip passphrase" }
     else {
         $arch = Join-Path $env:TEMP "orebrain-backup-$day.7z"
         try {
