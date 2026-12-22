@@ -19,6 +19,9 @@ namespace OreBrain.Services;
 /// Grade and width (Services/GradeWidth.cs) exists only where reports have been read: elsewhere its value is -1 (NotRead) and the line is left out of that
 /// spot's total, so an unread spot is neither helped nor hurt.
 /// Stops (reserve, park, conservation reserve, withdrawn and unheld) never change the score: they take the spot off the normal list.
+/// Two scores: Potential (geology and evidence) and Practical (lines marked "score": "practical": room left, who holds the ground). The overall score uses both.
+/// Look-back test (2026-12-21): each spot is also measured as of LookYear (Then), from drill holes and reports dated before it and from camps known by then.
+/// Spots first drilled in or after LookYear that are now deposits or prospects are the "later discoveries"; Potential-as-of-then should rank them high.
 /// Not graded: quarries, producing mines, and metals outside the five families. Admin only: the method is not for clients.
 /// </summary>
 public static class Grading
@@ -39,7 +42,7 @@ public static class Grading
     public sealed class Criterion
     {
         public string Key { get; set; } = ""; public string Group { get; set; } = ""; public string Label { get; set; } = ""; public double Weight { get; set; }
-        public string Why { get; set; } = ""; public string Levels { get; set; } = ""; public string Source { get; set; } = "";
+        public string Score { get; set; } = "potential"; public string Why { get; set; } = ""; public string Levels { get; set; } = ""; public string Source { get; set; } = "";
     }
     public sealed class Gap { public string Label { get; set; } = ""; public string Why { get; set; } = ""; }
     public sealed class Table
@@ -53,8 +56,9 @@ public static class Grading
         public string? Township { get; set; } public string? District { get; set; } public double Lat { get; set; } public double Lon { get; set; } public string? Link { get; set; }
         public double[] V { get; set; } = []; public string[] Why { get; set; } = []; public string Holder { get; set; } = ""; public string Land { get; set; } = "";   // held / open / private / closed / unchecked
         public string? Stop { get; set; } public string? Note { get; set; } public string? Report { get; set; } public int Page { get; set; }   // where the best gold interval is printed
+        public double[]? Then { get; set; } public int? First { get; set; }   // measured as of the look-back year; year of the first dated drill hole within 500 m
     }
-    public sealed class Book { public string Grades { get; set; } = ""; public DateTime BuiltUtc { get; set; } public DateTime HoldersUtc { get; set; } public string[] Keys { get; set; } = []; public List<Spot> Spots { get; set; } = []; }
+    public sealed class Book { public int LookYear { get; set; } public string Grades { get; set; } = ""; public DateTime BuiltUtc { get; set; } public DateTime HoldersUtc { get; set; } public string[] Keys { get; set; } = []; public List<Spot> Spots { get; set; } = []; }
     sealed class Saved { public DateTime SavedUtc { get; set; } public string By { get; set; } = ""; public Dictionary<string, double> Weights { get; set; } = []; }
 
     static string AppData(IWebHostEnvironment w, string f) => Path.Combine(w.ContentRootPath, "App_Data", f);
@@ -96,6 +100,7 @@ public static class Grading
         return Any("lithium") ? "lithium" : m.Contains("Silver") && m.Contains("Cobalt") ? "silver" : Any("nickel") ? "nickel" : Any("base") ? "base" : Any("gold") ? "gold" : Any("silver") ? "silver" : null;
     }
     const double NotRead = -1;
+    public const int LookYear = 2000;
     static double Steps(int n) => n == 0 ? 0 : n == 1 ? .4 : n < 5 ? .7 : 1;
     static string S(int n) => n == 1 ? "" : "s";
     const double Ky = 111.2;
@@ -139,12 +144,12 @@ public static class Grading
             // (Cobalt Group cover is its own class: the same rule as Prospect.RockClass, keep the two alike)
             var fault = new STRtree<Geometry>();
             foreach (var g in await db.OgsFaults.AsNoTracking().Select(x => x.Shape).ToListAsync(ct)) if (g is { IsEmpty: false }) fault.Insert(g.EnvelopeInternal, g);
-            var holes = new STRtree<(double Lat, double Lon, double? Len, string El)>();
-            foreach (var d in await db.DrillHoles.AsNoTracking().Where(d => d.HoleType == null || !d.HoleType.StartsWith("Overburden")).Select(d => new { d.Lat, d.Lon, d.LengthM, d.Elements }).ToListAsync(ct))
-                holes.Insert(new Envelope(new Coordinate(d.Lon, d.Lat)), (d.Lat, d.Lon, d.LengthM, d.Elements ?? ""));
-            var files = new STRtree<(IPreparedGeometry P, string Work)>();
-            foreach (var a in await db.AssessmentFiles.AsNoTracking().Where(a => a.MaxLon - a.MinLon < 0.5).Select(a => new { a.Shape, a.WorkGroup }).ToListAsync(ct))
-                if (a.Shape is { IsEmpty: false } g) files.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g.IsValid ? g : g.Buffer(0)), a.WorkGroup ?? ""));
+            var holes = new STRtree<(double Lat, double Lon, double? Len, string El, int? Year)>();
+            foreach (var d in await db.DrillHoles.AsNoTracking().Where(d => d.HoleType == null || !d.HoleType.StartsWith("Overburden")).Select(d => new { d.Lat, d.Lon, d.LengthM, d.Elements, d.Year }).ToListAsync(ct))
+                holes.Insert(new Envelope(new Coordinate(d.Lon, d.Lat)), (d.Lat, d.Lon, d.LengthM, d.Elements ?? "", d.Year is > 1900 and < 2100 ? d.Year : null));
+            var files = new STRtree<(IPreparedGeometry P, string Work, int? Year)>();
+            foreach (var a in await db.AssessmentFiles.AsNoTracking().Where(a => a.MaxLon - a.MinLon < 0.5).Select(a => new { a.Shape, a.WorkGroup, Year = a.YearTo ?? a.YearFrom }).ToListAsync(ct))
+                if (a.Shape is { IsEmpty: false } g) files.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g.IsValid ? g : g.Buffer(0)), a.WorkGroup ?? "", a.Year));
 
             var held = new STRtree<(IPreparedGeometry P, string Name, string Type, int Pieces)>(); DateTime holdersUtc;
             await using (var f = File.OpenRead(holderFile))
@@ -173,6 +178,11 @@ public static class Grading
             if (gone.Count < 1000) throw new InvalidOperationException("the province's withdrawn-land layer answered with too little; the old grades were kept.");
             foreach (var (_, rings) in gone) Stop(Mlas.PolygonFromRings(rings), "withdrawn", "Withdrawn from staking");
 
+            // when each record was first drilled: a deposit first drilled after the look-back year was not known as one then
+            int? FirstHole(double la, double lo) => holes.Query(Box(la, lo, .5)).Where(d => d.Year is not null && Km(la, lo, d.Lat, d.Lon) <= .5).Select(d => d.Year).Min();
+            var first = mdi.ToDictionary(x => x.M.MdiId, x => FirstHole(x.M.Lat, x.M.Lon));
+            bool KnownThen(string id, string status) => status.StartsWith("Past Producing") || status == "Producing Mine" || first.GetValueOrDefault(id) is not { } y || y < LookYear;   // never drilled: no sign it is new
+
             var spots = new List<Spot>();
             foreach (var (m, fam) in mdi.Where(x => x.M.Status != "Producing Mine"))
             {
@@ -180,7 +190,7 @@ public static class Grading
                 double lat = m.Lat, lon = m.Lon; var pt = Gf.CreatePoint(new Coordinate(lon, lat)); var here = pt.EnvelopeInternal; var metals = Families.First(f => f.Key == fam).Metals;
                 var v = new Dictionary<string, (double V, string Why)>();
 
-                var near = mdiTree.Query(Box(lat, lon, 10)).Where(x => x.Fam == fam && x.Id != m.MdiId).Select(x => (x.Status, Km: Km(lat, lon, x.Lat, x.Lon))).Where(x => x.Km <= 10).ToList();
+                var near = mdiTree.Query(Box(lat, lon, 10)).Where(x => x.Fam == fam && x.Id != m.MdiId).Select(x => (x.Id, x.Status, Km: Km(lat, lon, x.Lat, x.Lon))).Where(x => x.Km <= 10).ToList();
                 int camp = near.Count(x => x.Km > 1 && x.Status is ("Producing Mine" or "Past Producing Mine" or "Deposit")), other = near.Count(x => x.Km is >= .25 and <= 2);
                 v["camp"] = (Steps(camp), camp == 0 ? "No mine or deposit of this kind 1 to 10 km away" : $"{camp} mine{S(camp)} or deposit{S(camp)} of this kind 1 to 10 km away");
                 v["stage"] = (m.Status switch { "Deposit" => 1, "Past Producing Mine" => .9, "Past Producing Mine (Low Tonnage)" => .75, "Prospect" => .6, "Occurrence" => .3, _ => .1 }, $"Listed by the province as: {m.Status}");
@@ -206,9 +216,20 @@ public static class Grading
                 v["grade"] = fam != "gold" ? (NotRead, "Only gold has been worked out so far") : hit is null ? (NotRead, "No drill results read here yet") : hit.Gm < 1 && core.Count < 3 ? (NotRead, $"Only {core.Count} hole{S(core.Count)} read here so far, nothing of note")
                     : (hit.Gm >= 50 ? 1 : hit.Gm >= 20 ? .8 : hit.Gm >= 10 ? .6 : hit.Gm >= 5 ? .4 : hit.Gm >= 1 ? .2 : 0,
                        string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). AI-read, not checked by a person"));
-                var work = files.Query(here).Where(x => x.P.Intersects(pt)).Select(x => x.Work).ToList();
+                var cover = files.Query(here).Where(x => x.P.Intersects(pt)).ToList(); var work = cover.Select(x => x.Work).ToList();
+                double Kinds(IEnumerable<string> ws) => new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Count(k => ws.Any(w => w.Contains(k))) / 4.0;
                 var kinds = new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Where(k => work.Any(w => w.Contains(k))).Select(k => k.ToLowerInvariant()).ToList();
                 v["surveys"] = (kinds.Count / 4.0, work.Count == 0 ? "No assessment report covers the spot" : $"{work.Count} report{S(work.Count)} on file: {(kinds.Count == 0 ? "other work only" : string.Join(", ", kinds))}");
+
+                // the same spot as it stood before the look-back year: only holes and reports dated before it, only camps known by then
+                var then = v.ToDictionary(x => x.Key, x => x.Value.V);
+                var old = dh.Where(d => d.Year < LookYear).ToList(); int oldNamed = old.Count(d => metals.Any(n => d.El.Contains(n, StringComparison.OrdinalIgnoreCase)));
+                double oldDeep = old.Where(d => d.Len is > 0 and < 5000).Select(d => d.Len!.Value).DefaultIfEmpty(0).Max();
+                then["camp"] = Steps(near.Count(x => x.Km > 1 && x.Status is ("Producing Mine" or "Past Producing Mine" or "Deposit") && KnownThen(x.Id, x.Status)));
+                then["drillmetal"] = oldNamed == 0 ? 0 : oldNamed < 5 ? .6 : 1;
+                then["room"] = old.Count == 0 || oldDeep == 0 ? .6 : oldDeep < 150 ? 1 : oldDeep < 300 ? .8 : oldDeep < 600 ? .4 : .1;
+                then["surveys"] = Kinds(cover.Where(x => x.Year < LookYear).Select(x => x.Work));
+                then["stage"] = then["grade"] = then["gettable"] = NotRead;   // the answer, too few reports, and today's title
 
                 var who = held.Query(here).Where(x => x.P.Intersects(pt)).Select(x => (x.Name, x.Type, x.Pieces)).Distinct().OrderByDescending(x => x.Pieces).ToList();
                 // the private holders are one lump in the holder file, so a company in an overlap decides the points
@@ -221,7 +242,7 @@ public static class Grading
                 {
                     Id = m.MdiId, Name = m.Name ?? m.MdiId, Status = m.Status ?? "", Metals = m.Primary ?? "", Family = fam!, Township = m.Township, District = m.District, Lat = Math.Round(lat, 5), Lon = Math.Round(lon, 5), Link = m.InfoLink,
                     Report = v["grade"].V >= 0 ? hit?.Report : null, Page = hit?.Page ?? 0,
-                    V = table.Criteria.Select(c => v[c.Key].V).ToArray(), Why = table.Criteria.Select(c => v[c.Key].Why).ToArray(),
+                    V = table.Criteria.Select(c => v[c.Key].V).ToArray(), Then = table.Criteria.Select(c => then[c.Key]).ToArray(), First = dh.Where(d => d.Year is not null).Select(d => d.Year).Min(), Why = table.Criteria.Select(c => v[c.Key].Why).ToArray(),
                     Holder = who.Count == 0 ? "" : string.Join(" and ", who.Select(x => x.Type == "private" ? "a private person" : x.Name).Distinct()), Land = who.Count == 0 ? "unchecked" : "held",
                     Stop = hard.Count == 0 ? null : string.Join("; ", hard), Note = who.Count > 0 && st.Any(x => x.Kind == "withdrawn") ? "Held, but the land here is withdrawn from new staking"
                         : who.Count == 0 && held.Query(Box(lat, lon, .3)).Where(x => LineKm(x.P.Geometry, lat, lon) <= .3).Select(x => x.Type == "private" ? "a private person" : x.Name).Distinct().ToList() is { Count: > 0 } by
@@ -247,7 +268,7 @@ public static class Grading
             });
             int blind = spots.Count(s => s.Land == "unchecked");
             if (spots.Count < 1000) throw new InvalidOperationException("too few showings were found; the old grades were kept.");
-            var book = new Book { BuiltUtc = DateTime.UtcNow, HoldersUtc = holdersUtc, Grades = coreNote, Keys = table.Criteria.Select(c => c.Key).ToArray(), Spots = spots };
+            var book = new Book { LookYear = LookYear, BuiltUtc = DateTime.UtcNow, HoldersUtc = holdersUtc, Grades = coreNote, Keys = table.Criteria.Select(c => c.Key).ToArray(), Spots = spots };
             var path = AppData(web, "grading.json.gz");
             await using (var f = File.Create(path + ".new"))
             await using (var z = new GZipStream(f, CompressionLevel.Optimal)) await JsonSerializer.SerializeAsync(z, book, cancellationToken: ct);
@@ -287,30 +308,35 @@ public static class Grading
 
     static bool Known(Spot s) => s.Status is "Deposit" or "Past Producing Mine";
     /// <summary>How often a known deposit or past mine beats an ordinary showing, ties counting half (50 = a coin toss).</summary>
-    static double? Beats(Book b, Func<Spot, double> score)
+    static double? Beats(Book b, Func<Spot, double> score) => Auc(b.Spots.Where(s => Known(s) || s.Status.EndsWith("Occurrence")).Select(s => (Known(s), score(s))));
+    /// <summary>How often a "yes" scores above a "no", ties counting half; values below 0 (not measured) left out.</summary>
+    static double? Auc(IEnumerable<(bool Yes, double V)> xs)
     {
         double yes = 0, no = 0, win = 0;
-        foreach (var g in b.Spots.Where(s => Known(s) || s.Status.EndsWith("Occurrence")).Select(s => (Yes: Known(s), V: Math.Round(score(s), 6))).Where(x => x.V >= 0).GroupBy(x => x.V).OrderBy(g => g.Key))
+        foreach (var g in xs.Select(x => (x.Yes, V: Math.Round(x.V, 6))).Where(x => x.V >= 0).GroupBy(x => x.V).OrderBy(g => g.Key))
         { int y = g.Count(x => x.Yes), n = g.Count() - y; win += y * (no + n / 2.0); yes += y; no += n; }
         return yes == 0 || no == 0 ? null : Math.Round(100 * win / yes / no);
     }
 
-    public static object List(Book b, Table t, string? family, string? land, string? q, int take)
+    public static object List(Book b, Table t, string? family, string? land, string? q, int take, string? by = null)
     {
         var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
+        bool Pot(string k) => (t.Criteria.FirstOrDefault(c => c.Key == k)?.Score ?? "potential") != "practical";
         double Total(Spot s) => s.V.Select((v, i) => v < 0 ? 0 : w[i]).Sum();
-        double Part(Spot s, Func<string, bool> use)
+        double PartOf(double[] vs, Func<string, bool> use)
         {
             double got = 0, of = 0;
-            for (int i = 0; i < s.V.Length; i++) if (s.V[i] >= 0 && use(b.Keys[i])) { got += s.V[i] * w[i]; of += w[i]; }
+            for (int i = 0; i < vs.Length; i++) if (vs[i] >= 0 && use(b.Keys[i])) { got += vs[i] * w[i]; of += w[i]; }
             return of == 0 ? 0 : got / of * 100;
         }
+        double Part(Spot s, Func<string, bool> use) => PartOf(s.V, use);
+        Func<string, bool> sortBy = by == "potential" ? Pot : by == "practical" ? k => !Pot(k) : _ => true;
         string Letter(double s) => t.Grades.OrderByDescending(g => g.From).First(g => Math.Round(s) >= g.From).Letter;
         q = q?.Trim();
 
         // one place, one row: records of the same metal family within 500 m sit under the best of them
         var grid = new Dictionary<(string, int, int), List<(Spot S, int[] More)>>(); var rows = new List<(Spot S, double Sc, int[] More)>();
-        foreach (var (s, sc) in b.Spots.Where(s => (string.IsNullOrEmpty(family) || s.Family == family) && (land == "stopped") == (s.Stop is not null) && (land != "grades" || s.Report is not null)).Select(s => (S: s, Sc: Part(s, _ => true)))
+        foreach (var (s, sc) in b.Spots.Where(s => (string.IsNullOrEmpty(family) || s.Family == family) && (land == "stopped") == (s.Stop is not null) && (land != "grades" || s.Report is not null)).Select(s => (S: s, Sc: Part(s, sortBy)))
                      .OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal))
         {
             int cx = (int)Math.Floor(s.Lon * 100), cy = (int)Math.Floor(s.Lat * 100);
@@ -323,14 +349,31 @@ public static class Grading
         var ranked = rows.Select((r, i) => (r.S, r.Sc, r.More, Rank: i + 1)).ToList();
         var hit = ranked.Where(r => (land is not ("held" or "open" or "private" or "closed") || r.S.Land == land || land == "closed" && r.S.Land == "unchecked")
             && (string.IsNullOrEmpty(q) || new[] { r.S.Name, r.S.Township, r.S.District, r.S.Holder, r.S.Id }.Any(x => x?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
+        // look-back: as of LookYear, did Potential put the later discoveries near the top?
+        object? look = null;
+        var pop = b.LookYear == 0 ? [] : b.Spots.Where(s => s.Then is not null && (s.First is null || s.First >= b.LookYear) && (string.IsNullOrEmpty(family) || s.Family == family)
+                && (s.Status is "Deposit" or "Prospect" && s.First is not null || s.Status.EndsWith("Occurrence")))
+            .Select(s => (S: s, Yes: s.Status is "Deposit" or "Prospect" && s.First is not null, Sc: PartOf(s.Then!, Pot))).OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal).ToList();
+        int found = pop.Count(x => x.Yes);
+        if (found > 0 && found < pop.Count)
+        {
+            double In(double share) => Math.Round(100.0 * pop.Take((int)Math.Ceiling(pop.Count * share)).Count(x => x.Yes) / found);
+            look = new
+            {
+                year = b.LookYear, spots = pop.Count, found, beats = Auc(pop.Select(x => (x.Yes, x.Sc))), top10 = In(.1), top25 = In(.25),
+                lines = b.Keys.Select((k, i) => new { key = k, beats = Pot(k) ? Auc(pop.Select(x => (x.Yes, x.S.Then![i]))) : null }),
+                best = pop.Select((x, i) => (x, i)).Where(p => p.x.Yes).Take(5).Select(p => new { p.x.S.Name, p.x.S.Status, first = p.x.S.First, place = Math.Round(100.0 * (p.i + 1) / pop.Count, 1) }),
+            };
+        }
         return new
         {
+            look, by = by is "potential" or "practical" ? by : "total",
             total = ranked.Count, matches = hit.Count, grades = t.Grades.Select(g => new { g.Letter, g.From, n = ranked.Count(r => Letter(r.Sc) == g.Letter) }),
             check = b.Keys.Select((k, i) => new { key = k, beats = k == "stage" ? null : Beats(b, s => s.V[i]) }),
             geology = Beats(b, s => Part(s, k => k is "rock" or "fault" or "contact")), untold = Beats(b, s => Part(s, k => k != "stage")),
             spots = hit.Take(take).Select(r => new
             {
-                rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page,
+                rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), potential = Math.Round(Part(r.S, Pot)), practical = Math.Round(Part(r.S, k => !Pot(k))), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page,
                 parts = r.S.V.Select((v, i) => new { key = b.Keys[i], points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
             }),
         };

@@ -30,10 +30,10 @@
     { "key": "surveys", "group": "4. Test results so far", "label": "Ground surveys on file", "weight": 5,
       "why": "Past work can be reused, which makes the next step cheaper. It does not say what the surveys found.",
       "levels": "25% for each kind filed over the spot: geology, geochemistry, geophysics, drilling", "source": "Assessment file index (AFRI)" },
-    { "key": "room", "group": "4. Test results so far", "label": "Room left to find more", "weight": 10,
+    { "key": "room", "score": "practical", "group": "4. Test results so far", "label": "Room left to find more", "weight": 10,
       "why": "Ground drilled only near surface is still open below. Deeply drilled ground has had its chance.",
       "levels": "Longest hole within 500 m: under 150 m 100%, under 300 m 80%, no recorded hole 60%, under 600 m 40%, longer 10%. A past mine gets 40% at most", "source": "Ontario drill hole database" },
-    { "key": "gettable", "group": "5. Could you get it?", "label": "Who holds the ground", "weight": 10,
+    { "key": "gettable", "score": "practical", "group": "5. Could you get it?", "label": "Who holds the ground", "weight": 10,
       "why": "A good spot only counts if a deal is possible.",
       "levels": "Open to stake 100%, company with 100 pieces or fewer 80%, private person 70%, company with 101 to 300 pieces 50%, private land with mining rights 40%, bigger company or not open 20%", "source": "MLAS claims, staking grid and private land" }
   ],

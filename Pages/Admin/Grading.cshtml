@@ -23,7 +23,7 @@
 
   <form method="post" asp-page-handler="Save" id="gr-form">
     <div class="tablewrap"><table class="grid" style="width:100%">
-      <thead><tr><th>What we look at</th><th>Weight</th><th>How points are given</th><th>Does it work?</th></tr></thead>
+      <thead><tr><th>What we look at</th><th>Weight</th><th>How points are given</th><th>Finds later discoveries?</th></tr></thead>
       <tbody>
       @foreach (var g in Model.Table.Criteria.GroupBy(c => c.Group))
       {
@@ -31,7 +31,7 @@
         foreach (var c in g)
         {
           <tr>
-            <td><b>@c.Label</b><br><small class="muted">@c.Why</small></td>
+            <td><b>@c.Label</b>@if (c.Score == "practical") { <span class="tag">Practical</span> }<br><small class="muted">@c.Why</small></td>
             <td><input class="gr-n" type="number" min="0" max="100" step="any" required name="weights[@c.Key]" data-k="@c.Key" data-std="@Model.Standard[c.Key].ToString(CultureInfo.InvariantCulture)" value="@c.Weight.ToString(CultureInfo.InvariantCulture)" aria-label="Weight for @c.Label"></td>
             <td>@c.Levels<br><small class="muted">@c.Source</small></td>
             <td data-check="@c.Key">–</td>
@@ -41,7 +41,11 @@
       <tr><td><b>Total</b></td><td class="gr-r"><b id="gr-sum"></b></td><td colspan="2"><small class="muted">Need not be 100. A score is the share of the lines that could be scored at that spot.</small></td></tr>
       </tbody>
     </table></div>
-    <p class="muted">"Does it work?" is how often a known deposit or past mine beats an ordinary showing on that line alone. 50% is a coin toss. Known mines also get more drilling and reports, so the drilling and survey lines look better than they are. "Room left" and "Who holds the ground" score low here on purpose: known mines are already drilled and held.</p>
+    <p class="muted">Two scores: <b>Potential</b> (geology and evidence) and <b>Practical</b> (lines marked Practical: room left, who holds the ground). The overall score uses both.
+      "Finds later discoveries?" is a look-back test: every spot is scored again using only drill holes and reports dated before @Grading.LookYear and camps known by then.
+      Spots first drilled in @Grading.LookYear or later that are now deposits or prospects are the later discoveries; the figure is how often one of them beat an ordinary showing on that line alone, as of @Grading.LookYear. 50% is a coin toss.
+      Showings close by and the rock map are not dated, so they may know a little more than anyone did then.</p>
+    <p id="gr-look" role="status"></p>
     <p><button class="btn gold" type="submit">Save weights</button> <button class="btn" type="button" id="gr-std">Put back the standard weights</button>
       <small class="muted" id="gr-try" role="status">@(Model.Saved is null ? "Using the standard weights." : $"Weights saved {Model.Saved}.")</small></p>
   </form>
@@ -58,12 +62,13 @@
     <div class="gr-f">
       <label>Metal<select id="gr-family"><option value="">All</option>@foreach (var f in Grading.Families) { <option value="@f.Key">@f.Name</option> }</select></label>
       <label>Ground<select id="gr-land"><option value="">All but stopped</option><option value="open">Open to stake</option><option value="held">Held</option><option value="grades">With gold grades read</option><option value="private">Private land with mining rights</option><option value="closed">Not open, or not checked</option><option value="stopped">Stopped</option></select></label>
+      <label>Rank by<select id="gr-by"><option value="">Overall score</option><option value="potential">Potential</option><option value="practical">Practical</option></select></label>
       <label>Find a name, township or holder<input id="gr-q" type="search"></label>
     </div>
     <p id="gr-sumline" role="status">Loading…</p>
     <div id="gr-map"></div>
     <div class="tablewrap"><table class="grid" style="width:100%">
-      <thead><tr><th>Rank</th><th>Grade</th><th>Spot</th><th>Metals</th><th>Listed as</th><th>Who holds it</th></tr></thead><tbody id="gr-rows"></tbody></table></div>
+      <thead><tr><th>Rank</th><th>Grade</th><th>Potential</th><th>Practical</th><th>Spot</th><th>Metals</th><th>Listed as</th><th>Who holds it</th></tr></thead><tbody id="gr-rows"></tbody></table></div>
     <p><button class="btn" type="button" id="gr-next" hidden>Show more</button></p>
   }
   else { <p>Nothing graded yet.</p> }
