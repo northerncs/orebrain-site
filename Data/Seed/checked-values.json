@@ -355,5 +355,9 @@
   {"report": "20000008964", "page": 251, "name": "J098499", "was": "35.4", "drop": "the minus fraction only; the whole-sample (metallic gold) result is 33.1 g/t"},
   {"report": "52O09SE0024", "page": 673, "name": "64707", "was": "7.770", "note": "Checked by eye 2026-12-22: CPSH-88-01, 49.40-50.10 ft, 0.70 ft. Springer shaft No. 6 vein, Connell Twp: collar ~6.3 km from the Thierry claims."},
   {"report": "52O09SE0024", "page": 948, "name": "62852", "was": "3.626", "note": "Checked by eye 2026-12-22: CPSH-88-02, 34.50-35.50 ft. Collar ~6.3 km from the Thierry claims."},
-  {"report": "52O09SE0024", "page": 38, "name": "CPSH-88-3", "was": "4.788", "note": "Checked by eye 2026-12-22: 4.788 oz/ton over 1.3 ft, quoted in the text. Collar ~6.3 km from the Thierry claims."}
+  {"report": "52O09SE0024", "page": 38, "name": "CPSH-88-3", "was": "4.788", "note": "Checked by eye 2026-12-22: 4.788 oz/ton over 1.3 ft, quoted in the text. Collar ~6.3 km from the Thierry claims."},
+  {"report": "41P11NE0410", "page": 6, "name": "84-1", "was": "0.304", "note": "Checked by eye 2026-12-22: 4.0-214.0 ft, 210 ft uncut (0.294 cut to 1 oz). Anyox Metals 1984, breccia pipe."},
+  {"report": "41P11NE0410", "page": 6, "name": "84-2", "was": "0.505", "note": "Checked by eye 2026-12-22: 398.1-423.9 ft, 25.8 ft uncut with visible gold (0.29 cut)."},
+  {"report": "41P11NE0410", "page": 61, "name": "84-5 / 1225", "was": "4.66", "note": "Checked by eye 2026-12-22: 15-20 ft, visible gold; check 3.98; pulp re-assays 0.78-1.03. Lab whole-sample result 1.930 oz/ton (p. 28)."},
+  {"report": "41P11NE0410", "page": 28, "name": "1225", "was": "1.930", "note": "Checked by eye 2026-12-22: Swastika Labs certificate 59455-A, calculated whole-sample value (+100 mesh 13.23, -100 mesh 1.80/1.85)."}
 ]

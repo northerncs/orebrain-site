@@ -58,5 +58,6 @@
   {"report": "20000007631", "sample": "20648", "hole": "MC09-02", "gpt": 8.02, "page": 126},
   {"report": "20000007631", "sample": "20652", "hole": "MC09-02", "gpt": 7.92, "page": 126, "also": [{"gpt": 9.43, "page": 125, "label": "lab repeat"}]},
   {"report": "20000021726", "sample": "D139198", "hole": "BAL21-024", "from": "922.81", "to": "923.31", "gpt": 386, "page": 287, "also": [{"gpt": 86.3, "page": 287, "label": "fine part only"}, {"gpt": 86.2, "page": 287, "label": "fine part only, repeat"}]},
-  {"report": "20000021726", "sample": "D139374", "hole": "BAL21-024", "from": "1079.15", "to": "1080.12", "gpt": 5.65, "page": 347, "also": [{"gpt": 5.09, "page": 347, "label": "fine part only"}, {"gpt": 5.11, "page": 89, "label": "first assay"}]}
+  {"report": "20000021726", "sample": "D139374", "hole": "BAL21-024", "from": "1079.15", "to": "1080.12", "gpt": 5.65, "page": 347, "also": [{"gpt": 5.09, "page": 347, "label": "fine part only"}, {"gpt": 5.11, "page": 89, "label": "first assay"}]},
+  {"report": "41P11NE0410", "sample": "1225", "hole": "84-5", "gpt": 66.17, "page": 28, "from": "15.0", "to": "20.0", "also": [{"gpt": 159.77, "page": 61, "label": "sample assay"}, {"gpt": 136.46, "page": 61, "label": "check assay"}]}
 ]
