@@ -11,8 +11,9 @@
   document.head.appendChild(css);
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function cite(id, page, label) {
-    return '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(id) + '.html" data-report="' + esc(id) + '" data-page="' + (+page || 1) +
-      '" target="_blank" rel="noopener">' + esc(label || 'p. ' + page) + '</a>';
+    var m = /^(.+)-(\d+)$/.exec(id || ''), base = m ? m[1] : id;   // "20000013644-4" = that report's 4th PDF
+    return '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(base) + '.html" data-report="' + esc(base) + '" data-page="' + (+page || 1) +
+      (m ? '" data-part="' + m[2] : '') + '" target="_blank" rel="noopener">' + esc(label || 'p. ' + page) + '</a>';
   }
   function goldTable(r, list) {
     return '<table>' + list.map(function (g) {
@@ -26,7 +27,7 @@
     }).join('') + '</table>';
   }
   function report(r) {
-    var h = '<div class="rep"><b>' + cite(r.id, 1, 'Report ' + r.id) + '</b> <small>' + esc([r.year, r.work, r.pages ? r.pages + ' pages' : ''].filter(Boolean).join(' · ')) + '</small>';
+    var h = '<div class="rep"><b>' + cite(r.id, 1, 'Report ' + r.id.replace(/-(\d+)$/, ', part $1')) + '</b> <small>' + esc([r.year, r.work, r.pages ? r.pages + ' pages' : ''].filter(Boolean).join(' · ')) + '</small>';
     if (r.summary) h += '<details><summary>What the report is about</summary><p>' + esc(r.summary) + ' ' + cite(r.id, r.summaryPage) + '</p></details>';
     if (r.gold.length) h += '<p><b>Highest gold read</b> <small>(' + r.goldCount + ' gold results read)</small></p>' + goldTable(r, r.gold);
     else h += '<p><small>' + (!r.goldCount ? 'No gold results read.' : r.goldCount + ' gold results read, ' + (r.lowCount ? 'none above trace that were read with confidence.' : 'none above trace, or the unit is unclear.')) + '</small></p>';

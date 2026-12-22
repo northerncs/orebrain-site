@@ -159,7 +159,7 @@ public static class Holders
 
             var src = await db.GeoSources.FirstOrDefaultAsync(s => s.Key == SourceKey, ct) ?? db.GeoSources.Add(new GeoSource { Key = SourceKey }).Entity;
             src.Name = "Ontario mining claims, leases, patents and licences (MLAS), joined up by holder"; src.Url = SourceUrl;
-            src.Publisher = "Ontario Ministry of Mines, Mining Lands Administration System"; src.Licence = "Open Government Licence – Ontario";
+            src.Publisher = "Ontario Ministry of Mines, Mining Lands Administration System"; src.Licence = PublicGeo.Crown + "; MLAS terms not checked yet";
             src.RetrievedUtc = DateTime.UtcNow; src.Rows = raw.Count;
             src.Note = "Grouped by MLAS client number; private people are not named.";
             await db.SaveChangesAsync(ct);

@@ -21,7 +21,10 @@ public static class PublicGeo
 {
     public const string Service = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/GeologyOntario/GeologyOntario_Map/MapServer";
     const string Publisher = "Ontario Geological Survey (Ministry of Mines), via the GeologyOntario map service";
-    const string Licence = "Open Government Licence – Ontario";
+    // Not the Open Government Licence (audit 2026-12-22, LIC-1): GeologyOntario's layers come under the ministry's own terms of use; the AFRI
+    // index states no licence. Ask the ministry before selling anything built on them (the licence email). Shown in Admin › Public map layers.
+    public const string Crown = "© King's Printer for Ontario";
+    static string LicenceOf(string key) => key == "afri" ? Crown + "; no licence stated" : Crown + "; Ministry of Mines terms of use (GeologyOntario)";
     public static readonly (string Key, int Layer, string Name)[] Layers =
     [
         ("bedrock", 57, "Bedrock geology of Ontario (OGS, about 1:250 000)"),
@@ -140,7 +143,7 @@ public static class PublicGeo
             await Flush();
             db.ChangeTracker.AutoDetectChangesEnabled = true;
             var src = await db.GeoSources.FirstOrDefaultAsync(s => s.Key == key, ct) ?? db.GeoSources.Add(new GeoSource { Key = key }).Entity;
-            src.Name = name; src.Url = $"{Service}/{layer}"; src.Publisher = Publisher; src.Licence = Licence;
+            src.Name = name; src.Url = $"{Service}/{layer}"; src.Publisher = Publisher; src.Licence = LicenceOf(key);
             src.RetrievedUtc = DateTime.UtcNow; src.Rows = n;
             src.Note = key switch
             {

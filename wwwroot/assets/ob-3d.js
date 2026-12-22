@@ -454,7 +454,7 @@
       : 'Ground: ' + (lidar > 0 ? 'Ontario LiDAR' + (lidar < 100 ? ' (' + lidar + '% of this view), the rest the Provincial DEM (30 m)' : '') : 'Ontario Provincial DEM (30 m); no LiDAR here yet') + ', ' + Math.round(lo / 10) + ' to ' + Math.round(hi / 10) + ' m above sea level.'];
     src.push(segHole.length.toLocaleString() + ' of ' + colHole.length.toLocaleString() + ' drill holes have a recorded length and direction and are drawn as straight lines. The others show only where they start' + (under ? ', including ' + under.toLocaleString() + ' drilled from underground' : '') + '.');
     if (S.holesTotal > S.holes.length) src.push('Only the ' + S.holes.length.toLocaleString() + ' longest holes are drawn.');
-    src.push('Geology, faults, mines and holes: Ontario Geological Survey. Outlines: Ontario MLAS. Photos: Ontario. Open Government Licence – Ontario.');
+    src.push('Geology, faults, mines and holes: Ontario Geological Survey. Outlines: Ontario MLAS. Photos: Ontario. © King\'s Printer for Ontario.');
     $('ob3-src').textContent = src.join(' ');
 
     // ---- the public layers, as they come in
@@ -896,7 +896,7 @@
       what.push('heights ×' + VEX); what.push(new Date().toISOString().slice(0, 10));
       x.fillStyle = '#16232f'; x.font = '600 ' + Math.round(14 * k) + 'px system-ui,sans-serif'; x.fillText('Ore Brain 3D – ' + what.join(' · '), Math.round(12 * k), h + Math.round(21 * k));
       x.fillStyle = '#5b6670'; x.font = Math.round(11 * k) + 'px system-ui,sans-serif';
-      x.fillText('Geology, faults, mines and holes: Ontario Geological Survey. Outlines: Ontario MLAS. Ground and photos: Ontario. Open Government Licence – Ontario.', Math.round(12 * k), h + Math.round(41 * k));
+      x.fillText('Geology, faults, mines and holes: Ontario Geological Survey. Outlines: Ontario MLAS. Ground and photos: Ontario. © King\'s Printer for Ontario.', Math.round(12 * k), h + Math.round(41 * k));
       out.toBlob(function (b) {
         var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (NAME.replace(/[^\w\- ]+/g, '').trim() || 'view') + ' 3D ' + new Date().toISOString().slice(0, 10) + '.png';
         document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);

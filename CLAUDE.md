@@ -162,3 +162,6 @@
     the same four lines of every graded record of that family ("geology beats N%"); headline for ground with no graded record (no letter), table under Geology always. Reports cached 30 min by query (`RankProperty.Cache`, in memory).
     Ways in: right-click on /map (`ob-rank-link.js`, from `_Layout`), "Rank it" / "Rank 1 km round this spot" in the claim card on /map (`ob-claims.js`).
   - **Admin-only until opened** (2026-12-22, until a geologist has reviewed the grading): `RankProperty.Allowed` = Admin, or DataRoom once an Admin presses "Open it to partners" on /map/rank (`POST /map/rank/access`, `App_Data/rank-access.json` + `-history.jsonl`; no file = Admin-only). It gates the page, `/api/rank`, the nav link and the Rank links (`window.obRankOK`, set in `_Layout`).
+- Later PDFs of a report ("{id}-2", "-3" SourceDocs) sit on their base report's work area: PropertyFacts adds them as reports of their own
+  (`PropertyFacts.Base`), the card links them as "part N" (ob-facts.js `cite`, `data-part`). Licence labels are © King's Printer for Ontario with
+  the ministry's terms (not the Open Government Licence; AFRI states none, MLAS not checked): `PublicGeo.Crown`.

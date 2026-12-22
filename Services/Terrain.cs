@@ -14,7 +14,7 @@ namespace OreBrain.Services;
 ///   GET /api/3d/scene?p=name       the box, outlines of the set's ground in it, and the drill holes
 ///   GET /api/3d/ground?p=name      heights: uint16 decimetres, rows from the north, 0 = none; one more uint16 at the end = % LiDAR
 ///   GET /api/3d/photo/{n}?p=name   aerial photo n (PhotoServices), 404 where that service has no picture
-/// Ground: Ontario LiDAR DTM where flown, gaps from the Provincial DEM (30 m). Open Government Licence – Ontario.
+/// Ground: Ontario LiDAR DTM where flown, gaps from the Provincial DEM (30 m). © King's Printer for Ontario (Ontario GeoHub / LIO).
 /// The box comes from the property, or from a drawn box (?box=, checked and capped at 10 km a side by ParseBox), never a free size, and each answer is kept in App_Data/terrain-cache (not in git), so
 /// Ontario is asked once per property. A changed outline gives a new box and a new fetch.
 /// </summary>

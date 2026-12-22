@@ -74,6 +74,9 @@ public static partial class PropertyFacts
         return new Regex($@"(?<![A-Za-z0-9.\-]){pat}(?![0-9])", RegexOptions.IgnoreCase);
     }
 
+    /// <summary>"20000013644-4" -> "20000013644": the AFRI record a later PDF belongs to.</summary>
+    internal static string Base(string techId) => Regex.Replace(techId, @"-\d+$", "");
+
     static string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : null;
 
     public static void Map(WebApplication app)
@@ -107,15 +110,29 @@ public static partial class PropertyFacts
         var heldFile = Path.Combine(env.ContentRootPath, "App_Data", "held-reports.txt");
         if (!File.Exists(heldFile)) { log.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return []; }
         var held = (await File.ReadAllLinesAsync(heldFile)).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#').ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // a report's 2nd and later PDFs are read as their own documents, "{id}-2", "{id}-3" (audit DQ-2, 2026-12-22): each is a report of its own on the card,
+        // on its base report's work area; the card links them as that report's part N (ob-facts.js cite). Few of them (~230), so listed first.
+        var partIds = await db.SourceDocs.AsNoTracking().Where(d => d.TechId.Contains("-")).Select(d => d.TechId).ToListAsync();   // parts with no readings drop out below
+        var partBases = partIds.Select(Base).Distinct().ToList();
         var files = await db.AssessmentFiles.AsNoTracking()
             .Where(a => a.Shape != null && a.Shape.Intersects(ground) && db.SourceDocs.Any(d => d.TechId == a.TechId && db.Facts.Any(f => f.SourceDocId == d.Id && (tests || !f.IsTest))))
             .Select(a => new { a.TechId, a.YearFrom, a.YearTo, a.WorkGroup, a.Township, Share = a.Shape!.Intersection(ground).Area / a.Shape.Area }).ToListAsync();
+        // a separate query: an OR inside the one above made SQL Server scan everything (30 s time-out)
+        files.AddRange(await db.AssessmentFiles.AsNoTracking()
+            .Where(a => partBases.Contains(a.TechId) && a.Shape != null && a.Shape.Intersects(ground))
+            .Select(a => new { a.TechId, a.YearFrom, a.YearTo, a.WorkGroup, a.Township, Share = a.Shape!.Intersection(ground).Area / a.Shape.Area }).ToListAsync());
+        files = files.DistinctBy(f => f.TechId).ToList();
         files.RemoveAll(f => held.Contains(f.TechId));
+        var baseIds = files.Select(f => f.TechId).Distinct().ToList();
+        files = files.Concat(files.SelectMany(f => partIds.Where(d => Base(d) == f.TechId)
+            .Select(d => new { TechId = d, f.YearFrom, f.YearTo, f.WorkGroup, f.Township, f.Share }))).ToList();
         var ids = files.Select(f => f.TechId).Distinct().ToList();
         var facts = await db.Facts.AsNoTracking().Where(f => ids.Contains(f.SourceDoc.TechId) && (tests || !f.IsTest)).OrderBy(f => f.Id)
             .Select(f => new { f.SourceDoc.TechId, f.SourceDoc.Pages, f.PageNo, f.Kind, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync();
+        var read = facts.Select(x => x.TechId).ToHashSet();
+        files.RemoveAll(f => f.TechId.Contains('-') && !read.Contains(f.TechId));
 
-        var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && ids.Contains(d.TechId) && d.Shape != null && d.CompanyHoleId != null)
+        var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && baseIds.Contains(d.TechId) && d.Shape != null && d.CompanyHoleId != null)
             .Select(d => new { d.TechId, d.CompanyHoleId, M = d.Shape!.Distance(ground) }).ToListAsync())
             .Select(d => (d.TechId, Re: HoleIn(d.CompanyHoleId), d.M, Len: d.CompanyHoleId!.Length)).Where(d => d.Re != null).OrderByDescending(d => d.Len).ToLookup(d => d.TechId);
         var checkFile = Path.Combine(env.ContentRootPath, "Data", "Seed", "checked-values.json");
@@ -143,7 +160,7 @@ public static partial class PropertyFacts
                 && !LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !LabStandardName().IsMatch(x.Name ?? "")
                 && !Sludge().IsMatch(x.Name ?? "") && !Sludge().IsMatch(S(x.D, "note") ?? "")).ToList();   // drill sludge is not a core assay (2026-12-22)
             // where the sample's hole starts: true on this ground, false off it, null when the province has no such hole for this report
-            bool? HoleOn(string? n) { foreach (var c in collars[f.TechId]) if (c.Re!.IsMatch(n ?? "")) return c.M <= OnGroundM; return null; }
+            bool? HoleOn(string? n) { foreach (var c in collars[Base(f.TechId)]) if (c.Re!.IsMatch(n ?? "")) return c.M <= OnGroundM; return null; }
             // a certificate line names only the sample: use the hole another page of the same report gives for that number
             string? Num(string? n) => SampleNumber().Matches(Regex.Replace(n ?? "", @"(?<=\S.*)\(.*$", "")).Select(m => m.Value).FirstOrDefault(v => HoleOn(v) is null && !Regex.IsMatch(v, "^(18|19|20)\\d\\d$"));
             var bySample = new Dictionary<string, bool>();
@@ -184,7 +201,7 @@ public static partial class PropertyFacts
             }
             // whole-sample lines (hand-checked) are made above from any reading of their sample; every other line needs its own second read
             if (CheckedOnly) top.RemoveAll(t => Chk(t.x.Name, t.x.PageNo, S(t.x.D, "value")) is null);
-            string Key(string? n, int page, JsonElement d) => Num(n) ?? (S(d, "from") is { } a && collars[f.TechId].Select(c => c.Re!.Match(n ?? "")).FirstOrDefault(m => m.Success) is { } hole
+            string Key(string? n, int page, JsonElement d) => Num(n) ?? (S(d, "from") is { } a && collars[Base(f.TechId)].Select(c => c.Re!.Match(n ?? "")).FirstOrDefault(m => m.Success) is { } hole
                 ? $"{Regex.Replace(hole.Value, @"^[A-Za-z\s]+|\W", "")}|{a}|{S(d, "to")}" : $"{n}|{page}|{S(d, "from")}");
             // one line per sample number (or per stretch of a hole): the first figure printed for it (not the highest), every other figure and page beside it
             foreach (var g in top.GroupBy(t => Key(t.x.Name, t.x.PageNo, t.x.D)))
