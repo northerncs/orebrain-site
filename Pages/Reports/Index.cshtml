@@ -1,0 +1,84 @@
+@page "/reports"
+@model OreBrain.Pages.Reports.ReportsModel
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@{
+    // Report search (2026-12-22): all Ontario assessment reports by township, title, author, company, property, years and activity, with a UTM
+    // point each. Data and rules: Index.cshtml.cs. A report's PDF opens in the pop-up straight from the province (kg-pdfview.js, data-report).
+    ViewData["Title"] = "Assessment reports – Ore Brain";
+    string Years(OreBrain.Pages.Reports.ReportsModel.Row r) => r.YearFrom is null ? "–" : r.YearTo is null || r.YearTo == r.YearFrom ? $"{r.YearFrom}" : $"{r.YearFrom}–{r.YearTo}";
+}
+@section Head {
+  <style>
+    .rp h1 { margin:18px 0 4px; } .rp-note { color:var(--muted); font-size:14px; margin:0 0 12px; }
+    .rp-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
+    .rp-form label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; } .rp-form input, .rp-form select { font-weight:400; width:100%; box-sizing:border-box; }
+    .rp-years { display:flex; gap:6px; } .rp-go { display:flex; gap:8px; align-items:end; }
+    .rp-head { display:flex; justify-content:space-between; align-items:baseline; margin:16px 0 6px; gap:12px; flex-wrap:wrap; }
+    table.rp-t { width:100%; font-size:13px; } table.rp-t td { line-height:1.35; } .rp-t .id { white-space:nowrap; font-family:Consolas,monospace; font-size:12px; }
+    .rp-t .utm { white-space:nowrap; font-family:Consolas,monospace; font-size:12px; } .rp-t .sm { color:var(--muted); font-size:12px; }
+    .rp-pages { display:flex; gap:6px; margin:12px 0 30px; align-items:center; flex-wrap:wrap; }
+  </style>
+}
+<div class="wrap rp">
+  <h1>Assessment reports</h1>
+  <p class="rp-note">All @Model.All.ToString("N0") assessment reports filed in Ontario, from the province's index (© King's Printer for Ontario, ministry terms of use).
+    Every word you type must appear in that field. Titles and authors come from the province's record pages: @Model.Read.ToString("N0") of @Model.All.ToString("N0") read so far.</p>
+  <form method="get" action="/reports" class="rp-form">
+    <label>Township or area <input name="Township" value="@Model.Township" placeholder="e.g. Teck"></label>
+    <label>Report title <input name="Title" value="@Model.Title" placeholder="e.g. diamond drilling"></label>
+    <label>Author <input name="Author" value="@Model.Author"></label>
+    <label>Company <input name="Company" value="@Model.Company" placeholder="performed for, holder or author's firm"></label>
+    <label>Property name <input name="Property" value="@Model.Property"></label>
+    <label>Activity
+      <select name="Activity"><option value="">Any</option>
+        @foreach (var a in OreBrain.Pages.Reports.ReportsModel.Activities) { <option selected="@(a == Model.Activity)">@a</option> }
+      </select></label>
+    <label>Years <span class="rp-years"><input name="From" type="number" min="1850" max="2100" value="@Model.From" placeholder="from"><input name="To" type="number" min="1850" max="2100" value="@Model.To" placeholder="to"></span></label>
+    <label>Report number <input name="Id" value="@Model.Id" placeholder="e.g. 42A01SE0034"></label>
+    <div class="rp-go"><button class="btn gold sm" type="submit">Search</button> <a class="btn sm" href="/reports">Clear</a></div>
+  </form>
+
+  <div class="rp-head">
+    <b>@Model.Total.ToString("N0") report@(Model.Total == 1 ? "" : "s")@(Model.Searched ? " found" : "")</b>
+    @if (Model.Total > 0)
+    {
+      <a href="@Model.Link(1, "csv")">Download as a spreadsheet (CSV@(Model.Total > OreBrain.Pages.Reports.ReportsModel.CsvMax ? $", first {OreBrain.Pages.Reports.ReportsModel.CsvMax:N0}" : ""))</a>
+    }
+  </div>
+  @if (Model.Rows.Count > 0)
+  {
+    <table class="grid rp-t">
+      <thead><tr><th>Report</th><th>Year</th><th>Title</th><th>Township</th><th>Property</th><th>Company</th><th>Authors</th><th>Activity</th><th title="NAD83 unless the province says otherwise">UTM (E, N, zone)</th></tr></thead>
+      <tbody>
+      @foreach (var r in Model.Rows)
+      {
+        <tr>
+          <td class="id"><a href="@r.InfoLink" target="_blank" rel="noopener" title="The province's record page">@r.TechId</a><br>
+            <a class="sm" href="@r.InfoLink" data-report="@r.TechId" data-page="1">PDF</a></td>
+          <td>@Years(r)</td>
+          <td>@(r.Titles ?? "")</td>
+          <td>@r.Township<div class="sm">@r.District</div></td>
+          <td>@r.Property</td>
+          <td>@OreBrain.Pages.Reports.ReportsModel.CompanyOf(r)</td>
+          <td>@r.Authors</td>
+          <td>@r.WorkGroup</td>
+          <td class="utm">@if (r.UtmE is not null) {<text>@r.UtmE<br>@r.UtmN<br>@($"z{r.UtmZone}")</text>@if (r.UtmFromCentre) {<span class="sm" title="Worked out from the middle of the work area; the province's own point is not read yet"> ~centre</span>}}</td>
+        </tr>
+      }
+      </tbody>
+    </table>
+    var pages = (Model.Total + OreBrain.Pages.Reports.ReportsModel.PageSize - 1) / OreBrain.Pages.Reports.ReportsModel.PageSize;
+    if (pages > 1)
+    {
+      <div class="rp-pages">
+        @if (Model.PageNo > 1) { <a class="btn sm" href="@Model.Link(Model.PageNo - 1)">‹ Previous</a> }
+        <span>Page @Model.PageNo of @pages.ToString("N0")</span>
+        @if (Model.PageNo < pages) { <a class="btn sm" href="@Model.Link(Model.PageNo + 1)">Next ›</a> }
+      </div>
+    }
+  }
+  else
+  {
+    <p>No report matches all of that. Try fewer words.</p>
+  }
+</div>

@@ -332,6 +332,48 @@ namespace OreBrain.Migrations
                     b.ToTable("AssessmentFiles");
                 });
 
+            modelBuilder.Entity("OreBrain.Data.AssessmentRecord", b =>
+                {
+                    b.Property<string>("TechId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Authors")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Holders")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("ReadUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Titles")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("UtmDatum")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int?>("UtmE")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("UtmFromCentre")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("UtmN")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UtmZone")
+                        .HasColumnType("int");
+
+                    b.HasKey("TechId");
+
+                    b.ToTable("AssessmentRecords");
+                });
+
             modelBuilder.Entity("OreBrain.Data.DealRun", b =>
                 {
                     b.Property<int>("Id")

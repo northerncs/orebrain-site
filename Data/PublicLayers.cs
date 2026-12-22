@@ -137,6 +137,23 @@ public class AssessmentFile
     public Geometry? Shape { get; set; }
 }
 
+/// <summary>What the province's record page adds to an AssessmentFile (2026-12-22, for /reports): titles, authors, claim holders and the
+/// province's own UTM point. Keyed by TechId in its own table, because reloading the AFRI layer empties AssessmentFiles.
+/// Loaded by Tools/ReadReports/load_afri_records.py from fetch_afri_records.py's JSONL.</summary>
+public class AssessmentRecord
+{
+    [Key, MaxLength(20)] public string TechId { get; set; } = "";
+    [MaxLength(2000)] public string? Titles { get; set; }      // " | " between the report's PDFs' titles
+    [MaxLength(1000)] public string? Authors { get; set; }     // "Name (Company); Name"
+    [MaxLength(1000)] public string? Holders { get; set; }     // "; " between claim holders
+    public int? UtmE { get; set; }
+    public int? UtmN { get; set; }
+    public int? UtmZone { get; set; }
+    [MaxLength(10)] public string? UtmDatum { get; set; }
+    public bool UtmFromCentre { get; set; }                     // true = worked out from the work area's centre (no point on the record page)
+    public DateTime ReadUtc { get; set; }
+}
+
 /// <summary>One build of the "where to look" heat map (first draft, 2026-12-18): the area, cell size, method, what it learned from and
 /// how well it found deposits it was not shown (held-out check).</summary>
 public class ProspectRun
