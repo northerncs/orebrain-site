@@ -1163,6 +1163,8 @@ namespace OreBrain.Migrations
 
                     b.HasIndex("LandDistrict", "TenureId");
 
+                    b.HasIndex("Lat", "Lon");
+
                     b.HasIndex("Status", "TenureId");
 
                     b.ToTable("MlasClaims");

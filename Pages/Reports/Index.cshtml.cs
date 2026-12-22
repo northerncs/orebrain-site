@@ -28,6 +28,11 @@ public class ReportsModel(AppDbContext db) : PageModel
     [BindProperty(SupportsGet = true)] public string? District { get; set; }       // the province's resident geologist district (Kirkland Lake, Timmins...)
     [BindProperty(SupportsGet = true)] public string? LandDistrict { get; set; }   // Nipissing, Timiskaming, Cochrane... (work-area centre, MLAS layer 22)
     [BindProperty(SupportsGet = true)] public string? Id { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Near { get; set; }   // "E N zone" or "lat, long" (Utm.Parse)
+    [BindProperty(SupportsGet = true)] public double? Km { get; set; }
+    /// <summary>The spot typed in Near, when it reads as one; KmUsed = the radius (0.1-50 km, 2 by default).</summary>
+    public (double Lat, double Lon, string Said)? Spot => Utm.Parse(Near);
+    public double KmUsed => Math.Clamp(Km ?? 2, 0.1, 50);
     [BindProperty(SupportsGet = true, Name = "p")] public int PageNo { get; set; } = 1;
 
     public class Row
@@ -36,6 +41,8 @@ public class ReportsModel(AppDbContext db) : PageModel
         public string? Township { get; init; } public string? District { get; init; } public string? Property { get; init; } public string? PerformedFor { get; init; }
         public string? Holders { get; init; } public string? Authors { get; init; } public string? WorkGroup { get; init; } public string? WorkType { get; init; }
         public string? InfoLink { get; init; } public int? UtmE { get; init; } public int? UtmN { get; init; } public int? UtmZone { get; init; } public bool UtmFromCentre { get; init; } public string? LandDistrict { get; init; }
+        public double MinLat { get; init; } public double MaxLat { get; init; } public double MinLon { get; init; } public double MaxLon { get; init; }
+        public double Lat => (MinLat + MaxLat) / 2; public double Lon => (MinLon + MaxLon) / 2;
     }
 
     public List<Row> Rows { get; private set; } = [];
@@ -44,7 +51,7 @@ public class ReportsModel(AppDbContext db) : PageModel
     public int Total { get; private set; }
     public int Read { get; private set; }
     public int All { get; private set; }
-    public bool Searched => new[] { Township, Title, Author, Company, Property, Activity, Id, District, LandDistrict }.Any(s => !string.IsNullOrWhiteSpace(s)) || From is not null || To is not null;
+    public bool Searched => new[] { Township, Title, Author, Company, Property, Activity, Id, District, LandDistrict, Near }.Any(s => !string.IsNullOrWhiteSpace(s)) || From is not null || To is not null;
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -73,7 +80,14 @@ public class ReportsModel(AppDbContext db) : PageModel
     public static string? CompanyOf(Row r) => PublicGeo.Firms(r.PerformedFor) ?? PublicGeo.Firms(r.Holders)
         ?? (r.PerformedFor is null && r.Holders is null ? null : "an individual");
 
-    static IQueryable<Row> Order(IQueryable<Row> q) => q.OrderByDescending(r => r.YearFrom).ThenBy(r => r.TechId);
+    /// <summary>Newest first; with a spot, nearest work-area middle first (flat-earth distance is plenty at these sizes).</summary>
+    IQueryable<Row> Order(IQueryable<Row> q)
+    {
+        if (Spot is not { } p) return q.OrderByDescending(r => r.YearFrom).ThenBy(r => r.TechId);
+        var c = Math.Cos(p.Lat * Math.PI / 180);
+        return q.OrderBy(r => ((r.MinLat + r.MaxLat) / 2 - p.Lat) * ((r.MinLat + r.MaxLat) / 2 - p.Lat)
+                            + ((r.MinLon + r.MaxLon) / 2 - p.Lon) * c * (((r.MinLon + r.MaxLon) / 2 - p.Lon) * c)).ThenBy(r => r.TechId);
+    }
 
     IQueryable<Row> Query()
     {
@@ -82,7 +96,8 @@ public class ReportsModel(AppDbContext db) : PageModel
                 from r in rr.DefaultIfEmpty()
                 select new Row { TechId = f.TechId, YearFrom = f.YearFrom, YearTo = f.YearTo, Titles = r.Titles, Township = f.Township, District = f.District,
                     Property = f.Property, PerformedFor = f.PerformedFor, Holders = r.Holders, Authors = r.Authors, WorkGroup = f.WorkGroup, WorkType = f.WorkType,
-                    InfoLink = f.InfoLink, UtmE = r.UtmE, UtmN = r.UtmN, UtmZone = r.UtmZone, UtmFromCentre = r != null && r.UtmFromCentre, LandDistrict = r.LandDistrict };
+                    InfoLink = f.InfoLink, UtmE = r.UtmE, UtmN = r.UtmN, UtmZone = r.UtmZone, UtmFromCentre = r != null && r.UtmFromCentre, LandDistrict = r.LandDistrict,
+                    MinLat = f.MinLat, MaxLat = f.MaxLat, MinLon = f.MinLon, MaxLon = f.MaxLon };
         foreach (var w in Words(Id)) q = q.Where(x => EF.Functions.Like(x.TechId, w));
         foreach (var w in Words(Township)) q = q.Where(x => EF.Functions.Like(x.Township, w));
         foreach (var w in (Title ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8)) q = q.Where(LikeAny(TitleForms(w)));
@@ -93,6 +108,11 @@ public class ReportsModel(AppDbContext db) : PageModel
         if (!string.IsNullOrWhiteSpace(Activity) && Activities.Contains(Activity)) { var a = "%" + Activity + "%"; q = q.Where(x => EF.Functions.Like(x.WorkGroup, a)); }
         if (!string.IsNullOrWhiteSpace(District)) q = q.Where(x => x.District == District);
         if (!string.IsNullOrWhiteSpace(LandDistrict)) q = q.Where(x => x.LandDistrict == LandDistrict);
+        if (Spot is { } sp)   // work areas that reach into the square of KmUsed round the spot
+        {
+            var (bs, bn, bw, be) = Utm.Box(sp.Lat, sp.Lon, KmUsed);
+            q = q.Where(x => x.MinLat <= bn && x.MaxLat >= bs && x.MinLon <= be && x.MaxLon >= bw);
+        }
         if (From is int y0) q = q.Where(x => (x.YearTo ?? x.YearFrom) >= y0);
         if (To is int y1) q = q.Where(x => x.YearFrom <= y1);
         return q;
@@ -140,7 +160,7 @@ public class ReportsModel(AppDbContext db) : PageModel
     public string Link(int page, string? handler = null)
     {
         var d = new Dictionary<string, string?> { ["Township"] = Township, ["Title"] = Title, ["Author"] = Author, ["Company"] = Company, ["Property"] = Property,
-            ["From"] = From?.ToString(), ["To"] = To?.ToString(), ["Activity"] = Activity, ["District"] = District, ["LandDistrict"] = LandDistrict, ["Id"] = Id, ["p"] = page > 1 ? page.ToString() : null, ["handler"] = handler };
+            ["From"] = From?.ToString(), ["To"] = To?.ToString(), ["Activity"] = Activity, ["District"] = District, ["LandDistrict"] = LandDistrict, ["Id"] = Id, ["Near"] = Near, ["Km"] = Km?.ToString(System.Globalization.CultureInfo.InvariantCulture), ["p"] = page > 1 ? page.ToString() : null, ["handler"] = handler };
         return "/reports" + Microsoft.AspNetCore.Http.QueryString.Create(d.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)));
     }
 }

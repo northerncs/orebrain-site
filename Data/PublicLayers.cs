@@ -159,7 +159,7 @@ public class AssessmentRecord
 /// districts it sits in (MLAS layers 14, 16, 13, 22 by its inside point, since the claim layers carry none). People are never named: "Private holder".
 /// Built by Services/ClaimSearch.cs (Admin › Public map layers); emptied and refilled each build.</summary>
 [Index(nameof(TenureId)), Index(nameof(Township)), Index(nameof(Due)), Index(nameof(GeoDistrict), nameof(TenureId)), Index(nameof(LandDistrict), nameof(TenureId)),
- Index(nameof(Division), nameof(TenureId)), Index(nameof(Status), nameof(TenureId)), Index(nameof(Kind), nameof(Due))]
+ Index(nameof(Division), nameof(TenureId)), Index(nameof(Status), nameof(TenureId)), Index(nameof(Kind), nameof(Due)), Index(nameof(Lat), nameof(Lon))]
 public class MlasClaim
 {
     public int Id { get; set; }
