@@ -61,10 +61,13 @@ public static partial class GradeWidth
             var holes = collars[rep.Key].GroupBy(d => d.CompanyHoleId!.Trim().ToUpperInvariant()).Where(g => g.Max(d => d.Lat) - g.Min(d => d.Lat) < .001 && g.Max(d => d.Lon) - g.Min(d => d.Lon) < .0015)
                 .Select(g => (Name: g.First().CompanyHoleId!.Trim(), g.First().Lat, g.First().Lon, Re: PropertyFacts.HoleIn(g.Key))).Where(h => h.Re is not null).OrderByDescending(h => h.Name.Length).ToList();
             var byHole = new Dictionary<string, List<Row>>();
-            // one reading per page: Sonnet's if it read that page, and the newest run of that model
+            // one reading per page: Sonnet's if it read that page, and the newest run of that model; but a reading with gold placed down a hole (from-to) beats one
+            // without (2026-12-22: a later Sonnet read of 42A01NE2049 p.33 gave the certificate's sample numbers only, and hid MS-1's 46.8 g/t that Haiku had tied to the log)
             foreach (var page in rep.GroupBy(f => f.PageNo))
             {
-                var best = page.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run, StringComparer.Ordinal).First();
+                static bool Placed(string data) { var e = JsonDocument.Parse(data).RootElement; return (S(e, "element") ?? "").ToLowerInvariant() is "au" or "gold" && S(e, "from") is not null && S(e, "to") is not null; }
+                var best = page.GroupBy(x => (x.Model, x.Run)).OrderByDescending(g => g.Any(x => Placed(x.Data))).ThenByDescending(g => g.Key.Model == "sonnet")
+                    .ThenByDescending(g => g.Key.Run, StringComparer.Ordinal).First().First();
                 foreach (var f in page.Where(x => x.Model == best.Model && x.Run == best.Run))
                 {
                     var d = JsonDocument.Parse(f.Data).RootElement;
