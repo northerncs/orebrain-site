@@ -156,7 +156,7 @@
     });
 
     // ---- painting the picture
-    var look = 'relief', chosen = false, photo = null, bedrock = null, faults = null, heat = null, PX = pic.width / W;
+    var look = 'relief', chosen = false, photo = null, bedrock = null, faults = null, heat = null, PX = pic.width / W, claims = null, claimBook = null;
     function trace(list, close) {
       ctx.beginPath();
       list.forEach(function (ring) {
@@ -176,6 +176,7 @@
       }
       if (shade) { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = look === 'photo' ? .35 : 1; grid(shade); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
       var u = Math.max(pic.width, pic.height) / 1000; ctx.lineJoin = 'round';
+      if (claims && $('l-claims') && $('l-claims').checked) paintClaims(u);
       if (faults && $('l-faults').checked) {
         trace([].concat.apply([], faults.map(function (f) { return rings(f.geometry); })));
         ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.6 * u; ctx.stroke(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1.3 * u; ctx.stroke();
@@ -550,6 +551,65 @@
       }).catch(function () { show('That didn\'t load. Click the square to try again.'); });
     }
 
+    // ---- claims, who holds what (2026-12-22, Graham: "give the 3D page roads and claims too"): the same holder blocks and colours as /map's claims layer
+    // (/api/geo/holders for this box, names and colours from /api/geo/holders/list), painted on the ground picture with each big block's holder name;
+    // a click on held ground opens its card: the holder, this block, Ontario totals and the claims at that spot read live from the province. People are never named.
+    function shortName(n) { return n.replace(/[,.]?\s+(ltd|limited|inc|incorporated|corp|corporation|ulc|llc|lp)\b\.?/ig, '').replace(/[\s,.]+$/, ''); }
+    function darker(hex) { return '#' + [1, 3, 5].map(function (k) { return ('0' + Math.round(parseInt(hex.substr(k, 2), 16) * .6).toString(16)).slice(-2); }).join(''); }
+    function paintClaims(u) {
+      var put = [];
+      claims.forEach(function (f) {
+        var h = claimBook.holders[f.properties.h], c = h ? h.colour : '#888';
+        trace(rings(f.geometry), true); ctx.globalAlpha = h && h.type === 'private' ? .3 : .45; ctx.fillStyle = c; ctx.fill('evenodd');
+        ctx.globalAlpha = 1; ctx.strokeStyle = darker(c); ctx.lineWidth = 1.4 * u; ctx.stroke();
+      });
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 ' + Math.round(16 * u) + 'px "Segoe UI",system-ui,sans-serif';
+      claims.slice().sort(function (a, b) { return b.properties.ha - a.properties.ha; }).forEach(function (f) {   // biggest blocks first, never on top of each other
+        var h = claimBook.holders[f.properties.h]; if (!h || h.type === 'private' || f.properties.ha < 40) return;
+        var q = xz([f.properties.at[1], f.properties.at[0]]), x = (q[0] + W / 2) * PX, y = (q[1] + D / 2) * PX, t = shortName(h.name).toUpperCase(), w = ctx.measureText(t).width + 8 * u, hh = 22 * u;
+        if (x < 0 || y < 0 || x > pic.width || y > pic.height) return;
+        var r = [x - w / 2, y - hh / 2, x + w / 2, y + hh / 2]; if (put.some(function (p) { return r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]; })) return; put.push(r);
+        ctx.lineWidth = 3.5 * u; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(t, x, y); ctx.fillStyle = darker(h.colour); ctx.fillText(t, x, y);
+      });
+    }
+    (function () {
+      var box = $('l-claims'); if (!box) return;
+      var heatWas = false;
+      box.onchange = function () {
+        if (box.checked && hb && hb.checked) { heatWas = true; hb.checked = false; hb.dispatchEvent(new Event('change')); }   // the heat colours and the holder colours look alike
+        else if (!box.checked && heatWas) { heatWas = false; if (hb && !hb.disabled) { hb.checked = true; hb.dispatchEvent(new Event('change')); } }
+        if (!box.checked || claims) { paint(); return; }
+        var n = $('ob3-claims-note'); n.textContent = 'loading…';
+        Promise.all([claimBook ? claimBook : get('/api/geo/holders/list'), get('/api/geo/holders?bbox=' + S.box.map(function (v) { return v.toFixed(4); }).join(',') + '&z=14')]).then(function (d) {
+          claimBook = d[0]; claims = d[1].features || [];
+          n.textContent = claims.length ? '' : 'none here'; paint();
+        }).catch(function () { n.textContent = 'not built yet, or did not load'; box.checked = false; });
+      };
+    })();
+    function claimAt(ev) {   // true when the click landed on a holder's block (and its card is opening)
+      if (!claims || !$('l-claims').checked) return false;
+      var b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), camera);
+      var g = ray.intersectObject(ground)[0]; if (!g) return false;
+      var px = (g.point.x + W / 2) * PX, py = (g.point.z + D / 2) * PX, f = null;
+      for (var j = claims.length - 1; j >= 0 && !f; j--) { trace(rings(claims[j].geometry), true); if (ctx.isPointInPath(px, py, 'evenodd')) f = claims[j]; }
+      if (!f) return false;
+      var h = claimBook.holders[f.properties.h], q = lonlat(g.point.x, g.point.z), nice = function (v) { return Number(v || 0).toLocaleString('en-CA', { maximumFractionDigits: v < 10 ? 1 : 0 }); };
+      var kinds = ['claim', 'lease', 'patent', 'licence'].filter(function (k) { return h.pieces[k]; }).map(function (k) { return nice(h.pieces[k]) + ' ' + k + (h.pieces[k] === 1 ? '' : 's'); }).join(', ');
+      var head = '<b>' + esc(h.type === 'private' ? 'Private holder' : h.name) + '</b><p>This group: ' + nice(f.properties.ha) + ' ha.<br>In all of Ontario: ' + nice(h.ha) + ' ha' + (h.type === 'private' ? '' : ', ' + esc(kinds)) + '.' +
+        (h.due ? '<br>' + nice(h.due) + ' claim' + (h.due === 1 ? '' : 's') + ' due within 6 months.' : '') + '</p><p style="margin:10px 0 4px"><b>At this spot</b></p>';
+      var tail = '<span class="src">Ontario MLAS: the blocks from the holder map (read ' + esc(String(claimBook.built).slice(0, 10)) + '), the claims at this spot read live. Not a title search. Private people are not named.</span>';
+      show(head + '<p>Asking the province which claim this is…</p>' + tail);
+      get('/api/geo/holders/at?lat=' + q[1].toFixed(6) + '&lon=' + q[0].toFixed(6)).then(function (d) {
+        var t = d.pieces.map(function (p) {
+          return '<p><b>' + esc(p.kind.charAt(0).toUpperCase() + p.kind.slice(1) + ' ' + p.id) + '</b>' + (p.due ? ' · due ' + esc(p.due) : '') + (p.status && p.status !== 'Active' ? ' · ' + esc(p.status) : '') +
+            (/^surface/i.test(p.right) ? ' · surface rights only' : '') + '<br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></p>';
+        }).join('');
+        show(head + (t || '<p>The province shows no claim at this exact spot today.</p>') + tail);
+      }).catch(function () { show(head + '<p>The province\'s claims service did not answer. Try again in a minute.</p>' + tail); });
+      return true;
+    }
+
     // ---- the aerial photo: the sharpest flight on top, its black gaps filled from the next; redrawn as each one arrives
     var flights = [], left = S.photos, failed = 0, btn = document.querySelector('input[value=photo]'), note = $('ob3-photo-note');
     function stack() {
@@ -602,7 +662,7 @@
     canvas.addEventListener('pointerup', function (e) {
       if (!downAt || e.button || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
       if (cut.pick) { pickCut(e); return; }
-      var w = hit(e); card.sc = null; if (!w) { heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
+      var w = hit(e); card.sc = null; if (!w) { if (!claimAt(e)) heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
       if (heat && heat.at) { heat.at = null; paint(); }
       if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h); }); return; }   // the card: wwwroot/assets/ob-showing.js
       var h = w.hole; show('Loading…');
