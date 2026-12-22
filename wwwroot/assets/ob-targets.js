@@ -10,7 +10,7 @@ function obTargets(map, o) {
   function near(x) { return x.km == null ? '' : x.own > 0 ? pct(x.own) + ' on ' + x.nearName : x.km < .1 ? 'next to ' + x.nearName : x.km + ' km from ' + x.nearName; }
   function card(x) {
     var row = function (a, b) { return '<tr><td>' + a + '</td><td style="text-align:right;white-space:nowrap;vertical-align:top">' + b + '</td></tr>'; };
-    return '<div class="ob-pop"><b>' + x.rank + '. ' + esc(x.township || 'Unnamed area') + '</b> <span class="ob-tag draft">FIRST DRAFT</span> <a href="' + url3d(x) + '">See it in 3D</a><br><small>' + num(x.ha) + ' ha of strong geology with no drill hole on public record within 500 m</small>' +
+    return '<div class="ob-pop"><b>' + x.rank + '. ' + esc(x.township || 'Unnamed area') + '</b> <span class="ob-tag draft">FIRST DRAFT</span> <a href="' + url3d(x) + '">See it in 3D</a> · <a href="' + urlCut(x) + '">Section</a><br><small>' + num(x.ha) + ' ha of strong geology with no drill hole on public record within 500 m</small>' +
       '<table style="width:100%;font-size:12px;margin-top:4px">' + x.why.map(function (w) { return row(esc(w.what), w.points + ' / ' + w.of); }).join('') + row('<b>Score</b>', '<b>' + x.score + ' / 100</b>') + '</table>' +
       '<small><b>Who holds it</b></small><table style="width:100%;font-size:12px">' + x.who.slice(0, 6).map(function (w) { return row(esc(w.name), pct(w.pct)); }).join('') + (x.who.length > 6 ? row('and ' + (x.who.length - 6) + ' more', '') : '') + '</table>' +
       '<small><b>Geology:</b> ' + x.geology.map(esc).join('; ') + '</small>' + (x.flags.length ? '<br><small><b>Check:</b> ' + x.flags.map(esc).join('; ') + '</small>' : '') +
@@ -21,6 +21,14 @@ function obTargets(map, o) {
     var b = L.geoJSON(x.geometry).getBounds(), c = b.getCenter(), k = 111.2, cl = Math.cos(c.lat * Math.PI / 180);
     var hw = Math.min(4.95, (b.getEast() - b.getWest()) * k * cl / 2 + 1) / (k * cl), hh = Math.min(4.95, (b.getNorth() - b.getSouth()) * k / 2 + 1) / k;
     return '/map/3d?box=' + [c.lng - hw, c.lat - hh, c.lng + hw, c.lat + hh].map(function (v) { return v.toFixed(4); }).join(',') + '&t=' + encodeURIComponent('Target ' + x.rank + ': ' + (x.township || 'Unnamed area'));
+  }
+  // the same, cut through the block's long side and 1 km past each end (ob-3d.js reads cut= and cw=), 1 km wide: these blocks have no hole within 500 m
+  function urlCut(x) {
+    var b = L.geoJSON(x.geometry).getBounds(), c = b.getCenter(), k = 111.2, cl = Math.cos(c.lat * Math.PI / 180), ew = (b.getEast() - b.getWest()) * cl >= b.getNorth() - b.getSouth();
+    var e = ew ? [b.getWest() - .95 / (k * cl), c.lat, b.getEast() + .95 / (k * cl), c.lat] : [c.lng, b.getSouth() - .95 / k, c.lng, b.getNorth() + .95 / k];
+    var m = ew ? [b.getWest(), c.lat, b.getEast(), c.lat] : [c.lng, b.getSouth(), c.lng, b.getNorth()];
+    function f(a) { return a.map(function (v) { return v.toFixed(5); }).join(','); }
+    return url3d(x) + '&cut=' + f(e) + '&cw=1000&mark=' + f(m);
   }
   function room() {   // keep the card clear of the legend (left) and the layer list (right) when the map is wide enough
     var leg = document.querySelector('#obmap .ob-legend'), lay = document.querySelector('#obmap .leaflet-control-layers');
@@ -39,8 +47,8 @@ function obTargets(map, o) {
       layer.addLayer(L.marker([x.lat, x.lon], { pane: 'targets', title: x.rank + '. ' + (x.township || ''), icon: L.divIcon({ className: 'ob-target-no', html: '<span>' + x.rank + '</span>', iconSize: [22, 22] }) }).on('click', function (e) { L.DomEvent.stopPropagation(e); x.shape.openPopup([x.lat, x.lon]); }));
       var li = document.createElement('li'), w = x.who[0]; li.className = 'target'; li.tabIndex = 0; li.setAttribute('role', 'button');
       li.innerHTML = '<span class="sc">' + Math.round(x.score) + '</span><b>' + x.rank + '. ' + esc(x.township || 'Unnamed area') + '</b><small>' + num(x.ha) + ' ha' + (x.km == null ? '' : ' · ' + esc(near(x))) + '</small><small>' + esc(w.name) + (x.who.length > 1 ? ' ' + pct(w.pct) + ', ' + (x.who.length - 1) + ' more' : '') + '</small>' +
-        (x.own > 0 ? '<span class="ob-tag">' + (x.own >= 50 ? 'mostly on our ground' : 'partly on our ground') + '</span>' : '') + (x.open >= 10 ? '<span class="ob-tag open">' + x.open + '% open to stake</span>' : '') + (x.water >= 20 ? '<span class="ob-tag water">' + x.water + '% under water</span>' : '') + '<a class="ob-tag go3d" href="' + url3d(x) + '">3D view</a>';
-      li.querySelector('.go3d').addEventListener('click', function (e) { e.stopPropagation(); });
+        (x.own > 0 ? '<span class="ob-tag">' + (x.own >= 50 ? 'mostly on our ground' : 'partly on our ground') + '</span>' : '') + (x.open >= 10 ? '<span class="ob-tag open">' + x.open + '% open to stake</span>' : '') + (x.water >= 20 ? '<span class="ob-tag water">' + x.water + '% under water</span>' : '') + '<a class="ob-tag go3d" href="' + url3d(x) + '">3D view</a><a class="ob-tag go3d" href="' + urlCut(x) + '">Section</a>';
+      li.querySelectorAll('.go3d').forEach(function (a) { a.addEventListener('click', function (e) { e.stopPropagation(); }); });
       li.addEventListener('click', function () { go(x); });
       li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(x); } });
       ul.appendChild(li);

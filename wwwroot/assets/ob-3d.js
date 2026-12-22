@@ -385,7 +385,8 @@
       makeCut(a, b, true);
     }
     var COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-    function makeCut(a, b, aim) {
+    function makeCut(a, b, aim, mark) {
+      if (mark !== undefined) cut.mark = mark;
       clearG();
       if (aim && VEX !== 1) { $('ob3-vex').value = 1; VEX = 1; world.scale.y = 1; $('ob3-vex-n').textContent = '×1'; sizeLabels(); }   // a section opens true to scale
       var L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]], half = +$('ob3-slab').value / 2;
@@ -421,11 +422,22 @@
       for (var d = 0; d <= L + 1; d += step * (L / step > 12 ? Math.ceil(L / step / 12) : 1)) { var pg = prof[Math.round(d / L * steps)], r = at3(d, back * .99); grid.push(r[0], bottom, r[1], r[0], pg[3], r[1]); }
       var g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
       cutG.add(new THREE.LineSegments(g3, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, depthWrite: false })));
+      if (cut.mark) {   // the part of the line that is the target, as the distance along it of each end
+        var d0 = Math.max(0, Math.min(L, (cut.mark[0][0] - a[0]) * u[0] + (cut.mark[0][1] - a[1]) * u[1])), d1 = Math.max(0, Math.min(L, (cut.mark[1][0] - a[0]) * u[0] + (cut.mark[1][1] - a[1]) * u[1]));
+        if (d1 < d0) { var t0 = d0; d0 = d1; d1 = t0; }
+        var band = [], bh = Math.max(6, L * .008);
+        for (j = 0; j < steps; j++) if (prof[j + 1][0] > d0 && prof[j][0] < d1) { var m0 = prof[j], m1 = prof[j + 1]; band.push(m0[1], m0[3] + 1, m0[2], m1[1], m1[3] + 1, m1[2], m1[1], m1[3] + bh, m1[2], m0[1], m0[3] + 1, m0[2], m1[1], m1[3] + bh, m1[2], m0[1], m0[3] + bh, m0[2]); }
+        if (band.length) {
+          var g4 = new THREE.BufferGeometry(); g4.setAttribute('position', new THREE.Float32BufferAttribute(band, 3));
+          var bl = new THREE.Mesh(g4, new THREE.MeshBasicMaterial({ color: 0xb04ef0, side: THREE.DoubleSide, depthTest: false })); bl.renderOrder = 9; cutG.add(bl);
+          var mid = prof[Math.round((d0 + d1) / 2 / L * steps)], tl = label('Target'); tl.position.set(mid[1], mid[3] + bh, mid[2]); tl.center.set(.5, -.9); tl.material.color.set(0xe6c4ff); cutLabels.push(tl); cutG.add(tl);
+        }
+      }
       var ea = lab('A', a[0], prof[0][3], a[1]), eb = lab('B', b[0], prof[steps][3], b[1]); ea.center.set(0, -.35); eb.center.set(1, -.35);
       sizeLabels();
       var look = Math.atan2(-s * n[0], s * n[1]) * 180 / Math.PI;   // the way the camera faces, as a bearing (scene x = east, z = south)
       var face = COMPASS[Math.round(((look % 360) + 360) % 360 / 45) % 8];
-      cutNote('<b>Section A–B</b>, ' + (L >= 1000 ? (L / 1000).toFixed(1) + ' km' : Math.round(L) + ' m') + ' long, looking ' + face + '. Holes, mines and ground within ' + Math.round(half) + ' m of the line. Heights are metres above sea level' + (VEX > 1 ? ', stretched ×' + VEX + ' (the slider)' : ', true to scale') + '.');
+      cutNote('<b>Section A–B</b>, ' + (L >= 1000 ? (L / 1000).toFixed(1) + ' km' : Math.round(L) + ' m') + ' long, looking ' + face + '. Holes, mines and ground within ' + Math.round(half) + ' m of the line. Heights are metres above sea level' + (VEX > 1 ? ', stretched ×' + VEX + ' (the slider)' : ', true to scale') + '.' + (cut.mark ? ' The purple stretch is the target block.' : ''));
       $('ob3-cut').textContent = 'Turn the section off';
       if (aim) {
         var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], my = (top + bottom) / 2 * VEX, t = Math.tan(camera.fov * Math.PI / 360);
@@ -434,10 +446,10 @@
       }
       card.hidden = true; draw();
     }
-    function offCut() { cut.pick = null; cut.ab = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); draw(); }
+    function offCut() { cut.pick = null; cut.ab = null; cut.mark = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); draw(); }
     $('ob3-cut').onclick = function () {
       if (cut.pick || cut.ab) { offCut(); return; }
-      clearG(); cut.pick = []; canvas.style.cursor = 'crosshair'; $('ob3-cut').textContent = 'Cancel'; cutNote('Click the first end of the line on the ground. Tip: <b>From above</b> makes it easier.'); draw();
+      clearG(); cut.pick = []; cut.mark = null; canvas.style.cursor = 'crosshair'; $('ob3-cut').textContent = 'Cancel'; cutNote('Click the first end of the line on the ground. Tip: <b>From above</b> makes it easier.'); draw();
     };
     $('ob3-slab').onchange = function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); };
     $('ob3-vex').addEventListener('input', function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); });
@@ -446,5 +458,14 @@
     window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
       screen: function (n) { var b = canvas.getBoundingClientRect(), v = new THREE.Vector3(col[n * 3], col[n * 3 + 1] * VEX, col[n * 3 + 2]).project(camera); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; } };
     resize(); home(false); paint(); msg('');
+    (function () {   // ?cut=lon,lat,lon,lat (&cw= width in m): open with that section, e.g. from a best target's "Section" link (ob-targets.js)
+      var qs = new URLSearchParams(location.search), c = (qs.get('cut') || '').split(',').map(Number), cw = qs.get('cw');
+      if (c.length !== 4 || c.some(isNaN)) return;
+      if (cw && $('ob3-slab').querySelector('option[value="' + +cw + '"]')) $('ob3-slab').value = +cw;
+      function inside(q) { return [Math.max(-W / 2, Math.min(W / 2, q[0])), Math.max(-D / 2, Math.min(D / 2, q[1]))]; }
+      var a = inside(xz([c[0], c[1]])), b = inside(xz([c[2], c[3]]));
+      var mk = (qs.get('mark') || '').split(',').map(Number);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 100) makeCut(a, b, true, mk.length === 4 && !mk.some(isNaN) ? [xz([mk[0], mk[1]]), xz([mk[2], mk[3]])] : null);
+    })();
   }
 })();
