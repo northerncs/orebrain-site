@@ -9,6 +9,7 @@
 }
 @section Head {
   <style>
+    .tscroll { overflow-x:auto; } .tscroll td.nw { white-space:nowrap; }
     .cs h1 { margin:18px 0 4px; } .cs-note { color:var(--muted); font-size:14px; margin:0 0 12px; }
     .cs-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
     .cs-form label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; } .cs-form input, .cs-form select, .cs-form textarea { font-weight:400; width:100%; box-sizing:border-box; }
@@ -41,6 +42,8 @@
     <label>Status (claims)
       <select name="Status"><option value="">Any</option>@foreach (var x in Model.Statuses) { <option selected="@(x == Model.Status)">@x</option> }</select></label>
     <label>Due between <span class="cs-two"><input name="DueFrom" type="date" value="@D(Model.DueFrom)"><input name="DueTo" type="date" value="@D(Model.DueTo)"></span></label>
+    <label>Near a spot <input name="Near" value="@Model.Near" placeholder="UTM: 563921 5326784 17, or lat, long"></label>
+    <label>Within (km) <input name="Km" type="number" min="0.1" max="50" step="0.1" value="@(Model.Km?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="1"></label>
     <label>Recorded (years) <span class="cs-two"><input name="IssuedFrom" type="number" min="1850" max="2100" value="@Model.IssuedFrom" placeholder="from"><input name="IssuedTo" type="number" min="1850" max="2100" value="@Model.IssuedTo" placeholder="to"></span></label>
     <input type="hidden" name="Sort" value="@Model.Sort">
     <div class="cs-go"><button class="btn gold sm" type="submit">Search</button> <a class="btn sm" href="/claims/search">Clear</a></div>
@@ -48,32 +51,39 @@
       <a href="/claims/search?Kind=claim&DueFrom=@today.ToString("yyyy-MM-dd")&DueTo=@today.AddDays(183).ToString("yyyy-MM-dd")&Sort=due">in the next 6 months</a></div>
   </form>
 
+  @if (!string.IsNullOrWhiteSpace(Model.Near))
+  {
+    <p class="cs-note">@(Model.Spot is { } sp ? $"Pieces within about {Model.KmUsed:0.#} km of {sp.Said} (latitude {sp.Lat:0.#####}, longitude {sp.Lon:0.#####}), nearest first." : "\"Near\" was not read as a spot in Ontario: type easting northing zone (e.g. 563921 5326784 17) or latitude, longitude.")</p>
+  }
   <div class="cs-head">
     @if (Model.Searched) { <b>@Model.Total.ToString("N0") piece@(Model.Total == 1 ? "" : "s") found@(Model.Total > 0 ? $", {Model.TotalHa:N0} ha" : "")</b> } else { <span></span> }
     @if (Model.Total > 0) { <a href="@Model.Link(1, "csv")">Download as a spreadsheet (CSV@(Model.Total > OreBrain.Pages.Claims.ClaimSearchModel.CsvMax ? $", first {OreBrain.Pages.Claims.ClaimSearchModel.CsvMax:N0}" : ""))</a> }
   </div>
   @if (Model.Rows.Count > 0)
   {
+    <div class="tscroll">
     <table class="grid cs-t">
       <thead><tr><th><a href="@Model.Link(1, sort: "num")">Number</a></th><th>Kind</th><th><a href="@Model.Link(1, sort: "holder")">Holder</a></th><th><a href="@Model.Link(1, sort: "town")">Township or area</a></th>
-        <th>Districts</th><th><a href="@Model.Link(1, sort: "issued")">Recorded</a></th><th><a href="@Model.Link(1, sort: "due")">Due</a></th><th>Ha</th><th></th></tr></thead>
+        <th>Districts</th><th><a href="@Model.Link(1, sort: "issued")">Recorded</a></th><th><a href="@Model.Link(1, sort: "due")">Due</a></th><th>Ha</th><th title="NAD83, the piece's inside point">UTM (E, N, zone)</th><th></th></tr></thead>
       <tbody>
       @foreach (var c in Model.Rows)
       {
         <tr>
           <td class="id">@c.TenureId</td>
           <td>@c.Type<div class="sm">@(c.Status ?? c.Rights)</div></td>
-          <td>@c.Holders<div class="sm">@c.Clients?.Trim()</div></td>
+          <td>@c.Holders@if (c.Clients is { } cn && !(c.Holders ?? "").Contains(cn.Trim())) {<div class="sm">@cn.Trim()</div>}</td>
           <td>@c.Township</td>
           <td>@c.GeoDistrict<div class="sm">@c.LandDistrict@(c.Division is null ? "" : " · " + c.Division + " division")</div></td>
-          <td>@D(c.Issued)</td>
-          <td class="@(c.Due is { } d && d <= today.AddDays(90) ? "cs-due" : "")">@D(c.Due)</td>
+          <td class="nw">@D(c.Issued)</td>
+          <td class="nw @(c.Due is { } d && d <= today.AddDays(90) ? "cs-due" : "")">@D(c.Due)</td>
           <td>@c.Ha?.ToString("N1")</td>
-          <td><a href="/map?who=1&at=@(c.Lat.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)),@(c.Lon.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture))">Map</a></td>
+          <td class="id" style="font-size:12px">@{ var u = OreBrain.Services.Utm.From(c.Lat, c.Lon); }@u.E<br>@u.N<br>z@(u.Zone)</td>
+          <td style="white-space:nowrap"><a href="/map?who=1&at=@(c.Lat.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)),@(c.Lon.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture))">Map</a><br><a href="/reports?Near=@(c.Lat.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)),@(c.Lon.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture))&Km=0.5" title="Assessment reports whose work area reaches within 0.5 km">Reports here</a></td>
         </tr>
       }
       </tbody>
     </table>
+    </div>
     var pages = (Model.Total + OreBrain.Pages.Claims.ClaimSearchModel.PageSize - 1) / OreBrain.Pages.Claims.ClaimSearchModel.PageSize;
     if (pages > 1)
     {

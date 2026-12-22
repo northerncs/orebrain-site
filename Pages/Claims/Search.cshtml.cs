@@ -29,11 +29,15 @@ public class ClaimSearchModel(AppDbContext db) : PageModel
     [BindProperty(SupportsGet = true)] public DateTime? DueTo { get; set; }
     [BindProperty(SupportsGet = true)] public int? IssuedFrom { get; set; }
     [BindProperty(SupportsGet = true)] public int? IssuedTo { get; set; }
+    [BindProperty(SupportsGet = true)] public string? Near { get; set; }   // "E N zone" or "lat, long" (Utm.Parse)
+    [BindProperty(SupportsGet = true)] public double? Km { get; set; }
+    public (double Lat, double Lon, string Said)? Spot => Utm.Parse(Near);
+    public double KmUsed => Math.Clamp(Km ?? 1, 0.1, 50);
     [BindProperty(SupportsGet = true)] public string? Sort { get; set; }
     [BindProperty(SupportsGet = true, Name = "p")] public int PageNo { get; set; } = 1;
 
     public List<MlasClaim> Rows { get; private set; } = [];
-    public bool Searched => new[] { Number, Holder, Client, Township, GeoDistrict, LandDistrict, Division, Kind, Status }.Any(x => !string.IsNullOrWhiteSpace(x))
+    public bool Searched => new[] { Number, Holder, Client, Township, GeoDistrict, LandDistrict, Division, Kind, Status, Near }.Any(x => !string.IsNullOrWhiteSpace(x))
         || DueFrom is not null || DueTo is not null || IssuedFrom is not null || IssuedTo is not null;
     public int Total { get; private set; }
     public double TotalHa { get; private set; }
@@ -62,15 +66,19 @@ public class ClaimSearchModel(AppDbContext db) : PageModel
         var rows = await Order(Query()).Take(CsvMax).ToListAsync(ct);
         static string C(object? v) { var s = v switch { DateTime d => d.ToString("yyyy-MM-dd"), double x => x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), _ => v?.ToString() ?? "" };
             return s.IndexOfAny([',', '"', '\n', '\r']) < 0 ? s : "\"" + s.Replace("\"", "\"\"") + "\""; }
-        var sb = new StringBuilder("Number,Kind,Type,Status,Rights,Holders,Client numbers,Township or area,Geologist district,Land district,Mining division,Issued,Anniversary,Due,Hectares,Latitude,Longitude\r\n");
+        var sb = new StringBuilder("Number,Kind,Type,Status,Rights,Holders,Client numbers,Township or area,Geologist district,Land district,Mining division,Issued,Anniversary,Due,Hectares,Latitude,Longitude,UTM easting,UTM northing,UTM zone\r\n");
         foreach (var r in rows)
+        {
+            var u = Utm.From(r.Lat, r.Lon);
             sb.AppendJoin(',', new object?[] { r.TenureId, r.Kind, r.Type, r.Status, r.Rights, r.Holders, r.Clients?.Trim(), r.Township, r.GeoDistrict, r.LandDistrict, r.Division,
-                r.Issued, r.Anniversary, r.Due, r.Ha, Math.Round(r.Lat, 5), Math.Round(r.Lon, 5) }.Select(C)).Append("\r\n");
+                r.Issued, r.Anniversary, r.Due, r.Ha, Math.Round(r.Lat, 5), Math.Round(r.Lon, 5), u.E, u.N, u.Zone }.Select(C)).Append("\r\n");
+        }
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "ore-brain-claims.csv");
     }
 
     IQueryable<MlasClaim> Order(IQueryable<MlasClaim> q) => Sort switch
     {
+        null or "" when Spot is { } p => q.OrderBy(c => (c.Lat - p.Lat) * (c.Lat - p.Lat) + (c.Lon - p.Lon) * Math.Cos(p.Lat * Math.PI / 180) * ((c.Lon - p.Lon) * Math.Cos(p.Lat * Math.PI / 180))).ThenBy(c => c.TenureId),
         "due" => q.OrderBy(c => c.Due == null).ThenBy(c => c.Due).ThenBy(c => c.TenureId),
         "holder" => q.OrderBy(c => c.Holders).ThenBy(c => c.TenureId),
         "town" => q.OrderBy(c => c.Township).ThenBy(c => c.TenureId),
@@ -99,6 +107,11 @@ public class ClaimSearchModel(AppDbContext db) : PageModel
         if (DueTo is { } d1) q = q.Where(c => c.Due <= d1.Date);
         if (IssuedFrom is int y0) { var t = new DateTime(Math.Clamp(y0, 1800, 2100), 1, 1); q = q.Where(c => c.Issued >= t); }
         if (IssuedTo is int y1) { var t = new DateTime(Math.Clamp(y1, 1800, 2100) + 1, 1, 1); q = q.Where(c => c.Issued < t); }
+        if (Spot is { } sp)   // pieces whose inside point is in the square of KmUsed round the spot (IX_MlasClaims_Lat_Lon)
+        {
+            var (bs, bn, bw, be) = Utm.Box(sp.Lat, sp.Lon, KmUsed);
+            q = q.Where(c => c.Lat >= bs && c.Lat <= bn && c.Lon >= bw && c.Lon <= be);
+        }
         return q;
     }
 
@@ -121,7 +134,7 @@ public class ClaimSearchModel(AppDbContext db) : PageModel
     {
         var d = new Dictionary<string, string?> { ["Number"] = Number, ["Holder"] = Holder, ["Client"] = Client, ["Township"] = Township, ["GeoDistrict"] = GeoDistrict,
             ["LandDistrict"] = LandDistrict, ["Division"] = Division, ["Kind"] = Kind, ["Status"] = Status, ["DueFrom"] = DueFrom?.ToString("yyyy-MM-dd"),
-            ["DueTo"] = DueTo?.ToString("yyyy-MM-dd"), ["IssuedFrom"] = IssuedFrom?.ToString(), ["IssuedTo"] = IssuedTo?.ToString(), ["Sort"] = sort ?? Sort,
+            ["DueTo"] = DueTo?.ToString("yyyy-MM-dd"), ["IssuedFrom"] = IssuedFrom?.ToString(), ["IssuedTo"] = IssuedTo?.ToString(), ["Near"] = Near, ["Km"] = Km?.ToString(System.Globalization.CultureInfo.InvariantCulture), ["Sort"] = sort ?? Sort,
             ["p"] = page > 1 ? page.ToString() : null, ["handler"] = handler };
         return "/claims/search" + Microsoft.AspNetCore.Http.QueryString.Create(d.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)));
     }
