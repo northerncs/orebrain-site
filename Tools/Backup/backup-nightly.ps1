@@ -8,7 +8,8 @@
 #      cmdkey /generic:orebrain-backup-ftp /user:northerncs /pass      (asks for the FTP password)
 #      cmdkey /generic:orebrain-backup-zip /user:zip /pass             (asks for the zip passphrase: keep a copy in your password manager)
 #    Without them the off-PC step is skipped and the log says so.
-# Log: D:\SQLBackups\orebrain\backup.log. Run by the scheduled task "orebrain-nightly-backup" (4:00 am).
+# Log: D:\SQLBackups\orebrain\backup.log. Run by the scheduled task "orebrain-nightly-backup" (4:00 am). Prove a restore: restore-test.ps1.
+# Secrets now come from backup-setup.ps1 (DPAPI files on D:); the cmdkey route above is only a fallback (the Claude app cannot see cmdkey logins).
 param([switch]$SkipUpload)
 $ErrorActionPreference = 'Stop'
 $root  = 'C:\Users\robinsong\Documents\Visual Studio Claude\orebrain.ca'
