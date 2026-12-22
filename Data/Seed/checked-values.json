@@ -377,5 +377,6 @@
   {"report": "20000022543", "page": 32, "name": "CCM-23-53", "was": "5.34", "note": "Second read 2026-12-22. 0.80 m core."},
   {"report": "20000022543", "page": 72, "name": "M005546", "was": "5.34", "note": "Second read 2026-12-22. Lab certificate line; most likely the CCM-23-53 sample at 65.85-66.65 m (same value)."},
   {"report": "20000003663", "page": 269, "name": "50427", "was": "33806", "note": "Second read 2026-12-22. Lab certificate; check assay 31,680 ppb."},
-  {"report": "20000000155", "page": 10, "name": "#2 shaft quartz lense, 22 ft", "was": "1.75", "note": "Second read 2026-12-22. Quoted from a 1940 report; no sample width given."}
+  {"report": "20000000155", "page": 10, "name": "#2 shaft quartz lense, 22 ft", "was": "1.75", "note": "Second read 2026-12-22. Quoted from a 1940 report; no sample width given."},
+  {"report": "41P11NE0410", "page": 144, "name": "84DG-2 (right-hand hole, Fig 3)", "was": "3.17", "note": "Checked by eye 2026-12-22: Duncan Gold Resources section Fig. 3 (Sept 1984), printed 3.17-2.5 (V.G.) = oz/ton over 2.5 ft with visible gold, on the right-hand hole labelled 84DG-2."}
 ]
