@@ -130,7 +130,7 @@
   Build the holder map (~4 min; rebuild before a demo). Names come by position: layer 25 (numbers) and the claims layer (names) list holders in the same order; a company with only patents or leases shows as
   "Company no. N". People are never named. Joint ground goes to the largest share. A click asks MLAS live (`/api/geo/holders/at`). Turning it on sets aside the geology, faults and dots and puts satellite under.
 - **Claims now live on /map** (2026-12-22 later, Graham: "one with filters and toggles", "click claim groups", holder table "as side tab"): `/claims` redirects to `/map?who=1`
-  (the old page and `ob-claims-page.js/.css` are kept but not shown; delete once Graham is happy). `wwwroot/assets/ob-claims.js` = the Claims row in the Layers panel, filters under it
+  (the old page and `ob-claims-page.js/.css` were deleted the same day; `Pages/Claims/Index.cshtml` is only the redirect). `wwwroot/assets/ob-claims.js` = the Claims row in the Layers panel, filters under it
   (`ob-who-co/num/priv/due/open`: companies, by-number companies, private, only holders with claims due in 6 months, likely open ground from `/api/claims/open`); the Holders tab has search,
   a tick per holder, All on/off and the folded all-Ontario table; a click on a group opens its card in the side panel (holder, group ha, Ontario totals, live claims at the spot, Rank links).
   The set's own ground keeps /map's own dark/gold labels (the red /claims labels are gone). **Roads and places** row (on by default): Esri Reference World_Transportation +
@@ -157,4 +157,4 @@
   Prints to PDF from the browser. Not done: a geologist's review of the rating, AI reading on demand.
   - **Added the same day:** `Grading.GeologyAsync` = the four lines that need no showing (camp, rock, fault, contact; Build's own rules and weights) at the centre + up to 48 grid points, best point per metal family against
     the same four lines of every graded record of that family ("geology beats N%"); headline for ground with no graded record (no letter), table under Geology always. Reports cached 30 min by query (`RankProperty.Cache`, in memory).
-    Ways in: right-click on /map (`ob-rank-link.js`, from `_Layout`), "Rank it" / "Rank 1 km round this spot" in the /claims pop-up (`ob-claims-page.js`).
+    Ways in: right-click on /map (`ob-rank-link.js`, from `_Layout`), "Rank it" / "Rank 1 km round this spot" in the claim card on /map (`ob-claims.js`).

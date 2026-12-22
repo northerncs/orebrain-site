@@ -7,7 +7,7 @@ using NetTopologySuite.Geometries;
 namespace OreBrain.Services;
 
 /// <summary>
-/// Open ground for the claims page (/claims, 2026-12-22; after kirklandgold.com's "Can you list open / stakeable land as well?"):
+/// Open ground for the claims layer on /map ("Likely open ground" filter, ob-claims.js; first built for the old /claims page, 2026-12-22; after kirklandgold.com's "Can you list open / stakeable land as well?"):
 /// the provincial grid cells MLAS itself marks Available (layer 0, CELL_STATUS_CODE 'A') in the map's view, each with its township
 /// (layer 14). Asked live, never stored: all of Ontario has millions of cells, so only a camp-sized box is answered (about 40 x 40 km),
 /// and the answer is kept 30 minutes. "Likely open": cells change daily, so the page says to check MLAS before staking.
