@@ -79,3 +79,11 @@ form.stack label { display:block; margin:12px 0 4px; font-weight:600; }
 form.stack input, form.stack textarea { display:block; width:100%; margin-top:4px; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; font-weight:400; }
 form.stack .err, .err { color:var(--red); font-size:14px; }
 .foot a + a { margin-left:14px; }
+
+/* phone: the brand gets its own row and the nav wraps under it, instead of the name breaking one word a line (2026-12-22) */
+@media (max-width:600px) {
+  .top-in { flex-wrap:wrap; gap:6px 12px; padding-top:8px; padding-bottom:8px; min-height:0; }
+  .brand { white-space:nowrap; font-size:18px; }
+  .mainnav { flex-wrap:wrap; gap:6px 14px; }
+  .mainnav a, .mainnav .linkbtn { white-space:nowrap; }
+}
