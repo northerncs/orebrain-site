@@ -18,9 +18,9 @@
 }
 @section Head {
   <style>
-    .ob3-wrap { display:flex; height:calc(100vh - 56px - 60px); min-height:480px; }
-    .ob3-view { position:relative; flex:1; min-width:0; background:#1b2430; overflow:hidden; }
-    #ob3 { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+    .ob3-wrap { display:flex; height:calc(100vh - 56px); min-height:480px; }
+    .ob3-view { --dw:54px; position:relative; flex:1; min-width:0; background:#1b2430; overflow:hidden; }
+    #ob3 { position:absolute; left:0; top:0; width:calc(100% - var(--dw)); height:100%; display:block; touch-action:none; cursor:grab; }
     .ob3-side { width:300px; flex:none; overflow:auto; background:#fff; border-left:1px solid var(--line); padding:14px 16px; font-size:14px; }
     .ob3-side h2 { margin:0 0 8px; font-size:20px; } .ob3-side h3 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
     .ob3-side label { display:flex; gap:8px; align-items:center; padding:3px 0; cursor:pointer; } .ob3-side label.off { opacity:.5; cursor:default; }
@@ -29,12 +29,52 @@
     .ob3-side .key i { display:inline-block; width:12px; height:10px; margin-right:6px; border:1px solid rgba(0,0,0,.2); } .ob3-side .key { font-size:12px; line-height:1.6; }
     .ob3-draft { background:#b3261e; color:#fff; border-radius:3px; padding:0 5px; font-size:11px; white-space:nowrap; }
     .ob3-side .fine { font-size:12px; color:var(--muted); }
+    .ob3-turns { display:flex; flex-wrap:wrap; gap:4px; } .ob3-turns button { font:inherit; font-size:13px; padding:4px 9px; cursor:pointer; }
     .ob3-btns { position:absolute; left:10px; top:10px; display:flex; gap:6px; }
     .ob3-btns button { font:inherit; font-size:13px; padding:6px 11px; border:0; border-radius:4px; background:rgba(255,255,255,.92); cursor:pointer; }
+    .ob3-btns { flex-wrap:wrap; right:calc(var(--dw) + 400px); }
+    /* the Cuts bar: dark, floating at the top right, like Kirkland Gold's (2026-12-21) */
+    .ob3-cuts { position:absolute; top:10px; right:calc(var(--dw) + 10px); z-index:5; width:max-content; max-width:min(380px, calc(100% - var(--dw) - 20px)); display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px;
+                padding:5px 6px 5px 10px; background:#17222c; color:#e6ebf0; border:1px solid #2c3a47; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.35); font:12.5px system-ui,sans-serif; }
+    .ob3-cuts .ch { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:#d9a23b; }
+    .ob3-cuts label { display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap; margin-left:6px; } .ob3-cuts label input { accent-color:#d9a23b; margin:0; }
+    .ob3-cuts .v { color:#a9b3bd; font:11.5px ui-monospace,Consolas,monospace; } .ob3-cuts .cdep { white-space:nowrap; display:inline-flex; align-items:center; gap:4px; } .ob3-cuts .cdep[hidden] { display:none; }
+    .ob3-cuts .btns { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+    .ob3-cuts button, .ob3-cuts select { font:inherit; font-size:12px; padding:3px 9px; border-radius:6px; border:1px solid #4a5a68; background:transparent; color:#e6ebf0; cursor:pointer; }
+    .ob3-cuts select { background:#0d1116; padding:3px 4px; } .ob3-cuts button:hover { border-color:#d9a23b; }
+    .ob3-cuts button.go { background:#d9a23b; color:#1d1d1b; border-color:#d9a23b; font-weight:600; }
+    .ob3-cuts:not(.cutting) .on-cut { display:none; }
+    .ob3-cuts .sub { width:100%; margin:0; font-size:11.5px; color:#c9d2db; } .ob3-cuts .sub[hidden] { display:none; }
+    @@media (max-width:760px) { .ob3-cuts { top:auto; bottom:10px; left:110px; right:calc(var(--dw) + 56px); width:auto; max-width:none; } }
+    /* the depth bar: a dark strip down the view's right-hand side, like Kirkland Gold's (2026-12-21) */
+    .ob3-depth { position:absolute; top:0; right:0; bottom:0; width:var(--dw); box-sizing:border-box; padding:6px 3px 8px; background:#17222c; border-left:1px solid #2c3a47;
+                 color:#e6ebf0; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+    .ob3-depth .dh { font-weight:700; } .ob3-depth .dtrack { position:relative; flex:1 1 0; min-height:60px; width:100%; display:flex; justify-content:center; }
+    .ob3-depth input[type=range] { writing-mode:vertical-lr; height:100%; width:22px; margin:0; accent-color:#d9a23b; cursor:pointer; }
+    .ob3-depth .dband { position:absolute; left:4px; top:8px; width:5px; border-radius:2px; background:#ff3df2; opacity:.75; }
+    .ob3-depth .dv { font-weight:600; line-height:1.2; } .ob3-depth .dv small { display:block; font-weight:400; font-size:9px; color:#a9b3bd; }
+    .ob3-depth button { font:inherit; font-size:11px; width:100%; padding:1px 0; border:1px solid #4a5a68; border-radius:4px; background:#0d1116; color:#e6ebf0; cursor:pointer; }
+    .ob3-nav { position:absolute; left:10px; bottom:10px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+    #ob3-compass { width:110px; height:110px; border-radius:50%; box-shadow:0 2px 8px rgba(0,0,0,.35); cursor:grab; touch-action:none; }
+    #ob3-tilt { font-size:11px; color:#fff; background:rgba(0,0,0,.45); border-radius:3px; padding:0 6px; }
+    .ob3-zoom { position:absolute; right:calc(var(--dw) + 10px); bottom:10px; display:flex; flex-direction:column; gap:4px; }
+    .ob3-zoom { align-items:flex-end; } .ob3-zoom button.txt { width:auto; height:28px; padding:0 9px; font-size:12px; } .ob3-zoom button.txt:not(.on) { opacity:.6; text-decoration:line-through; }
+    /* the guided tour's caption, bottom left beside the compass (as KG's #cap) */
+    #ob3-cap { position:absolute; left:140px; bottom:14px; z-index:6; max-width:min(520px, calc(100% - var(--dw) - 210px)); background:#fff; color:#1d1d1b; border-left:4px solid #d9a23b; border-radius:8px;
+               padding:10px 14px; box-shadow:0 4px 18px rgba(0,0,0,.35); font-size:13px; } #ob3-cap[hidden] { display:none; }
+    #ob3-cap h3 { margin:0 0 4px; font-size:15px; } #ob3-cap p { margin:0 0 8px; } #ob3-cap .src { font-size:11px; color:#5b6670; }
+    #ob3-cap .nav { display:flex; gap:6px; align-items:center; } #ob3-cap .nav button { font:inherit; font-size:12px; padding:2px 9px; border:1px solid #c9ced4; border-radius:6px; background:#fff; cursor:pointer; }
+    #ob3-cap .nav span { color:#5b6670; font-size:11px; margin-left:auto; }
+    @@media (max-width:760px) { #ob3-cap { left:8px; right:calc(var(--dw) + 8px); bottom:auto; top:52px; max-width:none; } }
+    .ob3-zoom button { width:36px; height:36px; padding:0; border:0; border-radius:4px; font-size:22px; line-height:1; background:rgba(255,255,255,.92); box-shadow:0 2px 8px rgba(0,0,0,.35); cursor:pointer; }
+    @@media (max-width:760px) { .ob3-btns { right:calc(var(--dw) + 10px); } .ob3-btns button { padding:5px 8px; font-size:12px; } #ob3-compass { width:84px; height:84px; } }
     #ob3-msg { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); background:#fff; border-radius:6px; padding:14px 18px; max-width:80%; }
-    #ob3-card { position:absolute; right:10px; top:10px; width:320px; max-width:calc(100% - 20px); max-height:calc(100% - 20px); overflow:auto; background:#fff; border-radius:6px; padding:12px 14px; font-size:13px; box-shadow:0 3px 14px rgba(0,0,0,.4); }
+    #ob3-card { position:absolute; right:calc(var(--dw) + 10px); top:56px; width:320px; max-width:calc(100% - var(--dw) - 20px); max-height:calc(100% - 66px); overflow:auto; background:#fff; border-radius:6px; padding:12px 14px; font-size:13px; box-shadow:0 3px 14px rgba(0,0,0,.4); }
     #ob3-card .x { float:right; border:0; background:none; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px; } #ob3-card p { margin:4px 0; }
-    #ob3-msg[hidden], #ob3-card[hidden] { display:none; }
+    #ob3-msg[hidden], #ob3-card[hidden], #ob3-tip[hidden] { display:none; }
+    /* the hover label, like Kirkland Gold's: what is under the mouse, before any click */
+    #ob3-tip { position:absolute; z-index:6; pointer-events:none; background:#fff; color:#1d1d1b; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.35); padding:6px 10px; font-size:12.5px; line-height:1.4; white-space:nowrap; }
+    #ob3-tip small { color:#5b6670; }
     @@media (max-width:760px) { .ob3-wrap { flex-direction:column; height:auto; } .ob3-view { flex:none; height:65vh; } .ob3-side { width:auto; border-left:0; } }
   </style>
 }
@@ -47,9 +87,31 @@ else
   <div class="ob3-wrap" id="ob3-root" data-name="@name" data-box="@boxText">
     <div class="ob3-view">
       <canvas id="ob3" role="img" aria-label="3D view of the ground at @name"></canvas>
-      <div class="ob3-btns"><button type="button" id="ob3-home">Reset view</button><button type="button" id="ob3-top">From above</button></div>
+      <div class="ob3-btns"><button type="button" id="ob3-home">Reset view</button><button type="button" id="ob3-top">From above</button><button type="button" id="ob3-spin" title="Circle slowly round the middle of the view">Fly around</button><button type="button" id="ob3-tour" title="A short tour of this ground: the whole area, the named mines and deposits, the deepest hole. Any drag stops it"><b>▶ Tour</b></button><button type="button" id="ob3-shot" title="Save this view as a picture (PNG), with the compass, a caption and the sources">Save picture</button><button type="button" id="ob3-link" title="Copy a link that opens this exact view: angle, zoom, depth, section and ground picture">Copy link</button></div>
+      <div class="ob3-nav"><canvas id="ob3-compass" title="Drag to turn (sideways) and tilt (up and down). Click a letter to look that way; click the middle for north up."></canvas><span id="ob3-tilt"></span></div>
+      @* Cuts: a dark floating bar at the top right of the view, beside the depth bar, as on Kirkland Gold (2026-12-21). The section moved here from the side panel. *@
+      <div class="ob3-cuts" id="ob3-cuts" role="toolbar" aria-label="Cuts">
+        <span class="ch">✂ Cuts</span>
+        <span class="cdep" id="ob3-cdep" hidden title="The ground picture is shown at this depth and each hole is marked where it crosses it. Drag the Depth bar on the right; back to the top to stop">Depth <span class="v" id="ob3-cdepv"></span>
+          <label title="Fade below: the sheet at the depth goes solid, so what lies below it is dimmed. Off: you see through it"><input type="checkbox" id="ob3-fade"> Fade below</label>
+          <button type="button" id="ob3-dclear" title="Back to the ground" aria-label="Clear the depth">×</button></span>
+        <span class="btns"><button type="button" id="ob3-cut" class="go" title="Click two points on the ground: only a slice along that line is kept, seen from the side, with the drill holes in it">Cut a section</button>
+          <select id="ob3-slab" aria-label="Slice width" title="How wide a slice is kept"><option value="100">100 m wide</option><option value="250" selected>250 m wide</option><option value="500">500 m wide</option><option value="1000">1 km wide</option></select>
+          <button type="button" class="on-cut" data-cstep="-1" title="Move the section back by its own width" aria-label="Move the section back">‹</button><button type="button" class="on-cut" data-cstep="1" title="Move the section on by its own width" aria-label="Move the section on">›</button>
+          <button type="button" class="on-cut" id="ob3-flip" title="Look at the section from the other side">Flip side</button><button type="button" class="on-cut" id="ob3-cclear" title="Turn the section off">Clear</button></span>
+        <p class="sub" id="ob3-cut-note" hidden>Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
+      </div>
+      <div class="ob3-depth" id="ob3-depth" title="Drag down to look below the ground: the ground picture drops to that depth and each drill hole is marked where it crosses it">
+        <div class="dh">Depth</div>
+        <div class="dtrack"><span class="dband" id="ob3-dband" title="How deep the drawn holes go"></span><input type="range" id="ob3-dz" min="0" max="500" step="10" value="0" aria-label="Depth below the ground (top = the ground)"></div>
+        <div class="dv" id="ob3-dlab"></div>
+        <button type="button" id="ob3-dplay" title="Play: step down from the ground to the deepest hole, then stop" aria-label="Play the depth">▶</button>
+      </div>
+      <div class="ob3-zoom"><button type="button" id="ob3-labels" class="txt on" title="Mine and deposit names on or off (L)" aria-pressed="true">Labels</button><button type="button" id="ob3-zin" title="Zoom in (+)" aria-label="Zoom in">+</button><button type="button" id="ob3-zout" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
       <div id="ob3-msg" role="status">Loading the ground… The first time a property or area is opened this can take a few minutes; after that it is quick.</div>
       <div id="ob3-card" hidden></div>
+      <div id="ob3-tip" hidden></div>
+      <div id="ob3-cap" hidden role="dialog" aria-label="Tour"><h3></h3><p></p><div class="nav"><button type="button" data-tour="-1" aria-label="Back">‹ Back</button><button type="button" data-tour="1" aria-label="Next">Next ›</button><button type="button" data-tour="0" aria-label="End the tour">End</button><span></span></div></div>
     </div>
     <aside class="ob3-side">
       <p style="margin:0 0 8px"><a href="/map">← Back to the map</a></p>
@@ -70,24 +132,31 @@ else
       <div class="key" id="ob3-heat-key" hidden>
         <label><input type="radio" name="heatview" value="all" checked> All evidence</label>
         <label><input type="radio" name="heatview" value="geo"> Geology only</label>
+        <label><input type="radio" name="heatview" value="geos"> Geology + showings, no drilling</label>
         <label><input type="radio" name="heatview" value="gap"> Strong geology, little drilling</label>
         <div class="fine" id="ob3-geo-note"></div>
-        <div id="ob3-key-rank"><div class="fine" id="ob3-key-geo" hidden>Leaves out drilling, showings and past work.</div>
-        <label><input type="checkbox" class="heat-c" data-c="#800026" checked> <i style="background:#800026"></i>Top 1% of the belt</label><label><input type="checkbox" class="heat-c" data-c="#d21e1e" checked> <i style="background:#d21e1e"></i>Top 5%</label><label><input type="checkbox" class="heat-c" data-c="#f56e1e" checked> <i style="background:#f56e1e"></i>Top 10%</label>
-        <label><input type="checkbox" class="heat-c" data-c="#faaf32" checked> <i style="background:#faaf32"></i>Top 20%</label><label><input type="checkbox" class="heat-c" data-c="#ffeb78" checked> <i style="background:#ffeb78"></i>Top 40%</label></div>
-        <div id="ob3-key-gap" hidden><label><input type="checkbox" class="heat-c" data-c="#8e00c9" checked> <i style="background:#8e00c9"></i>Top 5%, no holes nearby</label><label><input type="checkbox" class="heat-c" data-c="#cf8bf0" checked> <i style="background:#cf8bf0"></i>Top 20%, no holes nearby</label>
-        <label><input type="checkbox" class="heat-c" data-c="#007f8c" checked> <i style="background:#007f8c"></i>Top 5%, 1–9 holes</label><label><input type="checkbox" class="heat-c" data-c="#7ad3d0" checked> <i style="background:#7ad3d0"></i>Top 20%, 1–9 holes</label>
+        <div class="fine">Click a name to show only that band.</div><div id="ob3-key-rank"><div class="fine" id="ob3-key-geo" hidden>Leaves out drilling, showings and past work.</div><div class="fine" id="ob3-key-geos" hidden>Rock, faults, contacts and other showings; leaves out drilling and past work. Top 1% = the 100 squares best on all four; none reaches 0.1%.</div>
+        <label><input type="checkbox" class="heat-c" data-c="#1c0010" checked> <i style="background:#1c0010"></i><span data-only="#1c0010" title="Show only this band (click again for all)">Top 0.1% of the belt</span></label><label><input type="checkbox" class="heat-c" data-c="#800026" checked> <i style="background:#800026"></i><span data-only="#800026" title="Show only this band (click again for all)">Top 1%</span></label><label><input type="checkbox" class="heat-c" data-c="#d21e1e" checked> <i style="background:#d21e1e"></i><span data-only="#d21e1e" title="Show only this band (click again for all)">Top 5%</span></label><label><input type="checkbox" class="heat-c" data-c="#f56e1e" checked> <i style="background:#f56e1e"></i><span data-only="#f56e1e" title="Show only this band (click again for all)">Top 10%</span></label>
+        <label><input type="checkbox" class="heat-c" data-c="#faaf32" checked> <i style="background:#faaf32"></i><span data-only="#faaf32" title="Show only this band (click again for all)">Top 20%</span></label><label><input type="checkbox" class="heat-c" data-c="#ffeb78" checked> <i style="background:#ffeb78"></i><span data-only="#ffeb78" title="Show only this band (click again for all)">Top 40%</span></label></div>
+        <div id="ob3-key-gap" hidden><label><input type="checkbox" class="heat-c" data-c="#8e00c9" checked> <i style="background:#8e00c9"></i><span data-only="#8e00c9" title="Show only this band (click again for all)">Top 5%, no holes nearby</span></label><label><input type="checkbox" class="heat-c" data-c="#cf8bf0" checked> <i style="background:#cf8bf0"></i><span data-only="#cf8bf0" title="Show only this band (click again for all)">Top 20%, no holes nearby</span></label>
+        <label><input type="checkbox" class="heat-c" data-c="#007f8c" checked> <i style="background:#007f8c"></i><span data-only="#007f8c" title="Show only this band (click again for all)">Top 5%, 1–9 holes</span></label><label><input type="checkbox" class="heat-c" data-c="#7ad3d0" checked> <i style="background:#7ad3d0"></i><span data-only="#7ad3d0" title="Show only this band (click again for all)">Top 20%, 1–9 holes</span></label>
         <div class="fine">Rank is on geology only. Nearby = public drill records within 500 m.</div></div>
         <div class="fine">Untick a colour to hide its squares. Click a coloured square to see why it scores.</div>
       </div>
+      <h3>View</h3>
+      <div class="ob3-turns">
+        <button type="button" data-turn="90" title="Turn the view 90° about the vertical">Turn 90°</button>
+        <button type="button" data-turn="180" title="Turn the view 180° about the vertical">180°</button>
+        <button type="button" data-turn="270" title="Turn the view 270° about the vertical">270°</button>
+        <button type="button" data-turn="360" title="Turn the view a full circle">360°</button>
+        <button type="button" data-side title="Look level from the side, the way the view faces now">Side view</button>
+      </div>
+      <label style="margin-top:6px" title="How much you can see through the ground, to the holes below it">Ground see-through <input type="range" id="ob3-gop" min="0" max="0.9" step="0.05" value="0" style="flex:1"></label>
+      <p class="fine" style="margin:2px 0 0"><a href="#" id="ob3-keys">Keyboard shortcuts</a> (or press ?)</p>
       <h3>Height <span id="ob3-vex-n">×3</span></h3>
       <input type="range" id="ob3-vex" min="1" max="6" step="0.5" value="3" aria-label="Height exaggeration">
       <p class="fine">Heights and hole depths are stretched by this much so the shape shows. ×1 is true to life.</p>
-      <h3>Section</h3>
-      <div style="display:flex;gap:6px"><button type="button" id="ob3-cut" style="flex:1;font:inherit;padding:6px">Cut a section</button>
-      <select id="ob3-slab" aria-label="Slice width" style="width:auto"><option value="100">100 m wide</option><option value="250" selected>250 m wide</option><option value="500">500 m wide</option><option value="1000">1 km wide</option></select></div>
-      <p class="fine" id="ob3-cut-note">Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
-      <p class="fine">Drag to turn, scroll to zoom, right-drag to move. Click a drill hole or a mine for its record.</p>
+      <p class="fine">Drag the ground to move it. Right-drag, or drag the dark space around the ground, to turn and tilt. Scroll to zoom in toward the pointer (or + / −). Drag the compass to turn and tilt; click a letter to look that way. Ctrl or Shift + arrow keys turn and tilt 5° (Alt: 0.5°). The Cuts bar at the top cuts a section: two clicks on the ground. The Depth bar on the right drops the ground picture to a depth and marks where each hole crosses it (Alt + / Alt −). Click a drill hole or a mine for its record.</p>
       <p class="fine" id="ob3-src"></p>
     </aside>
   </div>

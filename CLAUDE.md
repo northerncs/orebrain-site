@@ -36,6 +36,10 @@
   from memory with an STR-tree, simplified per zoom, tiny pieces dropped, gzip), Admin › Public map layers (`Pages/Admin/Layers`) to
   reload (~1-2 min for all three). /map draws them on a canvas under the set, with a layer switch, legend and popups that cite the source.
   Rock colour groups are simple keyword rules (`PublicGeo.GroupOf`) - the popup has the full OGS text.
+- **Showings named after people** (2026-12-22, Graham): MDI names many showings after a person ("Angus Johnson", "M. Fishkin"). `Services/PersonNames.cs` spots initials + surname or a
+  given name + surname (place words like Lake/Mines/Quarry/Bog keep a name; single surnames and companies are kept) and **clears Name / drops it from AllNames** on MDI load (PublicGeo) and once at every
+  start-up (`ScrubAsync`, 1,792 rows the first time). Pages show "Named after a person" where a name is null (`/map` popup + list, 3D hover, ob-rank); the record id still links to the province.
+  No MDI name was null before this, so null = a person. `App_Data/grading.json.gz` (Admins only) keeps old names until the next "Grade all the spots again".
 - **Drill holes + assessment files** (2026-12-18): `DrillHoles` (172,630 collars, GeologyOntario layer 47) and `AssessmentFiles`
   (62,599 AFRI index records with work-area outlines, layer 50) - metadata only, **no PDFs downloaded**. Too many for memory, so
   `/api/geo/{drill|afri}` query SQL by box (lat/lon and bbox columns, indexed) and only when zoomed in (drill z>=10, afri z>=9).
@@ -66,6 +70,16 @@
   10-14 m): the limits are in Terrain.cs. Hole paths are drawn only when the record has length, dip and bearing, never for underground holes. **Section** (2026-12-21, side panel): two clicks on the ground keep only a 100 m-1 km slice along the line (renderer clipping planes), seen from the side at ×1, with the ground line, an earth fill and a height grid in metres above sea level. `?cut=lon,lat,lon,lat&cw=<m>&mark=lon,lat,lon,lat` opens one; each best target has a "Section" link (`urlCut` in ob-targets.js: the block's long side + 0.95 km each end, 1 km wide, block in purple).
   "Where to look" tick (off at first) = the current `ProspectRun` over the ground, same colours and same click answer as /map; greyed out with a note where the run
   doesn't reach (today only the Kirkland Lake-Larder Lake belt). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
+  - **KG-style controls** (2026-12-21/22, all in `ob-3d.js` + `ThreeD.cshtml`, copied in behaviour from KG's `3d-viewer-full.html`, not linked): left-drag on the ground pans, right-drag or a drag on the dark space turns/tilts (never below side-on);
+    wheel zooms toward the pointer (our own handler, the controls' wheel is blocked); `reanchor()` keeps the turn point on the ground at screen centre (`groundRay` steps the height grid, no triangle raycast).
+    Compass (drag = turn/tilt, letter = face that way), zoom ± (Alt ± = depth), Fly around, side-panel View buttons (90/180/270/360, Side view), Ctrl/Shift + arrows.
+    **Depth bar** (right strip): the surface picture as a sheet at that depth + cyan dots where holes cross it; never measured rock, say so. **Cuts bar** (top right): the Section tool moved here, with ‹ › step, Flip side, Clear, and the depth chip + Fade below.
+    **Save picture** (PNG with compass, caption, sources) and **Copy link**: the address bar always holds the view (`cam=bearing,tilt,dist,x,y,z` scene m, `d`, `vex`, `look`, `heat`, `hv`, plus `cut`/`cw`/`mark`).
+    **Hover labels** (`#ob3-tip`, from the throttled cursor check): hole name, year, company, path; mine name, status, metal. `/api/3d/scene` holes carry [7] CompanyHoleId, [8] Year, [9] `PublicGeo.Firms(Company)` for it (never a person).
+    **Extras** (2026-12-22): Labels on/off (L), Ground see-through slider (`groundLook()` combines it with the depth bar's), keyboard box (?), **▶ Tour** (T): built from what is on the record
+    for any ground (whole area, lie of the land, up to 4 named mines/deposits by rank, else the 2 best showings under a plain heading ("A recorded gold showing": MDI names showings after people), the deepest drawn hole, a turn round), each stop with its source; drag/scroll pauses it.
+    Section labels: `tidy()` shows A/B/Target always, height labels only where they don't overlap; with a section on, `reanchor()` only counts ground inside the slice.
+    The heat-map colour filter was renamed `unticked()`: it had the same name as the section's `cut` object, which broke "Where to look" in 3D.
 - **Heat map "Geology only" switch** (2026-12-19; /map legend and the 3D side panel): rank from rock + fault + contact alone, worked out from the stored `Why` weights
   (`Prospect.GeoRanksAsync`, kept in memory), so no table and no rebuild: `?view=geo` on the png and on `/api/geo/prospect/at`. Only about 50 different scores, so big ties: no
   cell reaches the top 1% colour. Deals.cs works out the same rank for itself: keep the two alike.
