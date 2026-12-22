@@ -133,6 +133,8 @@
   a tick per holder, All on/off and the folded all-Ontario table; a click on a group opens its card in the side panel (holder, group ha, Ontario totals, live claims at the spot, Rank links).
   The set's own ground keeps /map's own dark/gold labels (the red /claims labels are gone). **Roads and places** row (on by default): Esri Reference World_Transportation +
   World_Boundaries_and_Places tiles in pane `roads` (z 630). ob-layers' saved ticks are now `{on, known}` so a new row starts at its own default.
+  **Other sets' ground on the claims layer** (Graham: "Highlight Eby-Otto"): `/api/set/others` (HighlightSets.cs) = own (not neighbour) outlines of every set this login may open except the one that is on,
+  same rule as the set switch, so an Ore Group-only login never sees Kirkland Gold's ground. Cyan glow + "name · set" label, a tick per set (`#ob-who-sets`), never clickable.
   Panel order: Where you are, First drafts, Geology, Public records, Ownership. **"Where to look" starts ticked** (Graham asked where the Top 1/5/10% were; not remembered), and a row's
   `offNote` shows while it is off ("Tick to see the Top 0.1% to 40% colours...").
 - **Claims page** (2026-12-22, Graham: "a claim list just like kirklandgold.com"; Site 9ca030d; replaced by the line above): `/claims` ("Claims" in the top menu, DataRoom). `Pages/Claims/Index.cshtml` + `wwwroot/assets/ob-claims-page.js/.css`,
