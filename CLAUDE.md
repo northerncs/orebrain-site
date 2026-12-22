@@ -78,6 +78,7 @@
     **Hover labels** (`#ob3-tip`, from the throttled cursor check): hole name, year, company, path; mine name, status, metal. `/api/3d/scene` holes carry [7] CompanyHoleId, [8] Year, [9] `PublicGeo.Firms(Company)` for it (never a person).
     **Extras** (2026-12-22): Labels on/off (L), Ground see-through slider (`groundLook()` combines it with the depth bar's), keyboard box (?), **▶ Tour** (T): built from what is on the record
     for any ground (whole area, lie of the land, up to 4 named mines/deposits by rank, else the 2 best showings under a plain heading ("A recorded gold showing": MDI names showings after people), the deepest drawn hole, a turn round), each stop with its source; drag/scroll pauses it.
+    **Roads and places** (2026-12-22, Show tick, on): Esri's Reference World_Transportation + World_Boundaries_and_Places *tiles* (fast, CORS-open; their `export` is too slow) stitched into one canvas, pinned to the ground by its own UVs (Newton-inverted `utm()` on a 24x24 grid), drawn on a copy of the ground with polygonOffset.
     Section labels: `tidy()` shows A/B/Target always, height labels only where they don't overlap; with a section on, `reanchor()` only counts ground inside the slice.
     The heat-map colour filter was renamed `unticked()`: it had the same name as the section's `cut` object, which broke "Where to look" in 3D.
 - **Heat map "Geology only" switch** (2026-12-19; /map legend and the 3D side panel): rank from rock + fault + contact alone, worked out from the stored `Why` weights
