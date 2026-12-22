@@ -19,5 +19,7 @@
   { "report": "20000023711", "page": 39, "lat": 48.586396, "lon": -89.845039, "place": "Eureka zone, Delta-1, hole D1-23-060 (2023)", "kind": "assay",
     "what": "1.79 g/t Au over 128.5 m (25.5-154 m), including 2.16 g/t over 97.5 m", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report." },
   { "report": "20000023711", "page": 38, "lat": 48.584905, "lon": -89.839499, "place": "Eureka zone, Delta-1, hole D1-23-038 (2023)", "kind": "assay",
-    "what": "1,636 g/t Au over 1 m (62.8-63.8 m) and 697 g/t Au over 1 m (69-70 m)", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report; also in its summary (p. 3). Single 1 m samples." }
+    "what": "1,636 g/t Au over 1 m (62.8-63.8 m) and 697 g/t Au over 1 m (69-70 m)", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report; also in its summary (p. 3). Single 1 m samples." },
+  { "report": "20000008964", "page": 251, "lat": 47.643982, "lon": -81.031941, "place": "Shining Tree area, hole HR11-01 (2011)", "kind": "assay",
+    "what": "33.1 g/t Au over 1.5 m (77.0-78.5 m), whole-sample metallic screen (sample J098499)", "note": "AGAT metallic-screen result, p. 251 (fire assay over 10 g/t); the drill log (p. 45) prints the same 33.10 g/t. A single 1.5 m sample; the collar is about 50 m outside the property outline." }
 ]
