@@ -74,6 +74,23 @@ public static partial class PropertyFacts
         return new Regex($@"(?<![A-Za-z0-9.\-]){pat}(?![0-9])", RegexOptions.IgnoreCase);
     }
 
+    /// <summary>Which reading of a page wins (one reading per page): the one a second read checked (so a check keeps its line), then one whose gold
+    /// samples have a hole depth (from and to: a newer reading listing lab numbers only must not push out one that tied them to a hole,
+    /// e.g. 42A01NE2049 p.33; same rule as GradeWidth.cs, 2026-12-22), then Sonnet's, then the newest run. Cards and Ask the Brain both use it.</summary>
+    internal static (string Model, string Run) Pick(IEnumerable<(string Model, string Run, string? Name, string Data)> page, string report, int pageNo, Checked[] checks)
+    {
+        static bool Placed(string data)
+        {
+            var d = JsonDocument.Parse(data).RootElement;
+            return (S(d, "element") ?? "").ToLowerInvariant() is "au" or "gold" && S(d, "from") != null && S(d, "to") != null;
+        }
+        var mine = checks.Where(c => c.Report == report && c.Page == pageNo).ToList();
+        return page.GroupBy(x => (x.Model, x.Run))
+            .OrderByDescending(g => mine.Count > 0 && g.Any(x => mine.Any(c => c.Name == x.Name && c.Was == S(JsonDocument.Parse(x.Data).RootElement, "value"))))
+            .ThenByDescending(g => g.Any(x => Placed(x.Data)))
+            .ThenByDescending(g => g.Key.Model == "sonnet").ThenByDescending(g => g.Key.Run, StringComparer.Ordinal).First().Key;
+    }
+
     /// <summary>"20000013644-4" -> "20000013644": the AFRI record a later PDF belongs to.</summary>
     internal static string Base(string techId) => Regex.Replace(techId, @"-\d+$", "");
 
@@ -152,7 +169,7 @@ public static partial class PropertyFacts
             // one reading per page: Sonnet's if it read that page, and the newest run of that model
             var rows = mine.Where(x => x.Kind != "summary").GroupBy(x => x.PageNo).SelectMany(g =>
             {
-                var best = g.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run).First();
+                var best = Pick(g.Select(x => (x.Model, x.Run, x.Name, x.Data)), f.TechId, g.Key, checks);
                 return g.Where(x => x.Model == best.Model && x.Run == best.Run);
             }).Select(x => (x.PageNo, x.Kind, x.Name, x.Confidence, D: JsonDocument.Parse(x.Data).RootElement)).ToList();
             var sum = mine.Where(x => x.Kind == "summary").OrderByDescending(x => x.Model == "sonnet").FirstOrDefault();

@@ -433,7 +433,7 @@ public static class AskBrain
             var facts = await db.Facts.AsNoTracking().Where(f => f.Kind == "assay" && ids.Contains(f.SourceDoc.TechId) && (useTests || !f.IsTest || checkedIds.Contains(f.SourceDoc.TechId)))
                 .Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run, f.IsTest }).ToListAsync(ct);
             static string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : null;
-            var rows = facts.GroupBy(f => (f.TechId, f.PageNo)).SelectMany(g => { var b = g.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run).First(); return g.Where(x => x.Model == b.Model && x.Run == b.Run); })
+            var rows = facts.GroupBy(f => (f.TechId, f.PageNo)).SelectMany(g => { var b = PropertyFacts.Pick(g.Select(x => (x.Model, x.Run, x.Name, x.Data)), g.Key.TechId, g.Key.PageNo, checks); return g.Where(x => x.Model == b.Model && x.Run == b.Run); })
                 .Select(f => (F: f, D: JsonDocument.Parse(f.Data).RootElement)).Where(x => (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold")
                 // card rules: no lab standards, no sludge; a test reading only when its second read matched (never one marked drop); corrections and plain names from the check
                 .Where(x => !PropertyFacts.LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !PropertyFacts.LabStandardName().IsMatch(x.F.Name ?? "")
