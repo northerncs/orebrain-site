@@ -275,7 +275,7 @@ else
     var legend = L.control({ position: 'bottomleft' });
     legend.onAdd = function () {
       var d = L.DomUtil.create('div', 'ob-legend');
-      d.innerHTML = '<details' + (narrow.matches ? '' : ' open') + '><summary>Legend</summary><b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div>' +
+      d.innerHTML = '<details' + (narrow.matches ? '' : ' open') + '><summary>Legend</summary><b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div><small id="ob-heat-offnote" style="display:none">Off: pick a view to turn it on.</small>' +
         '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
         '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
         '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
@@ -296,6 +296,9 @@ else
       targets.show(heatView === 'gap');
     }); });
     document.getElementById('ob-heat-key').addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; heatOff[c] = !e.target.checked; try { localStorage.setItem('ob-heat-off', JSON.stringify(Object.keys(heatOff).filter(function (k) { return heatOff[k]; }))); } catch (x) { } map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map); });
+    // the colour key folds away while the heat map is off (the three views stay: picking one turns it on)
+    function heatLegend() { var on = map.hasLayer(heat); document.getElementById('ob-heat-key').style.display = on ? '' : 'none'; document.getElementById('ob-heat-offnote').style.display = on ? 'none' : ''; }
+    map.on('layeradd layerremove', function (e) { if (e.layer === heat) heatLegend(); }); heatLegend();
     map.on('overlayremove overlayadd', function (e) { if (e.layer === heat && heatView === 'gap') targets.show(e.type === 'overlayadd'); });   // the heat map tick turns the list off and on with it
     var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
     var seq = 0, timer = null;
@@ -343,14 +346,21 @@ else
         byName[p.name] = g;
       });
       tidyLabels(); map.on('zoomend moveend', tidyLabels);
-      if (own.getLayers().length) setTimeout(function () { map.flyToBounds(own.getBounds().pad(0.4), { maxZoom: 11, duration: 1.5 }); }, 700);
+      if (own.getLayers().length) setTimeout(function () { map.flyToBounds(own.getBounds().pad(0.4), Object.assign({ maxZoom: 11, duration: 1.5 }, clearRoom())); }, 700);
     });
     document.querySelectorAll('.ob-side li[data-name]').forEach(function (li) {
       li.addEventListener('click', function () {
         var g = byName[li.getAttribute('data-name')];
-        if (g) { map.flyToBounds(g.getBounds().pad(0.6), { maxZoom: 13 }); g.openPopup(); }
+        if (g) { map.flyToBounds(g.getBounds().pad(0.6), Object.assign({ maxZoom: 13 }, clearRoom())); g.openPopup(); }
       });
     });
+    // padding for a fit, so the ground lands in the clear part of the map, not under the legend (left) or the open layer list (top right)
+    function clearRoom() {
+      var s = map.getSize(), lay = document.querySelector('#obmap .leaflet-control-layers-expanded');
+      if (narrow.matches) return {};   // up to 900 px the legend and list fold into buttons
+      var l = legend.getContainer().offsetWidth + 20, t = lay ? lay.offsetHeight + 20 : 10;
+      return (s.x - l < 300 || s.y - t < 250) ? {} : { paddingTopLeft: [l, t], paddingBottomRight: [20, 20] };
+    }
     // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale) are stacked one under the other
     function tidyLabels() {
       var els = Array.prototype.slice.call(document.querySelectorAll('#obmap .ob-label:not(.nbr)'));

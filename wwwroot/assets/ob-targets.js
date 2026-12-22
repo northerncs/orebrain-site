@@ -34,8 +34,14 @@ function obTargets(map, o) {
     var leg = document.querySelector('#obmap .ob-legend'), lay = document.querySelector('#obmap .leaflet-control-layers');
     return map.getSize().x > 900 ? { maxWidth: 340, maxHeight: Math.max(220, map.getSize().y - 60), autoPanPaddingTopLeft: [leg.offsetWidth + 20, 10], autoPanPaddingBottomRight: [lay.offsetWidth + 20, 10] } : { maxWidth: 260, maxHeight: 300 };
   }
+  function fitRoom() {   // padding for the fit: the block lands clear of the legend and the open layer list, not under them
+    var s = map.getSize(), leg = document.querySelector('#obmap .ob-legend'), lay = document.querySelector('#obmap .leaflet-control-layers-expanded');
+    if (window.innerWidth <= 900 || !leg) return {};   // up to 900 px the legend and list fold into buttons
+    var l = leg.offsetWidth + 20, t = lay ? lay.offsetHeight + 20 : 10;
+    return (s.x - l < 300 || s.y - t < 250) ? {} : { paddingTopLeft: [l, t], paddingBottomRight: [20, 20] };
+  }
   function go(x) { if (window.innerWidth <= 760) map.getContainer().scrollIntoView({ block: 'start' });   // phone: the list sits under the map
-    map.closePopup(); map.fitBounds(x.shape.getBounds().pad(.6), { maxZoom: 13, animate: false }); x.shape.openPopup([x.lat, x.lon]); }
+    map.closePopup(); map.fitBounds(x.shape.getBounds().pad(.6), Object.assign({ maxZoom: 13, animate: false }, fitRoom())); x.shape.openPopup([x.lat, x.lon]); }
   function draw() {
     layer.clearLayers(); ul.textContent = '';
     var hit = data.targets.filter(TEST[filter]);
