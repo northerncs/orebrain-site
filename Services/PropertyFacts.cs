@@ -44,13 +44,16 @@ public static partial class PropertyFacts
     internal static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>A value a second reader looked up on its page without being told ours (Data/Seed/checked-values.json). Drop = why it must not show; Value/Unit = a correction.</summary>
-    internal sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null, string? Show = null);
+    internal sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null, string? Show = null, string? Person = null);
+    // Person = the day a person read it off the page and agreed (Graham's reading list, Knowledge Base/2026-12-22-read-20-results.html)
     // Show = the name to print instead of the reader's (e.g. a sample named after the person who took it: never show people)
 
     /// <summary>Only results whose second read matched (checked-values.json / whole-sample-assays.json) reach the card, with no AI summaries, unchecked hole
     /// lists or low-confidence lists (2026-12-22, Graham: "go ahead"). Always outside Development; on this PC with Data:CheckedOnly=true, to preview the live card.</summary>
     internal static bool CheckedOnly = true;
     [GeneratedRegex(@"\bsludge\b", RegexOptions.IgnoreCase)] private static partial Regex Sludge();
+    /// <summary>A figure the report only repeats from older work (not its own lab sheet or log): shown below the lab results, never the headline.</summary>
+    [GeneratedRegex(@"\bquot(ed|es|ing)\b|from an? (older|earlier|\d{4}) report|older (drilling|work)", RegexOptions.IgnoreCase)] private static partial Regex Quoted();
 
     const double OnGroundM = 25, EdgeShare = 0.05;   // a collar this close counts as on the ground; a work area with less than this share on it only touches the edge
 
@@ -151,7 +154,8 @@ public static partial class PropertyFacts
             object Row((int PageNo, string Kind, string? Name, string? Confidence, JsonElement D) x, double? g, object? others = null) => new
             {
                 name = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Show ?? x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Value ?? S(x.D, "value"), unit = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Unit ?? S(x.D, "unit"),
-                ok = Chk(x.Name, x.PageNo, S(x.D, "value")) != null, note = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note, on = On(x.Name) ?? (f.Share >= 0.95 ? true : null),
+                ok = Chk(x.Name, x.PageNo, S(x.D, "value")) != null, note = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note, person = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Person,
+                quoted = Quoted().IsMatch((S(x.D, "note") ?? "") + " " + Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note), on = On(x.Name) ?? (f.Share >= 0.95 ? true : null),
                 gpt = Math.Round(g!.Value, 2), page = x.PageNo, conf = x.Confidence, others,
             };
             // one line per sample that has a whole-sample result: that first, every other figure read for it beside it with its own page
@@ -169,7 +173,7 @@ public static partial class PropertyFacts
                 {
                     name = $"{w.Hole}, sample {w.Sample}", from = w.From ?? (iv.x.Name is null ? null : S(iv.x.D, "from")), to = w.To ?? (iv.x.Name is null ? null : S(iv.x.D, "to")),
                     iu = w.From != null ? "m" : iv.x.Name is null ? null : S(iv.x.D, "interval_unit"), value = w.Gpt.ToString(CultureInfo.InvariantCulture), unit = "g/t",
-                    gpt = w.Gpt, page = w.Page, conf = "high", whole = true, ok = true, note = (string?)null, on = On(w.Hole) ?? (f.Share >= 0.95 ? true : (bool?)null), others,
+                    gpt = w.Gpt, page = w.Page, conf = "high", whole = true, ok = true, note = (string?)null, person = (string?)null, quoted = false, on = On(w.Hole) ?? (f.Share >= 0.95 ? true : (bool?)null), others,
                 }));
             }
             // whole-sample lines (hand-checked) are made above from any reading of their sample; every other line needs its own second read
@@ -187,7 +191,8 @@ public static partial class PropertyFacts
             // where most of the work is off this ground, results known to be on it lead; any other says its place isn't confirmed
             var loose = f.Share < 0.5;
             bool Sure(object row) => (bool?)((dynamic)row).on == true;
-            lines = lines.OrderByDescending(l => !loose || Sure(l.Row)).ThenByDescending(l => l.G).ToList();
+            bool Q(object row) => (bool)((dynamic)row).quoted;
+            lines = lines.OrderByDescending(l => !loose || Sure(l.Row)).ThenBy(l => Q(l.Row)).ThenByDescending(l => l.G).ToList();
             var why = skips.Where(o => o.Report == f.TechId).Select(o => (o.Why, N: facts.Where(x => x.TechId == f.TechId && x.Kind == "assay" && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To)).Any()))
                 .Where(o => o.N).Select(o => Regex.Replace(o.Why, @"[:(].*$", "").Trim()).GroupBy(o => o).Select(g => g.Key).ToList();
             var holes = rows.Where(x => !CheckedOnly && x.Kind == "hole" && x.Name != null && x.Confidence != "low" && On(x.Name) != false).ToList();
