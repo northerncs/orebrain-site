@@ -44,7 +44,13 @@ public static partial class PropertyFacts
     internal static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>A value a second reader looked up on its page without being told ours (Data/Seed/checked-values.json). Drop = why it must not show; Value/Unit = a correction.</summary>
-    internal sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null);
+    internal sealed record Checked(string Report, int Page, string Name, string Was, string? Value = null, string? Unit = null, string? Note = null, string? Drop = null, string? Show = null);
+    // Show = the name to print instead of the reader's (e.g. a sample named after the person who took it: never show people)
+
+    /// <summary>Only results whose second read matched (checked-values.json / whole-sample-assays.json) reach the card, with no AI summaries, unchecked hole
+    /// lists or low-confidence lists (2026-12-22, Graham: "go ahead"). Always outside Development; on this PC with Data:CheckedOnly=true, to preview the live card.</summary>
+    internal static bool CheckedOnly = true;
+    [GeneratedRegex(@"\bsludge\b", RegexOptions.IgnoreCase)] private static partial Regex Sludge();
 
     const double OnGroundM = 25, EdgeShare = 0.05;   // a collar this close counts as on the ground; a work area with less than this share on it only touches the edge
 
@@ -64,14 +70,15 @@ public static partial class PropertyFacts
     public static void Map(WebApplication app)
     {
         var tests = app.Environment.IsDevelopment();
+        CheckedOnly = !tests || app.Configuration.GetValue<bool>("Data:CheckedOnly");
         app.MapGet("/api/facts/property", async (string? name, HttpContext h, AppDbContext db) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
             if (await HighlightSets.CurrentAsync(h, db) is not { } set) return Results.NotFound();
             var prop = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(p => p.SetId == set.Id && p.Name == name);
             if (prop is null) return Results.NotFound();
-            if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests, reports = Array.Empty<object>() });
-            return Results.Json(new { outline = true, test = tests, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) });
+            if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = Array.Empty<object>() });
+            return Results.Json(new { outline = true, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) });
         }).RequireAuthorization("DataRoom");
 
         // Samples traced by hand to the spot they were taken (Data/Seed/sample-spots.json), each with its report pages. Development only until a person has checked them.
@@ -87,7 +94,7 @@ public static partial class PropertyFacts
     /// best gold first, with every rule above. Test readings in Development only; held reports never; without held-reports.txt, nothing.</summary>
     internal static async Task<List<object>> ReportsAsync(NetTopologySuite.Geometries.Geometry ground, AppDbContext db, IWebHostEnvironment env, ILogger log)
     {
-        var tests = env.IsDevelopment();
+        var tests = env.IsDevelopment() || CheckedOnly;   // checked results are AI readings (IsTest) too: only the checked ones get through below
         var heldFile = Path.Combine(env.ContentRootPath, "App_Data", "held-reports.txt");
         if (!File.Exists(heldFile)) { log.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return []; }
         var held = (await File.ReadAllLinesAsync(heldFile)).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#').ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -124,7 +131,8 @@ public static partial class PropertyFacts
             }).Select(x => (x.PageNo, x.Kind, x.Name, x.Confidence, D: JsonDocument.Parse(x.Data).RootElement)).ToList();
             var sum = mine.Where(x => x.Kind == "summary").OrderByDescending(x => x.Model == "sonnet").FirstOrDefault();
             var gold = rows.Where(x => x.Kind == "assay" && (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold"
-                && !LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !LabStandardName().IsMatch(x.Name ?? "")).ToList();
+                && !LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !LabStandardName().IsMatch(x.Name ?? "")
+                && !Sludge().IsMatch(x.Name ?? "") && !Sludge().IsMatch(S(x.D, "note") ?? "")).ToList();   // drill sludge is not a core assay (2026-12-22)
             // where the sample's hole starts: true on this ground, false off it, null when the province has no such hole for this report
             bool? HoleOn(string? n) { foreach (var c in collars[f.TechId]) if (c.Re!.IsMatch(n ?? "")) return c.M <= OnGroundM; return null; }
             // a certificate line names only the sample: use the hole another page of the same report gives for that number
@@ -139,9 +147,10 @@ public static partial class PropertyFacts
             var top = gold.Select(x => (x, C: Chk(x.Name, x.PageNo, S(x.D, "value")))).Select(t => (t.x, G: Gpt(t.C?.Value ?? S(t.x.D, "value"), t.C?.Unit ?? S(t.x.D, "unit")))).Where(x => x.G > 0).ToList();
             // low confidence never ranks or shows in the list: it goes in a closed "not sure" section
             var low = top.Where(t => t.x.Confidence == "low").ToList(); top.RemoveAll(t => t.x.Confidence == "low");
+            if (CheckedOnly) low.Clear();
             object Row((int PageNo, string Kind, string? Name, string? Confidence, JsonElement D) x, double? g, object? others = null) => new
             {
-                name = x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Value ?? S(x.D, "value"), unit = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Unit ?? S(x.D, "unit"),
+                name = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Show ?? x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Value ?? S(x.D, "value"), unit = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Unit ?? S(x.D, "unit"),
                 ok = Chk(x.Name, x.PageNo, S(x.D, "value")) != null, note = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note, on = On(x.Name) ?? (f.Share >= 0.95 ? true : null),
                 gpt = Math.Round(g!.Value, 2), page = x.PageNo, conf = x.Confidence, others,
             };
@@ -163,6 +172,8 @@ public static partial class PropertyFacts
                     gpt = w.Gpt, page = w.Page, conf = "high", whole = true, ok = true, note = (string?)null, on = On(w.Hole) ?? (f.Share >= 0.95 ? true : (bool?)null), others,
                 }));
             }
+            // whole-sample lines (hand-checked) are made above from any reading of their sample; every other line needs its own second read
+            if (CheckedOnly) top.RemoveAll(t => Chk(t.x.Name, t.x.PageNo, S(t.x.D, "value")) is null);
             string Key(string? n, int page, JsonElement d) => Num(n) ?? (S(d, "from") is { } a && collars[f.TechId].Select(c => c.Re!.Match(n ?? "")).FirstOrDefault(m => m.Success) is { } hole
                 ? $"{Regex.Replace(hole.Value, @"^[A-Za-z\s]+|\W", "")}|{a}|{S(d, "to")}" : $"{n}|{page}|{S(d, "from")}");
             // one line per sample number (or per stretch of a hole): the first figure printed for it (not the highest), every other figure and page beside it
@@ -179,17 +190,17 @@ public static partial class PropertyFacts
             lines = lines.OrderByDescending(l => !loose || Sure(l.Row)).ThenByDescending(l => l.G).ToList();
             var why = skips.Where(o => o.Report == f.TechId).Select(o => (o.Why, N: facts.Where(x => x.TechId == f.TechId && x.Kind == "assay" && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To)).Any()))
                 .Where(o => o.N).Select(o => Regex.Replace(o.Why, @"[:(].*$", "").Trim()).GroupBy(o => o).Select(g => g.Key).ToList();
-            var holes = rows.Where(x => x.Kind == "hole" && x.Name != null && x.Confidence != "low" && On(x.Name) != false).ToList();
+            var holes = rows.Where(x => !CheckedOnly && x.Kind == "hole" && x.Name != null && x.Confidence != "low" && On(x.Name) != false).ToList();
             return new
             {
                 id = f.TechId, year = f.YearTo ?? f.YearFrom, work = f.WorkGroup, township = f.Township, pages = mine.FirstOrDefault()?.Pages,
-                summary = sum is null ? null : S(JsonDocument.Parse(sum.Data).RootElement, "text"), summaryPage = sum?.PageNo,
-                goldCount = gold.Count, off, edge = f.Share < EdgeShare, share = Math.Round(100 * f.Share, 1), best = lines.Count > 0 ? lines[0].G : (double?)null, sure = !loose || lines.Count > 0 && Sure(lines[0].Row), why,
+                summary = sum is null || CheckedOnly ? null : S(JsonDocument.Parse(sum.Data).RootElement, "text"), summaryPage = sum?.PageNo,
+                goldCount = CheckedOnly ? lines.Count : gold.Count, off, edge = f.Share < EdgeShare, share = Math.Round(100 * f.Share, 1), best = lines.Count > 0 ? lines[0].G : (double?)null, sure = !loose || lines.Count > 0 && Sure(lines[0].Row), why,
                 gold = lines.Take(TopAssays).Select(l => l.Row), lowCount = low.Count, lowGold = low.Take(TopAssays).Select(t => Row(t.x, t.G)),
                 holeCount = holes.Select(x => x.Name).Distinct().Count(),
                 holes = holes.DistinctBy(x => x.Name).OrderBy(x => x.PageNo).Take(TopHoles).Select(x => new
                     { name = x.Name, az = S(x.D, "azimuth"), dip = S(x.D, "dip"), length = S(x.D, "length"), lu = S(x.D, "length_unit"), page = x.PageNo }),
             };
-        }).OrderBy(r => r.edge).ThenByDescending(r => r.sure).ThenByDescending(r => r.best ?? -1).ThenByDescending(r => r.year).ToList<object>();
+        }).Where(r => !CheckedOnly || r.best != null).OrderBy(r => r.edge).ThenByDescending(r => r.sure).ThenByDescending(r => r.best ?? -1).ThenByDescending(r => r.year).ToList<object>();
     }
 }

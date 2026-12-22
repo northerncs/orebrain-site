@@ -18,7 +18,7 @@
     return '<table>' + list.map(function (g) {
       var at = g.from == null ? '' : (g.to == null ? 'at ' + g.from : g.from + '–' + g.to) + (g.iu ? ' ' + g.iu : '');
       return '<tr><td><b>' + esc(g.value) + ' ' + esc(g.unit) + '</b><br><small>' + (g.whole ? 'lab, whole sample' : 'about ' + g.gpt + ' g/t') + '</small></td><td>' + esc(g.name) + (at ? '<br><small>' + esc(at) + '</small>' : '') +
-        (g.ok ? '<br><small style="color:#1d7a3a">✓ checked against page</small>' : '') + (g.on !== null ? '' : '<br><small>Place not confirmed: may be off this ground</small>') + (g.note ? '<br><small>' + esc(g.note) + '</small>' : '') +
+        (g.ok ? '<br><small style="color:#1d7a3a">✓ second read matched</small>' : '') + (g.on !== null ? '' : '<br><small>Place not confirmed: may be off this ground</small>') + (g.note ? '<br><small>' + esc(g.note) + '</small>' : '') +
         (g.conf && g.conf !== 'high' ? '<br><small>' + esc(g.conf) + ' confidence</small>' : '') +
         (g.others && g.others.length ? '<br><small>Also printed: ' + g.others.map(function (o) {
           return esc(o.gpt) + ' g/t' + (o.label ? ' ' + esc(o.label) : '') + ' (' + o.pages.map(function (p) { return cite(r.id, p); }).join(', ') + ')';
@@ -60,7 +60,8 @@
         (!d.outline ? '<p>This property has no outline on the map yet, so reports can\'t be matched to it.</p>'
           : !n ? '<p>No report on this ground has been read yet.</p>'
           : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>Test data.</b> ' : '') +
-            'Read by AI and not checked by a person. Open the page before relying on a number. “Checked against page” means AI read the page a second time and the number matched.</div>' + main.map(report).join('') +
+            (d.checkedOnly ? 'Read by AI. Only figures that a second AI reading of the same page matched are shown; no person has checked them yet. Historical assessment data, not NI 43-101 resources. Open the page before relying on a number.</div>'
+              : 'Read by AI and not checked by a person. Open the page before relying on a number. “Second read matched” means AI read the page a second time and the number matched.</div>') + main.map(report).join('') +
             (near.length ? '<details class="rep"><summary><b>' + near.length + (near.length === 1 ? ' report' : ' reports') + ' that only touch the edge</b></summary><p><small>Less than 5% of the work area is on this ground, so these results are most likely from next door.</small></p>' + near.map(report).join('') + '</details>' : ''));
     }).catch(function () { box.textContent = 'That didn\'t load. Click the property again to try again.'; });
   };
