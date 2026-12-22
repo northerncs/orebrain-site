@@ -244,6 +244,7 @@ else
   <script src="~/assets/ob-panel.js" asp-append-version="true"></script>
   <script src="~/assets/ob-layers.js" asp-append-version="true"></script>
   <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
+  @if (User.IsInRole(OreBrain.Data.Seeder.AdminRole)) { <script src="~/assets/ob-shortlist.js" asp-append-version="true"></script> }@* Admins only: our area short lists *@
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
   <script src="~/assets/ob-ask.js" defer asp-append-version="true"></script>
   <script>
@@ -470,6 +471,7 @@ else
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, opacity: .9, className: 'ob-roads' }),
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources', className: 'ob-roads' }) ]);
     var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
+    var shortList = window.obShortList ? obShortList(map, { esc: esc }) : null;   // the two area short lists, Admins only (wwwroot/assets/ob-shortlist.js)
     var layersPanel = obLayers(map, {
       base: [{ label: 'Street map', layer: street }, { label: 'Satellite', layer: photo }],
       groups: [
@@ -478,7 +480,8 @@ else
         { title: 'First drafts', rows: [
           { label: 'Where to look (Kirkland Lake–Larder Lake)', layer: heat, on: true, key: heatKeyHtml, offNote: 'Tick to see the Top 0.1% to 40% colours and the four views' },
           { label: 'Next deals', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div>' } ]
-          .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) },
+          .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : [])
+          .concat(shortList ? [{ label: 'Short-listed areas (Admins only)', layer: shortList, key: '<div>' + sw('#e65100') + 'C1-C15 rich camps</div><div>' + sw('#1565c0') + 'H1-H15 strong geology, little recorded work</div><small>Our points, not a geologist\'s. Click an area for why.</small>' }] : []) },
         { title: 'Geology', rows: [
           { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: false, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
           { id: 'faults', label: 'Faults', layer: faults, on: true } ] },

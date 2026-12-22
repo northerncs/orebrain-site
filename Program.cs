@@ -217,6 +217,7 @@ OreBrain.Services.Targets.Map(app);                      // /api/targets (strong
 OreBrain.Services.AskBrain.Map(app);                     // /api/ask (Ask the Brain: typed question -> sourced rows; plain rules, no AI)
 OreBrain.Services.FindPlace.Map(app);                    // /api/find (the /map search box: townships and mine / showing names)
 OreBrain.Services.RankProperty.Map(app);                 // /api/rank (Rank my property: claim numbers or a lat/long -> evaluation report from our tables; /map/rank)
+OreBrain.Services.ShortList.Map(app);                    // /api/shortlist (/map layer "Short-listed areas": our two area short lists, Admins only)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {
