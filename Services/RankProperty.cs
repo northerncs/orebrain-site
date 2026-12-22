@@ -59,11 +59,46 @@ public static partial class RankProperty
         var c = e.Copy(); c.ExpandBy(km / (111.32 * Math.Cos(e.Centre.Y * Math.PI / 180)), km / 111.2); return c;
     }
 
+    // ---------- who may use it (2026-12-22, Graham: "do what you recommend") ----------
+    // Admins always. Signed-in partners only once an Admin opens it on the page itself: the rating comes from the grading table, which is a first draft
+    // nobody outside has reviewed. App_Data/rank-access.json holds the switch; every change is also kept in rank-access-history.jsonl.
+    static IWebHostEnvironment? appEnv;
+    static string AccessFile(IWebHostEnvironment env) => Path.Combine(env.ContentRootPath, "App_Data", "rank-access.json");
+    public static bool OpenToPartners(IWebHostEnvironment env)
+    {
+        try { return File.Exists(AccessFile(env)) && JsonDocument.Parse(File.ReadAllText(AccessFile(env))).RootElement.GetProperty("open").GetBoolean(); }
+        catch (Exception e) when (e is JsonException or IOException or KeyNotFoundException or InvalidOperationException) { return false; }
+    }
+    /// <summary>The switch as it is now, for _Layout (after Map has run).</summary>
+    public static bool OpenNow => appEnv is not null && OpenToPartners(appEnv);
+    public static bool Allowed(System.Security.Claims.ClaimsPrincipal u, IWebHostEnvironment env) =>
+        u.IsInRole(Seeder.AdminRole) || u.IsInRole(Seeder.DataRoomRole) && OpenToPartners(env);
+    static readonly object AccessGate = new();
+    public static void SetOpen(IWebHostEnvironment env, bool open, string by)
+    {
+        lock (AccessGate)
+        {
+            var line = JsonSerializer.Serialize(new { open, by, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) });
+            File.WriteAllText(AccessFile(env), line);
+            File.AppendAllText(Path.Combine(env.ContentRootPath, "App_Data", "rank-access-history.jsonl"), line + Environment.NewLine);
+        }
+    }
+
     public static void Map(WebApplication app)
     {
+        appEnv = app.Environment;
+        // the switch itself: a form on /map/rank, Admins only
+        app.MapPost("/map/rank/access", async (HttpContext h, IWebHostEnvironment env, Microsoft.AspNetCore.Antiforgery.IAntiforgery af) =>
+        {
+            if (!await af.IsRequestValidAsync(h)) return Results.BadRequest();
+            var form = await h.Request.ReadFormAsync();
+            SetOpen(env, form["open"] == "1", h.User.Identity?.Name ?? "?");
+            return Results.Redirect("/map/rank");
+        }).RequireAuthorization("Admin");
         app.MapGet("/api/rank", async (string? q, double? r, AppDbContext db, IWebHostEnvironment env, HttpContext h, CancellationToken ct) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
+            if (!Allowed(h.User, env)) return Results.Json(new { error = "Rank my property is open to Ore Brain's own team only for now." }, statusCode: 403);
             q = (q ?? "").Trim();
             if (q.Length is 0 or > 600) return Results.BadRequest(new { error = "Type one or more claim numbers, or a latitude and longitude." });
             var km = Math.Clamp(r ?? 1, 0.25, MaxKm);

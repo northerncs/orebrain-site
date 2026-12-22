@@ -176,14 +176,14 @@ function obClaims(map, o) {
     var head = '<b><span class="ob-who-sw" style="background:' + h.colour + '"></span>' + esc(h.type === 'private' ? 'Private holder' : h.name) + '</b>' +
       '<p style="margin:4px 0">This group: ' + num(e.layer.feature.properties.ha) + ' ha.<br>' + facts(h) + '</p>' +
       (h.type === 'private' ? '' : '<p style="margin:4px 0"><button type="button" class="btn sm" data-who-a="only" data-h="' + i + '">Show only this holder</button>' + (h.box ? ' <button type="button" class="btn sm" data-who-a="all" data-h="' + i + '">All its ground</button>' : '') + '</p>');
-    var spot = '<p style="margin:8px 0 0"><a href="/map/rank?q=' + e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
+    var spot = !window.obRankOK ? '' : '<p style="margin:8px 0 0"><a href="/map/rank?q=' + e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
     var pop = L.popup({ maxWidth: 330 }); pop._obLayer = e.layer;
     pop.setLatLng(e.latlng).setContent(body('<small>Asking the province which claim this is…</small>')).openOn(map);
     function body(mid) { return '<div class="ob-pop">' + head + '<h4 style="margin:10px 0 4px;font-size:13px">At this spot</h4>' + mid + spot + o.cite('holders') + '</div>'; }
     fetch('/api/geo/holders/at?lat=' + e.latlng.lat.toFixed(6) + '&lon=' + e.latlng.lng.toFixed(6), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var t = d.pieces.map(function (p) {
         return '<div style="margin-bottom:4px"><b>' + esc(p.kind.charAt(0).toUpperCase() + p.kind.slice(1) + ' ' + p.id) + '</b>' + (p.due ? ' · due ' + esc(p.due) : '') + (p.status && p.status !== 'Active' ? ' · ' + esc(p.status) : '') +
-          (/^surface/i.test(p.right) ? ' · surface rights only' : '') + ' · <a href="/map/rank?q=' + encodeURIComponent(p.id) + '">Rank it</a><br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></div>';
+          (/^surface/i.test(p.right) ? ' · surface rights only' : '') + (window.obRankOK ? ' · <a href="/map/rank?q=' + encodeURIComponent(p.id) + '">Rank it</a>' : '') + '<br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></div>';
       }).join('');
       pop.setContent(body(t || '<small>The province shows no claim at this exact spot today.</small>'));
     }).catch(function () { pop.setContent(body('<small>The province\'s claims service did not answer. Try again in a minute.</small>')); });

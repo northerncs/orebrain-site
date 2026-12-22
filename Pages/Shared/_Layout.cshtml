@@ -9,6 +9,7 @@
     var ss = OreBrain.Services.SiteSettings.Now;
     var canDataRoom = (await Auth.AuthorizeAsync(User, "DataRoom")).Succeeded;
     var isAdmin = (await Auth.AuthorizeAsync(User, "Admin")).Succeeded;
+    var canRank = isAdmin || canDataRoom && OreBrain.Services.RankProperty.OpenNow;   // Rank my property: Admin-only until opened on /map/rank
     // the highlight set that is on (Services/HighlightSets): its name, logo placeholder and colours replace Ore Brain's while it is on
     var set = await OreBrain.Services.HighlightSets.CurrentAsync(Context, Db);
     var sets = set is null ? [] : await OreBrain.Services.HighlightSets.AllowedAsync(Context, Db);
@@ -62,7 +63,7 @@
       }
       @if (User.Identity?.IsAuthenticated == true) { <a href="/map">Map</a> }
       @if (canDataRoom) { <a href="/claims">Claims</a> }
-      @if (canDataRoom) { <a href="/map/rank">Rank a property</a> }
+      @if (canRank) { <a href="/map/rank">Rank a property</a> }
       @if (isAdmin) { <a href="/Admin">Admin</a> }
       @if (User.Identity?.IsAuthenticated == true)
       {
@@ -83,6 +84,6 @@
 <script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
 @if (canDataRoom) { <script src="~/assets/kg-pdfview.js" asp-append-version="true" defer></script> }@* report PDFs in a pop-up, at the cited page (data-report / data-page links) *@
 @await RenderSectionAsync("Scripts", required: false)
-@if (canDataRoom) { <script src="~/assets/ob-rank-link.js" asp-append-version="true" defer></script> }@* right-click on /map: "Rank this spot" *@
+@if (canRank) { <script>window.obRankOK = true;</script><script src="~/assets/ob-rank-link.js" asp-append-version="true" defer></script> }@* right-click on /map: "Rank this spot" *@
 </body>
 </html>

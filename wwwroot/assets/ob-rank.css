@@ -37,3 +37,5 @@
   #rk-map { height:360px; break-inside:avoid; }
   .rk-grade, .rk-draft { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 }
+.rk-access{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:8px 12px;border:1px dashed #b98b2b;border-radius:6px;font-size:13px;background:#fffaf0}
+@media print{.rk-access{display:none}}

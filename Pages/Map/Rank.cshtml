@@ -4,12 +4,40 @@
     // "Rank my property" (FIRST DRAFT, 2026-12-22): claim numbers or a lat/long in, an evaluation report out, from public data already in our tables.
     // Data: Services/RankProperty.cs (/api/rank). Drawing: wwwroot/assets/ob-rank.js. ?q=…&r=km opens a report straight away, so a report is a link.
     ViewData["Title"] = "Rank my property – Ore Brain";
+    // Who may use it: Admins always, partners only once an Admin opens it below (RankProperty.Allowed; 2026-12-22, until a geologist has reviewed the grading).
+    var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    var isAdmin = User.IsInRole(OreBrain.Data.Seeder.AdminRole);
+    var open = OreBrain.Services.RankProperty.OpenToPartners(env);
+    var allowed = OreBrain.Services.RankProperty.Allowed(User, env);
 }
 @section Head {
   <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
 }
 <div class="wrap rk">
+  @if (!allowed)
+  {
+    <h1>Rank my property</h1>
+    <p>This is still a first draft and is open to Ore Brain's own team only for now. It will open here once its grading has been reviewed.</p>
+  }
+  else
+  {
+  @if (isAdmin)
+  {
+    <form method="post" action="/map/rank/access" class="rk-access">
+      @Html.AntiForgeryToken()
+      @if (open)
+      {
+        <span><b>Open to all signed-in partners.</b></span>
+        <input type="hidden" name="open" value="0"><button class="btn" type="submit">Make it Admin-only</button>
+      }
+      else
+      {
+        <span><b>Admin-only for now:</b> partners don't see this page, its menu link or the Rank links.</span>
+        <input type="hidden" name="open" value="1"><button class="btn" type="submit">Open it to partners</button>
+      }
+    </form>
+  }
   <form id="rk-form" class="rk-ask" autocomplete="off">
     <h1>Rank my property</h1>
     <p class="muted">Type one or more claim numbers (leases as LEA-108929, patents as PAT-…) or a latitude and longitude. The report is built from Ontario's public records
@@ -21,9 +49,12 @@
     </div>
   </form>
   <div id="rk-out" aria-live="polite"></div>
+  }
 </div>
 @section Scripts {
+  @if (allowed) {
   <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
   <script src="~/assets/ob-facts.js" asp-append-version="true"></script>
   <script src="~/assets/ob-rank.js" asp-append-version="true"></script>
+  }
 }
