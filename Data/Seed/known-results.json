@@ -11,5 +11,13 @@
     "what": "4,623,000 tonnes at 1.81 % Cu, 0.20 % Ni (Measured + Indicated) and 4,366,000 tonnes at 1.71 % Cu, 0.18 % Ni (Inferred)",
     "note": "P&E Mining Consultants, 2006, as quoted in a 2024 assessment report. Historic: not a current resource." },
   { "report": "20000022543", "page": 20, "lat": 51.498145, "lon": -90.348322, "place": "Thierry mine (past producer)", "kind": "historic",
-    "what": "About 5,800,000 tons mined at 1.13 % Cu, 0.14 % Ni, 1976-1982", "note": "UMEX records, as quoted in a 2024 assessment report." }
+    "what": "About 5,800,000 tons mined at 1.13 % Cu, 0.14 % Ni, 1976-1982", "note": "UMEX records, as quoted in a 2024 assessment report." },
+  { "report": "20000023711", "page": 36, "lat": 48.588067, "lon": -89.848428, "place": "Eureka zone, Delta-1, hole D1-22-018 (2022)", "kind": "assay",
+    "what": "5.92 g/t Au over 31 m (293-324 m), including 14.8 g/t over 11.9 m and 72.95 g/t over 2.2 m (314-316.2 m)", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report." },
+  { "report": "20000023711", "page": 36, "lat": 48.588066, "lon": -89.847765, "place": "Eureka zone, Delta-1, hole D1-22-024 (2022)", "kind": "assay",
+    "what": "6.49 g/t Au over 10 m (309-317 m), including 30.66 g/t over 1 m", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report." },
+  { "report": "20000023711", "page": 39, "lat": 48.586396, "lon": -89.845039, "place": "Eureka zone, Delta-1, hole D1-23-060 (2023)", "kind": "assay",
+    "what": "1.79 g/t Au over 128.5 m (25.5-154 m), including 2.16 g/t over 97.5 m", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report." },
+  { "report": "20000023711", "page": 38, "lat": 48.584905, "lon": -89.839499, "place": "Eureka zone, Delta-1, hole D1-23-038 (2023)", "kind": "assay",
+    "what": "1,636 g/t Au over 1 m (62.8-63.8 m) and 697 g/t Au over 1 m (69-70 m)", "note": "Delta Resources' drill results, Table 3 of the 2022-2023 report; also in its summary (p. 3). Single 1 m samples." }
 ]
