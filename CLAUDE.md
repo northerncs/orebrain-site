@@ -17,6 +17,7 @@
   and writes its password to `App_Data\first-admin-password.txt` (git-ignored). Change it and delete the file.
 - **Noindex everywhere:** `<meta name="robots">` in `_Layout`, `X-Robots-Tag` on every response, robots.txt `Disallow: /`
   (all in Program.cs). Keep it until Graham says otherwise.
+- **Server set-up** (2026-12-22, Graham: "Start the setup"): `..\Deploy\` = Production build + App_Data allow-list zip, `setup-orebrain-server.ps1` (IIS site/pool, self-signed https until the Cloudflare Origin Certificate, connection string into web.config), `restore-orebrain-db.sql` (NORTHERNSQL2022, db `orebrain`, login `orebrain_web`), README with Graham's steps. DNS untouched until go-live OK. Forwarded proto is trusted only from Cloudflare's IP ranges (Program.cs).
 - **Data-protection keys:** `..\Keys` on this PC (never commit/publish/delete), `App_Data\keys` on IIS.
 - **Where it came from:** copied (not linked) from `..\..\kirklandgold.com\Site\` on 2026-12-18. Full kept / modified /
   left-out list and TODOs: `..\Knowledge Base\2026-12-18-site-setup.md`. Script and class names keep KG's `kg-` /
