@@ -51,7 +51,13 @@ public static partial class PropertyFacts
     /// <summary>Only results whose second read matched (checked-values.json / whole-sample-assays.json) reach the card, with no AI summaries, unchecked hole
     /// lists or low-confidence lists (2026-12-22, Graham: "go ahead"). Always outside Development; on this PC with Data:CheckedOnly=true, to preview the live card.</summary>
     internal static bool CheckedOnly = true;
-    [GeneratedRegex(@"\bsludge\b", RegexOptions.IgnoreCase)] private static partial Regex Sludge();
+    [GeneratedRegex(@"\bsludge\b", RegexOptions.IgnoreCase)] internal static partial Regex Sludge();
+    /// <summary>checked-values.json, for Ask the Brain too.</summary>
+    internal static async Task<Checked[]> ChecksAsync(string root, CancellationToken ct = default)
+    {
+        var file = Path.Combine(root, "Data", "Seed", "checked-values.json");
+        return (File.Exists(file) ? JsonSerializer.Deserialize<Checked[]>(await File.ReadAllTextAsync(file, ct), Web) : null) ?? [];
+    }
     /// <summary>A figure the report only repeats from older work (not its own lab sheet or log): shown below the lab results, never the headline.</summary>
     [GeneratedRegex(@"\bquot(ed|es|ing)\b|from an? (older|earlier|\d{4}) report|older (drilling|work)", RegexOptions.IgnoreCase)] private static partial Regex Quoted();
 

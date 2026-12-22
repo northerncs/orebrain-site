@@ -354,7 +354,14 @@ public static class AskBrain
             if (kind == Kind.Reports && y1 is { } a1) q = q.Where(m => (m.YearTo ?? m.YearFrom) >= a1);
             if (kind == Kind.Reports && y2 is { } a2) q = q.Where(m => (m.YearFrom ?? m.YearTo) <= a2);
             if (company is not null) q = q.Where(m => m.PerformedFor!.Contains(company));
-            if (kind == Kind.Assays) q = q.Where(m => db.Facts.Any(f => f.SourceDoc.TechId == m.TechId && f.Kind == "assay" && (useTests || !f.IsTest)));
+            if (kind == Kind.Assays)
+            {
+                // AI readings are IsTest; the ones a second reading matched (checked-values.json) are used too, as on the property card outside Development
+                // the reports that may answer, worked out first from SourceDocs (1.1 M Facts rows: an EXISTS or DISTINCT over them timed out)
+                var allowed = (await db.SourceDocs.Where(d => useTests || !d.IsTest).Select(d => d.TechId).Distinct().ToListAsync(ct))
+                    .Concat((await PropertyFacts.ChecksAsync(root, ct)).Where(c => c.Drop is null).Select(c => c.Report)).Distinct().ToArray();
+                q = q.Where(m => allowed.Contains(m.TechId));
+            }
             var near = around ? await NearAsync((b, s, lim) => q.Where(m => m.MaxLon >= b.MinX && m.MinLon <= b.MaxX && m.MaxLat >= b.MinY && m.MinLat <= b.MaxY && m.Shape!.Distance(s) <= lim)
                 .Select(m => new KeyValuePair<int, double>(m.Id, m.Shape!.Distance(s)))) : null;
             var keys = near?.Keys.ToArray();
@@ -421,17 +428,24 @@ public static class AskBrain
             var held = Path.Combine(root, "App_Data", "held-reports.txt");
             if (!File.Exists(held)) files.Clear(); else foreach (var h in await File.ReadAllLinesAsync(held, ct)) files.Remove(h.Trim());
             var ids = files.Keys.ToArray();
-            var facts = await db.Facts.AsNoTracking().Where(f => f.Kind == "assay" && ids.Contains(f.SourceDoc.TechId) && (useTests || !f.IsTest))
-                .Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync(ct);
+            var checks = await PropertyFacts.ChecksAsync(root, ct);
+            var checkedIds = checks.Where(c => c.Drop is null).Select(c => c.Report).Distinct().ToArray();
+            var facts = await db.Facts.AsNoTracking().Where(f => f.Kind == "assay" && ids.Contains(f.SourceDoc.TechId) && (useTests || !f.IsTest || checkedIds.Contains(f.SourceDoc.TechId)))
+                .Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run, f.IsTest }).ToListAsync(ct);
             static string? S(JsonElement e, string k) => e.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null ? v.ToString() : null;
             var rows = facts.GroupBy(f => (f.TechId, f.PageNo)).SelectMany(g => { var b = g.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run).First(); return g.Where(x => x.Model == b.Model && x.Run == b.Run); })
                 .Select(f => (F: f, D: JsonDocument.Parse(f.Data).RootElement)).Where(x => (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold")
-                .Select(x => (x.F, x.D, G: PropertyFacts.Gpt(S(x.D, "value"), S(x.D, "unit")))).Where(x => x.G > 0).OrderByDescending(x => x.G).ToList();
+                // card rules: no lab standards, no sludge; a test reading only when its second read matched (never one marked drop); corrections and plain names from the check
+                .Where(x => !PropertyFacts.LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !PropertyFacts.LabStandardName().IsMatch(x.F.Name ?? "")
+                    && !PropertyFacts.Sludge().IsMatch(x.F.Name ?? "") && !PropertyFacts.Sludge().IsMatch(S(x.D, "note") ?? ""))
+                .Select(x => (x.F, x.D, C: checks.FirstOrDefault(c => c.Report == x.F.TechId && c.Page == x.F.PageNo && c.Name == x.F.Name && c.Was == S(x.D, "value"))))
+                .Where(x => x.C?.Drop is null && (useTests || !x.F.IsTest || x.C is not null))
+                .Select(x => (x.F, x.D, x.C, G: PropertyFacts.Gpt(x.C?.Value ?? S(x.D, "value"), x.C?.Unit ?? S(x.D, "unit")))).Where(x => x.G > 0).OrderByDescending(x => x.G).ToList();
             read.Add("highest first");
-            notes.Add(rows.Count == 0 ? "The reports are still being read, so there are no finished assay readings to search yet." : "Read from the reports by AI and not checked by a person. Open the page before relying on a number.");
+            notes.Add(rows.Count == 0 ? "The reports are still being read, so there are no finished assay readings to search yet." : "Read from the reports by AI; only figures that a second AI reading of the same page matched are shown, and no person has checked them yet. Historical assessment data, not NI 43-101 resources. Open the page before relying on a number.");
             return Done(rows.Count == 0 ? "No gold assays to show yet." : $"{N(rows.Count, "gold assay", "gold assays")} read from {N(rows.Select(x => x.F.TechId).Distinct().Count(), "report", "reports")}.", rows.Count,
-                rows.Take(MaxRows).Select(x => (x, P: files[x.F.TechId])).Select(y => new Row($"{S(y.x.D, "value")} {S(y.x.D, "unit")} gold",
-                    Join($"about {y.x.G:0.##} g/t", y.x.F.Name, y.x.F.Confidence is null or "high" ? null : y.x.F.Confidence + " confidence"), y.P.Lat, y.P.Lon, y.P.Near?.Km, y.P.Near?.Near,
+                rows.Take(MaxRows).Select(x => (x, P: files[x.F.TechId])).Select(y => new Row($"{y.x.C?.Value ?? S(y.x.D, "value")} {y.x.C?.Unit ?? S(y.x.D, "unit")} gold",
+                    Join($"about {y.x.G:0.##} g/t", y.x.C?.Show ?? y.x.F.Name, y.x.F.Confidence is null or "high" ? null : y.x.F.Confidence + " confidence"), y.P.Lat, y.P.Lon, y.P.Near?.Km, y.P.Near?.Near,
                     new($"Report {y.x.F.TechId}, p. {y.x.F.PageNo}", null, y.x.F.TechId, y.x.F.PageNo))),
                 rows.Select(x => files[x.F.TechId]).DistinctBy(p => (p.Lat, p.Lon)).Select(p => new[] { p.Lat, p.Lon }));
         }
