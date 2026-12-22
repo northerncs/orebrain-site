@@ -69,7 +69,9 @@ try {
     git bundle create (Join-Path $dest "orebrain-site-$day.bundle") --all 2>$null | Out-Null
     Get-ChildItem $dest -Filter 'orebrain-site-*.bundle' | Sort-Object Name -Descending | Select-Object -Skip 7 | Remove-Item -Force
     if (git remote) {
-        $p = git push --all origin 2>&1
+        # Real branches push normally (never forced); the day's backup/wip-* snapshot is remade each run, so it alone is forced (+).
+        $real = @(git for-each-ref --format='%(refname)' refs/heads | Where-Object { $_ -notlike 'refs/heads/backup/*' })
+        $p = git push origin @($real | ForEach-Object { "${_}:${_}" }) '+refs/heads/backup/*:refs/heads/backup/*' 2>&1
         if ($LASTEXITCODE -ne 0) { $bad++; Log "GITHUB PUSH FAILED: $($p -join ' ')" } else { Log "github push ok" }
     } else { Log "github: no remote set yet, skipped" }
 } catch { $bad++; Log "GIT FAILED: $_" } finally { Pop-Location; if ($env:GIT_INDEX_FILE) { Remove-Item Env:GIT_INDEX_FILE }; $ErrorActionPreference = 'Stop' }
