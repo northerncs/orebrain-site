@@ -25,6 +25,8 @@ public class ReportsModel(AppDbContext db) : PageModel
     [BindProperty(SupportsGet = true)] public int? From { get; set; }
     [BindProperty(SupportsGet = true)] public int? To { get; set; }
     [BindProperty(SupportsGet = true)] public string? Activity { get; set; }
+    [BindProperty(SupportsGet = true)] public string? District { get; set; }       // the province's resident geologist district (Kirkland Lake, Timmins...)
+    [BindProperty(SupportsGet = true)] public string? LandDistrict { get; set; }   // Nipissing, Timiskaming, Cochrane... (work-area centre, MLAS layer 22)
     [BindProperty(SupportsGet = true)] public string? Id { get; set; }
     [BindProperty(SupportsGet = true, Name = "p")] public int PageNo { get; set; } = 1;
 
@@ -33,18 +35,22 @@ public class ReportsModel(AppDbContext db) : PageModel
         public string TechId { get; init; } = ""; public int? YearFrom { get; init; } public int? YearTo { get; init; } public string? Titles { get; init; }
         public string? Township { get; init; } public string? District { get; init; } public string? Property { get; init; } public string? PerformedFor { get; init; }
         public string? Holders { get; init; } public string? Authors { get; init; } public string? WorkGroup { get; init; } public string? WorkType { get; init; }
-        public string? InfoLink { get; init; } public int? UtmE { get; init; } public int? UtmN { get; init; } public int? UtmZone { get; init; } public bool UtmFromCentre { get; init; }
+        public string? InfoLink { get; init; } public int? UtmE { get; init; } public int? UtmN { get; init; } public int? UtmZone { get; init; } public bool UtmFromCentre { get; init; } public string? LandDistrict { get; init; }
     }
 
     public List<Row> Rows { get; private set; } = [];
+    public List<string> Districts { get; private set; } = [];
+    public List<string> LandDistricts { get; private set; } = [];
     public int Total { get; private set; }
     public int Read { get; private set; }
     public int All { get; private set; }
-    public bool Searched => new[] { Township, Title, Author, Company, Property, Activity, Id }.Any(s => !string.IsNullOrWhiteSpace(s)) || From is not null || To is not null;
+    public bool Searched => new[] { Township, Title, Author, Company, Property, Activity, Id, District, LandDistrict }.Any(s => !string.IsNullOrWhiteSpace(s)) || From is not null || To is not null;
 
     public async Task OnGetAsync(CancellationToken ct)
     {
         All = await db.AssessmentFiles.CountAsync(ct);
+        Districts = await db.AssessmentFiles.Where(f => f.District != null).Select(f => f.District!).Distinct().OrderBy(x => x).ToListAsync(ct);
+        LandDistricts = await db.AssessmentRecords.Where(r => r.LandDistrict != null).Select(r => r.LandDistrict!).Distinct().OrderBy(x => x).ToListAsync(ct);
         Read = await db.AssessmentRecords.CountAsync(r => r.Titles != null || r.Authors != null, ct);
         var q = Query();
         Total = await q.CountAsync(ct);
@@ -55,10 +61,10 @@ public class ReportsModel(AppDbContext db) : PageModel
     public async Task<IActionResult> OnGetCsvAsync(CancellationToken ct)
     {
         var rows = await Order(Query()).Take(CsvMax).ToListAsync(ct);
-        var sb = new StringBuilder("Report,Year from,Year to,Title,Township,District,Property,Company,Authors,Activity,Work type,UTM easting,UTM northing,UTM zone,UTM from,Record page\r\n");
+        var sb = new StringBuilder("Report,Year from,Year to,Title,Township,Geologist district,Land district,Property,Company,Authors,Activity,Work type,UTM easting,UTM northing,UTM zone,UTM from,Record page\r\n");
         static string C(object? v) { var s = v?.ToString() ?? ""; return s.IndexOfAny([',', '"', '\n', '\r']) < 0 ? s : "\"" + s.Replace("\"", "\"\"") + "\""; }
         foreach (var r in rows)
-            sb.AppendJoin(',', new object?[] { r.TechId, r.YearFrom, r.YearTo, r.Titles, r.Township, r.District, r.Property, CompanyOf(r), r.Authors,
+            sb.AppendJoin(',', new object?[] { r.TechId, r.YearFrom, r.YearTo, r.Titles, r.Township, r.District, r.LandDistrict, r.Property, CompanyOf(r), r.Authors,
                 r.WorkGroup, r.WorkType, r.UtmE, r.UtmN, r.UtmZone, r.UtmFromCentre ? "work-area centre" : "province record", r.InfoLink }.Select(C)).Append("\r\n");
         return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", "ore-brain-reports.csv");
     }
@@ -76,7 +82,7 @@ public class ReportsModel(AppDbContext db) : PageModel
                 from r in rr.DefaultIfEmpty()
                 select new Row { TechId = f.TechId, YearFrom = f.YearFrom, YearTo = f.YearTo, Titles = r.Titles, Township = f.Township, District = f.District,
                     Property = f.Property, PerformedFor = f.PerformedFor, Holders = r.Holders, Authors = r.Authors, WorkGroup = f.WorkGroup, WorkType = f.WorkType,
-                    InfoLink = f.InfoLink, UtmE = r.UtmE, UtmN = r.UtmN, UtmZone = r.UtmZone, UtmFromCentre = r != null && r.UtmFromCentre };
+                    InfoLink = f.InfoLink, UtmE = r.UtmE, UtmN = r.UtmN, UtmZone = r.UtmZone, UtmFromCentre = r != null && r.UtmFromCentre, LandDistrict = r.LandDistrict };
         foreach (var w in Words(Id)) q = q.Where(x => EF.Functions.Like(x.TechId, w));
         foreach (var w in Words(Township)) q = q.Where(x => EF.Functions.Like(x.Township, w));
         foreach (var w in (Title ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8)) q = q.Where(LikeAny(TitleForms(w)));
@@ -85,6 +91,8 @@ public class ReportsModel(AppDbContext db) : PageModel
         foreach (var w in Words(Company))
             q = q.Where(x => EF.Functions.Like(x.PerformedFor, w) || EF.Functions.Like(x.Holders, w) || EF.Functions.Like(x.Authors, w));
         if (!string.IsNullOrWhiteSpace(Activity) && Activities.Contains(Activity)) { var a = "%" + Activity + "%"; q = q.Where(x => EF.Functions.Like(x.WorkGroup, a)); }
+        if (!string.IsNullOrWhiteSpace(District)) q = q.Where(x => x.District == District);
+        if (!string.IsNullOrWhiteSpace(LandDistrict)) q = q.Where(x => x.LandDistrict == LandDistrict);
         if (From is int y0) q = q.Where(x => (x.YearTo ?? x.YearFrom) >= y0);
         if (To is int y1) q = q.Where(x => x.YearFrom <= y1);
         return q;
@@ -132,7 +140,7 @@ public class ReportsModel(AppDbContext db) : PageModel
     public string Link(int page, string? handler = null)
     {
         var d = new Dictionary<string, string?> { ["Township"] = Township, ["Title"] = Title, ["Author"] = Author, ["Company"] = Company, ["Property"] = Property,
-            ["From"] = From?.ToString(), ["To"] = To?.ToString(), ["Activity"] = Activity, ["Id"] = Id, ["p"] = page > 1 ? page.ToString() : null, ["handler"] = handler };
+            ["From"] = From?.ToString(), ["To"] = To?.ToString(), ["Activity"] = Activity, ["District"] = District, ["LandDistrict"] = LandDistrict, ["Id"] = Id, ["p"] = page > 1 ? page.ToString() : null, ["handler"] = handler };
         return "/reports" + Microsoft.AspNetCore.Http.QueryString.Create(d.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)));
     }
 }

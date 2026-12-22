@@ -623,6 +623,13 @@ else
       if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
     });
     if (/[?&]who=1/.test(location.search)) panel.tab('who', true);   // /map?who=1 (and /claims, which comes here)
+    // /map?at=lat,lon (claim search's "Map" link, 2026-12-22): go to that spot and ring it; after the set's own fit, which runs once its outlines arrive
+    (function () {
+      var m = /[?&]at=(-?[\d.]+),(-?[\d.]+)/.exec(location.search); if (!m) return;
+      var ll = [+m[1], +m[2]]; if (!(ll[0] > 41 && ll[0] < 57.5 && ll[1] > -96 && ll[1] < -73)) return;
+      L.circleMarker(ll, { radius: 14, color: '#d62728', weight: 3, fill: false, interactive: false }).addTo(map);
+      var go = function () { map.setView(ll, 15); }; go(); setTimeout(go, 1500);
+    })();
     // padding for a fit, so the ground lands in the clear part of the map, not under the legend (left) or the open layer list (top right)
     function clearRoom() { return { padding: [30, 30] }; }   // nothing floats over the map any more (Layers panel and cards sit beside it)
     // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale): the first in the list stays and says "+2",

@@ -43,6 +43,15 @@
   }
   <form method="post" asp-page-handler="Holders"><button class="btn" type="submit">Build the holder map</button></form>
 
+  <h2 style="margin-top:2rem">Claim search list</h2>
+  <p class="muted">The list behind <a href="/claims/search">Claim search</a>: every claim, lease, patent and licence from MLAS with its holders, dates, township and districts.
+    Build it again before showing it to anyone (claims lapse and change hands daily). Takes a few minutes; the old list stays searchable meanwhile.</p>
+  @if (Model.Sources.FirstOrDefault(s => s.Key == OreBrain.Services.ClaimSearch.SourceKey) is { } cs)
+  {
+    <p>Last built @(cs.RetrievedUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'")), @cs.Rows.ToString("N0") pieces.</p>
+  }
+  <form method="post" asp-page-handler="ClaimSearch"><button class="btn" type="submit">Build the claim search list</button></form>
+
   <h2 style="margin-top:2rem">Best targets <span class="tag red">first draft</span></h2>
   <p class="muted">Strong geology with no recorded drilling, joined into blocks with who holds them. Build it after the heat map and the holder map; it also
     reads the staking grid and lakes fresh from the province. Takes a minute or two.</p>

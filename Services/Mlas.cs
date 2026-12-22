@@ -264,11 +264,12 @@ public static class Mlas
                     using var res = await Http.PostAsync($"{Url}/{layer}/query", new FormUrlEncodedContent(p), ct);
                     res.EnsureSuccessStatusCode();
                     d = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!.AsObject();
+                    // MLAS also answers a passing "Error performing query operation" (code 500) inside a normal reply: try that again too (2026-12-22)
+                    if (d["error"] is { } err) throw new InvalidOperationException("MLAS: " + err.ToJsonString());
                     break;
                 }
-                catch (Exception) when (attempt < 3 && !ct.IsCancellationRequested) { await Task.Delay(5000, ct); }
+                catch (Exception) when (attempt < 4 && !ct.IsCancellationRequested) { await Task.Delay(5000 * attempt, ct); }
             }
-            if (d["error"] is { } err) throw new InvalidOperationException("MLAS: " + err.ToJsonString());
             var feats = d["features"]?.AsArray() ?? [];
             foreach (var f in feats)
             {

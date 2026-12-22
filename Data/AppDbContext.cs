@@ -26,6 +26,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<DrillHole> DrillHoles => Set<DrillHole>();
     public DbSet<AssessmentFile> AssessmentFiles => Set<AssessmentFile>();
     public DbSet<AssessmentRecord> AssessmentRecords => Set<AssessmentRecord>();
+    public DbSet<MlasClaim> MlasClaims => Set<MlasClaim>();
     public DbSet<ProspectRun> ProspectRuns => Set<ProspectRun>();
     public DbSet<ProspectCell> ProspectCells => Set<ProspectCell>();
     public DbSet<DealRun> DealRuns => Set<DealRun>();

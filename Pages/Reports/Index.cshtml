@@ -33,6 +33,10 @@
       <select name="Activity"><option value="">Any</option>
         @foreach (var a in OreBrain.Pages.Reports.ReportsModel.Activities) { <option selected="@(a == Model.Activity)">@a</option> }
       </select></label>
+    <label>Geologist district
+      <select name="District"><option value="">Any</option>@foreach (var x in Model.Districts) { <option selected="@(x == Model.District)">@x</option> }</select></label>
+    <label>Land district
+      <select name="LandDistrict"><option value="">Any</option>@foreach (var x in Model.LandDistricts) { <option selected="@(x == Model.LandDistrict)">@x</option> }</select></label>
     <label>Years <span class="rp-years"><input name="From" type="number" min="1850" max="2100" value="@Model.From" placeholder="from"><input name="To" type="number" min="1850" max="2100" value="@Model.To" placeholder="to"></span></label>
     <label>Report number <input name="Id" value="@Model.Id" placeholder="e.g. 42A01SE0034"></label>
     <div class="rp-go"><button class="btn gold sm" type="submit">Search</button> <a class="btn sm" href="/reports">Clear</a></div>
@@ -57,7 +61,7 @@
             <a class="sm" href="@r.InfoLink" data-report="@r.TechId" data-page="1">PDF</a></td>
           <td>@Years(r)</td>
           <td>@(r.Titles ?? "")</td>
-          <td>@r.Township<div class="sm">@r.District</div></td>
+          <td>@r.Township<div class="sm">@r.District@(r.LandDistrict is null ? "" : " · " + r.LandDistrict)</div></td>
           <td>@r.Property</td>
           <td>@OreBrain.Pages.Reports.ReportsModel.CompanyOf(r)</td>
           <td>@r.Authors</td>

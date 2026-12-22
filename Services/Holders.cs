@@ -170,17 +170,17 @@ public static class Holders
     }
 
     /// <summary>"(400249)   , (10011462) Peter T ..." → client numbers in order; Person = MLAS printed a name after the number.</summary>
-    static List<(string Id, bool Person)> Clients(string holder) =>
+    internal static List<(string Id, bool Person)> Clients(string holder) =>
         Regex.Matches(holder, @"\((\d{4,})\)([^()]*)").Select(m => (m.Groups[1].Value, m.Groups[2].Value.Any(char.IsLetter))).ToList();
 
     /// <summary>"(75) NIO-STAR CORP., (25) 3Dogz NSR Ltd." → shares and names in order.</summary>
-    static List<(double Pct, string Name)> Shares(string holder) =>
+    internal static List<(double Pct, string Name)> Shares(string holder) =>
         Regex.Matches(Regex.Replace(holder, @"\s+", " "), @"\(([\d.]+)\) (.*?)(?=, \([\d.]+\) |$)")
             .Select(m => (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0, m.Groups[2].Value.Trim())).ToList();
 
     /// <summary>MLAS names come in capitals or as typed: "AGNICO EAGLE MINES LIMITED" → "Agnico Eagle Mines Limited"; a name given twice
     /// (English and French) is kept once.</summary>
-    static string Tidy(string s)
+    internal static string Tidy(string s)
     {
         s = Regex.Replace(s, @"\s+", " ").Trim();
         if (Regex.Match(s, @"^(.+? LIMITED) .+ LIMIT[EÉ]E$", RegexOptions.IgnoreCase) is { Success: true } two) s = two.Groups[1].Value;
@@ -243,7 +243,7 @@ public static class Holders
     }
 
     /// <summary>Every row of a layer, by ranges of its own row numbers, three requests at a time (deep page offsets are slow there).</summary>
-    static async Task<List<T>> ReadAsync<T>(int layer, string fields, bool geometry, Func<System.Text.Json.Nodes.JsonObject, List<List<double[]>>, T> pick, CancellationToken ct)
+    internal static async Task<List<T>> ReadAsync<T>(int layer, string fields, bool geometry, Func<System.Text.Json.Nodes.JsonObject, List<List<double[]>>, T> pick, CancellationToken ct)
     {
         int[] ids = [];
         for (var attempt = 1; ; attempt++)

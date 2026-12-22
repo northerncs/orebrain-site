@@ -151,7 +151,35 @@ public class AssessmentRecord
     public int? UtmZone { get; set; }
     [MaxLength(10)] public string? UtmDatum { get; set; }
     public bool UtmFromCentre { get; set; }                     // true = worked out from the work area's centre (no point on the record page)
+    [MaxLength(40)] public string? LandDistrict { get; set; }   // Nipissing, Timiskaming, Cochrane... (MLAS layer 22, work-area centre)
     public DateTime ReadUtc { get; set; }
+}
+
+/// <summary>One mining claim, lease, patent or licence as MLAS had it at the last build (2026-12-22, for /claims/search), with the township and
+/// districts it sits in (MLAS layers 14, 16, 13, 22 by its inside point, since the claim layers carry none). People are never named: "Private holder".
+/// Built by Services/ClaimSearch.cs (Admin › Public map layers); emptied and refilled each build.</summary>
+[Index(nameof(TenureId)), Index(nameof(Township)), Index(nameof(Due)), Index(nameof(GeoDistrict), nameof(TenureId)), Index(nameof(LandDistrict), nameof(TenureId)),
+ Index(nameof(Division), nameof(TenureId)), Index(nameof(Status), nameof(TenureId)), Index(nameof(Kind), nameof(Due))]
+public class MlasClaim
+{
+    public int Id { get; set; }
+    [Required, MaxLength(30)] public string TenureId { get; set; } = "";
+    [Required, MaxLength(10)] public string Kind { get; set; } = "";      // claim / lease / patent / licence
+    [MaxLength(60)] public string? Type { get; set; }                     // Single Cell Mining Claim, Mining Lease...
+    [MaxLength(40)] public string? Status { get; set; }                   // claims only: Active, Pending forfeiture...
+    [MaxLength(80)] public string? Rights { get; set; }                   // leases, patents, licences: Mining rights only / Surface and mining rights
+    public DateTime? Issued { get; set; }
+    public DateTime? Anniversary { get; set; }
+    public DateTime? Due { get; set; }
+    [MaxLength(600)] public string? Holders { get; set; }                 // "Name (75%); Private holder (25%)"
+    [MaxLength(300)] public string? Clients { get; set; }                 // " 100 413247 " (spaces round each, for an exact match)
+    public double? Ha { get; set; }
+    public double Lat { get; set; }
+    public double Lon { get; set; }
+    [MaxLength(80)] public string? Township { get; set; }
+    [MaxLength(40)] public string? GeoDistrict { get; set; }              // the province's resident geologist district: Kirkland Lake, Timmins...
+    [MaxLength(40)] public string? LandDistrict { get; set; }             // Nipissing, Timiskaming, Cochrane...
+    [MaxLength(40)] public string? Division { get; set; }                 // mining division: Larder Lake, Porcupine...
 }
 
 /// <summary>One build of the "where to look" heat map (first draft, 2026-12-18): the area, cell size, method, what it learned from and

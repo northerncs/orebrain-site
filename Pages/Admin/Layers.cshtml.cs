@@ -55,6 +55,13 @@ public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
         return RedirectToPage();
     }
 
+    public async Task<IActionResult> OnPostClaimSearchAsync(CancellationToken ct)
+    {
+        try { Flash = await ClaimSearch.BuildAsync(db, ct); }
+        catch (Exception ex) { Flash = "Claim search list not built: " + ex.Message; }
+        return RedirectToPage();
+    }
+
     public async Task<IActionResult> OnPostLoadAsync(string key, CancellationToken ct)
     {
         var keys = key == "all" ? PublicGeo.Layers.Select(l => l.Key).ToArray() : [key];

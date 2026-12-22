@@ -346,6 +346,10 @@ namespace OreBrain.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<string>("LandDistrict")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<DateTime>("ReadUtc")
                         .HasColumnType("datetime2");
 
@@ -1069,6 +1073,99 @@ namespace OreBrain.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("MdiOccurrences");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.MlasClaim", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("Anniversary")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Clients")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Division")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("Due")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GeoDistrict")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<double?>("Ha")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Holders")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("Issued")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("LandDistrict")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Lon")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Rights")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("TenureId")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Township")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Due");
+
+                    b.HasIndex("TenureId");
+
+                    b.HasIndex("Township");
+
+                    b.HasIndex("Division", "TenureId");
+
+                    b.HasIndex("GeoDistrict", "TenureId");
+
+                    b.HasIndex("Kind", "Due");
+
+                    b.HasIndex("LandDistrict", "TenureId");
+
+                    b.HasIndex("Status", "TenureId");
+
+                    b.ToTable("MlasClaims");
                 });
 
             modelBuilder.Entity("OreBrain.Data.MlasTenure", b =>
