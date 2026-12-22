@@ -47,6 +47,7 @@ public static partial class GradeWidth
         var wholes = (await SeedAsync<PropertyFacts.Whole>("whole-sample-assays.json")).ToLookup(w => w.Report);
         var skips = (await SeedAsync<PropertyFacts.Exclusion>("card-exclusions.json")).ToLookup(o => o.Report);
 
+        db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));   // ~430k assay rows with their JSON (2026-12-22): the default 30 s timed out
         var facts = (await db.Facts.AsNoTracking().Where(f => f.Kind == "assay").Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync(ct)).Where(f => !held.Contains(f.TechId)).ToLookup(f => f.TechId);
         var ids = facts.Select(g => g.Key).ToHashSet();
         var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && d.CompanyHoleId != null).Select(d => new { d.TechId, d.CompanyHoleId, d.Lat, d.Lon }).ToListAsync(ct)).Where(d => ids.Contains(d.TechId!)).ToLookup(d => d.TechId!);
