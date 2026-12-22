@@ -85,7 +85,8 @@ public static class PublicGeo
                         if (lat is < 41 or > 57.5 || lon is < -96 or > -73) continue;
                         batch.Add(new MdiOccurrence
                         {
-                            MdiId = id, Name = S(a, "NAME", 200), AllNames = S(a, "ALL_NAMES", 1000), Status = S(a, "STATUS", 60), Class = S(a, "CLASS", 60),
+                            MdiId = id, Name = PersonNames.Keep(S(a, "NAME", 200)), AllNames = PersonNames.KeepAll(S(a, "ALL_NAMES", 1000)),   // people's names left out (PersonNames)
+                            Status = S(a, "STATUS", 60), Class = S(a, "CLASS", 60),
                             Primary = S(a, "PRIMARY_COMMODITIES", 300), Secondary = S(a, "SECONDARY_COMMODITIES", 300), District = S(a, "RGP_DISTRICT", 80),
                             Township = S(a, "TOWNSHIP", 80), Lat = Math.Round(lat, 6), Lon = Math.Round(lon, 6), InfoLink = S(a, "INFO_LINK", 300),
                             Shape = Gf.CreatePoint(new Coordinate(lon, lat)),
@@ -383,7 +384,14 @@ public static class PublicGeo
     public static bool IsCompany(string? name) => !string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(name,
         @"\b(ltd|limited|inc|incorporated|corp|corporation|co|company|mines?|mining|minerals?|resources?|exploration|explorations|gold|metals?|ventures?|syndicate|ontario|canada|government|ogs|ministry|partners?|partnership|holdings?|group|enterprises?|development|developments|petroleum|oil|gas|nickel|copper|uranium|silver|diamonds?|plc|llc|sa|ag|gmbh|associates|consolidated|international|industries|trust)\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-    static string? Who(string? name) => IsCompany(name) ? name : name is null ? null : "an individual (see the province's record)";
+    /// <summary>The company part of a published name: "R Smith / Newfield Mines Ltd" gives "Newfield Mines Ltd", a person alone gives null.</summary>
+    public static string? Firms(string? name)
+    {
+        if (name is null) return null;
+        var parts = System.Text.RegularExpressions.Regex.Split(name, @"\s*[/,;]\s*").Where(IsCompany).ToList();
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+    static string? Who(string? name) => Firms(name) ?? (name is null ? null : "an individual (see the province's record)");
 
     static string? S(JsonObject a, string k, int max)
     {

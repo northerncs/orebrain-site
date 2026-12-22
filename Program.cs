@@ -123,6 +123,7 @@ OreBrain.Services.PartnerTracking.UseProtector(app.Services.GetRequiredService<M
 
 Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "App_Data"));
 await Seeder.RunAsync(app.Services, app.Environment, cfg);
+await OreBrain.Services.PersonNames.ScrubAsync(app.Services, app.Logger);   // showings named after a person lose the name (rule: never show people)
 
 // Behind Cloudflare "Flexible" SSL: trust X-Forwarded-Proto only (never -For, which would let anyone dodge the sign-in limits).
 var forwarded = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto };
@@ -204,7 +205,6 @@ OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: 
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
 OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}: where the province's report PDFs are, for the pop-up viewer
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
-OreBrain.Services.Deals.Map(app);                        // /api/deals (first-draft deal list for the set that is on)
 OreBrain.Services.ShowingCard.Map(app);                  // /api/geo/mdi/{id}: the bigger card for one mine or showing (/map and /map/3d)
 OreBrain.Services.Terrain.Map(app);                      // /api/3d/*: the real ground, photo and drill holes round a property (/map/3d)
 OreBrain.Services.Holders.Map(app);                      // /api/geo/holders: who holds what, all Ontario, one block per holder
@@ -212,7 +212,10 @@ OreBrain.Services.OpenGround.Map(app);                   // /api/claims/open: gr
 OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)
 OreBrain.Services.GoldTestLayer.Map(app);                // /api/gold/test (/map layer "Gold results (test data)": AI-read gold, IsTest, Development only)
+OreBrain.Services.Deals.Map(app);                        // /api/deals (first-draft deal list for the set that is on)
 OreBrain.Services.Targets.Map(app);                      // /api/targets (strong geology, no recorded drilling: blocks ranked for the set that is on)
+OreBrain.Services.AskBrain.Map(app);                     // /api/ask (Ask the Brain: typed question -> sourced rows; plain rules, no AI)
+OreBrain.Services.FindPlace.Map(app);                    // /api/find (the /map search box: townships and mine / showing names)
 OreBrain.Services.RankProperty.Map(app);                 // /api/rank (Rank my property: claim numbers or a lat/long -> evaluation report from our tables; /map/rank)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
