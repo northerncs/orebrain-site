@@ -19,9 +19,30 @@
 @section Head {
   <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
   <style>
-    .ob-map-wrap { display:flex; height:calc(100vh - 56px - 60px); min-height:480px; }
+    .ob-map-wrap { display:flex; height:calc(100vh - 56px); min-height:480px; }
     #obmap { flex:1; background:#dfe6ea; }
-    .ob-side { width:320px; flex:none; overflow:auto; background:#fff; border-left:1px solid var(--line); padding:14px 16px; }
+    /* the side panel (wwwroot/assets/ob-panel.js): a fixed head (name, search, tabs) over one scrolling body, or the Details view in its place */
+    .ob-side { width:360px; flex:none; display:flex; flex-direction:column; background:#fff; border-left:1px solid var(--line); min-height:0; }
+    .ob-side-head { flex:none; padding:12px 16px 0; border-bottom:1px solid var(--line); }
+    .ob-side-body, .ob-details { flex:1; min-height:0; overflow:auto; padding:12px 16px 16px; }
+    .ob-blurb { margin:0 0 6px; font-size:13px; line-height:1.4; } .ob-draft-note { margin:0 0 8px; font-size:12px; background:#fff4d6; border-radius:3px; padding:3px 7px; display:inline-block; }
+    #ob-find { position:relative; margin:4px 0 8px; } #ob-find input { width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:7px 10px 7px 30px; border:1px solid var(--line); border-radius:6px;
+      background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23667' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 9px 50%; }
+    #ob-find-list { position:absolute; z-index:1200; left:0; right:0; top:100%; margin-top:2px !important; background:#fff; border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.15); max-height:360px; overflow:auto; }
+    .ob-side #ob-find-list li { border:0; border-radius:0; margin:0; background:#fff; padding:7px 10px; } .ob-side #ob-find-list li[aria-selected=true], .ob-side #ob-find-list li:hover { background:#eef3fb; }
+    .ob-tabs { display:flex; gap:2px; margin:0 -6px; } .ob-tabs button { font:inherit; font-size:13px; background:none; border:0; border-bottom:3px solid transparent; padding:7px 8px 6px; cursor:pointer; color:var(--muted); }
+    .ob-tabs button[aria-selected=true] { color:var(--ink, #16232f); border-bottom-color:var(--gold); font-weight:600; } .ob-tabs button:hover { color:var(--ink, #16232f); }
+    .ob-has-det .ob-tabs button[aria-selected=true] { border-bottom-color:transparent; font-weight:400; color:var(--muted); }
+    .ob-tab-intro { font-size:13px; margin:2px 0 8px; } .ob-tab > .btn { margin-bottom:8px; }
+    .ob-back { font:inherit; font-size:13px; background:none; border:0; padding:0 0 8px; cursor:pointer; color:#1f6feb; } .ob-back:hover { text-decoration:underline; }
+    /* cards in the Details view: the first bold line is the title; the source line goes to the bottom */
+    .ob-det-in { font-size:14px; line-height:1.45; } .ob-det-in .ob-pop > b:first-child, .ob-det-in > b:first-child { display:block; font-size:18px; line-height:1.25; margin:0 0 4px; }
+    .ob-det-in .ob-pop > b:first-child + br, .ob-det-in > b:first-child + br { display:none; }
+    .ob-det-in small { color:#555; } .ob-det-in .src { display:block; margin-top:14px; font-size:12px; color:#666; border-top:1px solid #e3e6ea; padding-top:8px; }
+    .ob-det-in table { border-collapse:collapse; } .ob-det-in td { padding:3px 4px 3px 0; border-top:1px solid #eef0f2; vertical-align:top; }
+    .ob-also { margin-top:16px; } .ob-also h4 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 6px; }
+    .ob-chip { display:flex; align-items:center; gap:6px; width:100%; text-align:left; font:inherit; font-size:13px; background:#f5f7f9; border:1px solid #e3e6ea; border-radius:6px; padding:6px 8px; margin:0 0 4px; cursor:pointer; }
+    .ob-chip:hover { background:#eef3fb; border-color:#c9d7ee; } .ob-chip i { flex:none; width:10px; height:10px; border-radius:2px; border:1px solid rgba(0,0,0,.2); } .ob-chip span { color:var(--muted); font-size:12px; }
     .ob-side h2 { margin:0 0 4px; font-size:20px; } .ob-side h3 { font-size:14px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
     .ob-side ul { list-style:none; margin:0; padding:0; }
     .ob-side li { padding:6px 8px; border-left:4px solid var(--gold); margin:0 0 6px; background:#fafbfc; cursor:pointer; border-radius:3px; }
@@ -37,18 +58,48 @@
     .ob-legend b { display:block; margin-top:2px; } .ob-legend .dot { border-radius:50%; width:9px; height:9px; }
     .ob-legend summary { display:none; cursor:pointer; font-weight:700; font-size:14px; padding:5px 4px; } /* shown on narrow screens only, where the legend folds away */
     .ob-pop small { color:#555; } .ob-pop .src { display:block; margin-top:6px; font-size:11px; color:#666; border-top:1px solid #ddd; padding-top:4px; }
+    .ob-deal-f { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 8px; } .ob-deal-f button { font:inherit; font-size:12px; padding:3px 8px; border:1px solid var(--line); background:#fff; border-radius:12px; cursor:pointer; }
+    .ob-deal-f button[aria-pressed=true] { background:var(--dark, #16232f); color:#fff; }
+    .ob-deal-km { display:flex; align-items:center; gap:6px; width:100%; font-size:12px; margin:2px 0 0; } .ob-deal-km input { flex:1; min-width:0; } .ob-deal-km output { min-width:44px; font-weight:600; }
+    .ob-side li.deal { border-left-color:#7a1fa2; } .ob-side li.deal.open { border-left-color:#00897b; } .ob-side li.deal:focus-visible { outline:2px solid #1f6feb; }
+    .ob-side li.deal .sc { float:right; font-weight:700; }
     .ob-tag { display:inline-block; font-size:11px; border-radius:3px; padding:0 5px; background:#e8eaf0; color:#1d2730; margin-right:3px; } .ob-tag.open { background:#00897b; color:#fff; } .ob-tag.due { background:#b35806; color:#fff; } .ob-tag.draft { background:#b3261e; color:#fff; }
     .ob-target-f { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 8px; } .ob-target-f button { font:inherit; font-size:12px; padding:3px 8px; border:1px solid var(--line); background:#fff; border-radius:12px; cursor:pointer; } .ob-target-f button[aria-pressed=true] { background:var(--dark, #16232f); color:#fff; }
     .ob-side li.target { border-left-color:#8e00c9; } .ob-side li.target:focus-visible { outline:2px solid #1f6feb; } .ob-side li.target .sc { float:right; font-weight:700; } .ob-tag.water { background:#1f5f9e; color:#fff; }
     .ob-target-no span { display:block; width:22px; height:22px; box-sizing:border-box; border:2px solid #fff; border-radius:50%; background:#2a0a3d; color:#fff; font:700 11px/18px "Segoe UI",system-ui,sans-serif; text-align:center; }
+    .ob-top-badge span, .ob-legend .ob-top-key { display:block; box-sizing:border-box; height:22px; min-width:22px; padding:0 5px; border:2px solid #fff; border-radius:11px; background:#1c0010; color:#fff; font:700 11px/18px "Segoe UI",system-ui,sans-serif; text-align:center; box-shadow:0 0 0 1px #1c0010,0 1px 3px rgba(0,0,0,.45); cursor:pointer; }
+    .ob-legend .ob-top-key { display:inline-block; height:18px; min-width:18px; padding:0 3px; font-size:10px; line-height:14px; margin-right:4px; vertical-align:1px; cursor:default; }
     .ob-who-label { text-align:center; white-space:nowrap; font:700 12px/18px "Segoe UI",system-ui,sans-serif; letter-spacing:.04em; }
     .ob-who-label span { text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff,1px 1px 2px #fff,-1px -1px 2px #fff; }
     .ob-side li.who.on { outline:2px solid var(--dark, #16232f); } .ob-side li.who:focus-visible { outline:2px solid #1f6feb; }
     #ob-who-find { width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; margin:0 0 6px; }
     #ob-who-card { background:#f3f5f8; border-radius:4px; padding:8px 10px; margin:0 0 8px; font-size:13px; }
-    .ob-busy { background:rgba(255,255,255,.9); padding:2px 8px; border-radius:3px; font-size:12px; display:none; } .ob-busy.on { display:block; }
+    .ob-busy { position:absolute; z-index:1000; top:0; left:0; right:0; height:3px; overflow:hidden; pointer-events:none; display:none; } .ob-busy.on { display:block; }
+    .ob-busy::after { content:''; position:absolute; top:0; bottom:0; width:30%; background:#1f6feb; animation:ob-busy 1.1s ease-in-out infinite; }
+    @@keyframes ob-busy { from { left:-30%; } to { left:100%; } } @@media (prefers-reduced-motion:reduce) { .ob-busy::after { animation:none; width:100%; opacity:.5; } }
+    /* the Layers panel (wwwroot/assets/ob-layers.js), at the left of the map */
+    .ob-layers { width:250px; flex:none; display:flex; flex-direction:column; background:#fff; border-right:1px solid var(--line); min-height:0; font-size:13px; }
+    .ob-layers.shut { display:none; }
+    .ob-lay-head { display:flex; align-items:center; justify-content:space-between; padding:12px 12px 8px 14px; border-bottom:1px solid var(--line); font-size:15px; }
+    .ob-lay-x { font:inherit; font-size:18px; line-height:1; background:none; border:0; cursor:pointer; padding:2px 6px; color:var(--muted); border-radius:4px; } .ob-lay-x:hover { background:#eef1f4; }
+    .ob-lay-body { flex:1; min-height:0; overflow:auto; padding:8px 12px 16px 14px; }
+    .ob-lay-body h4 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 0 4px; }
+    .ob-lay-base { display:flex; gap:14px; } .ob-lay-base label, .ob-lay-row > label { cursor:pointer; }
+    .ob-lay-row { padding:3px 0; } .ob-lay-row > label { display:block; font-size:14px; }
+    .ob-lay-key { margin:4px 0 6px 22px; line-height:1.55; font-size:12px; color:#333; } .ob-lay-key small { display:block; color:var(--muted); line-height:1.35; margin-top:3px; }
+    .ob-lay-key .sw, .ob-lay-key #ob-heat-key i { display:inline-block; width:12px; height:10px; margin-right:6px; vertical-align:-1px; border:1px solid rgba(0,0,0,.2); box-sizing:border-box; }
+    .ob-lay-key .sw.dot { border-radius:50%; width:10px; height:10px; } .ob-lay-sub { display:block; cursor:pointer; }
+    .ob-lay-key .ob-top-key { display:inline-block; box-sizing:border-box; height:18px; min-width:18px; padding:0 3px; border:2px solid #fff; border-radius:9px; background:#1c0010; color:#fff; font:700 10px/14px "Segoe UI",system-ui,sans-serif; text-align:center; margin-right:4px; vertical-align:1px; }
+    #ob-heat-key { margin-top:4px; } #ob-heat-key label { display:block; }
+    .ob-lay-zoom { display:block; margin:2px 0 0 22px; color:#8a5a00; font-size:11px; line-height:1.3; }
+    .ob-lay-open { font:600 13px "Segoe UI",system-ui,sans-serif; background:#fff; border:2px solid rgba(0,0,0,.2); border-radius:4px; padding:5px 10px; cursor:pointer; }
+    .ob-label .more { font-weight:400; opacity:.8; margin-left:4px; }
     @@media (max-width:900px) { .ob-legend summary { display:block; } }
-    @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; } #obmap { height:70vh; } .ob-legend { max-height:calc(70vh - 115px); } .ob-side { width:auto; border-left:0; } }
+    @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; position:relative; } #obmap { flex:none; height:70vh; }
+      .ob-layers { position:absolute; z-index:1150; left:0; top:0; height:70vh; width:min(82vw, 300px); box-shadow:6px 0 24px rgba(0,0,0,.2); } .ob-legend { max-height:calc(70vh - 115px); } .ob-side { width:auto; border-left:0; } .ob-side-body { overflow:visible; }
+      /* phones: the Details view slides up over the bottom of the map instead of sitting below it */
+      .ob-details { position:fixed; left:0; right:0; bottom:0; max-height:58vh; z-index:1100; background:#fff; border-top:1px solid var(--line); border-radius:12px 12px 0 0; box-shadow:0 -6px 24px rgba(0,0,0,.2); }
+      .ob-has-det .ob-side-body { display:block !important; } }
   </style>
 }
 @if (set is null)
@@ -63,57 +114,100 @@ else
   <div class="ob-map-wrap">
     <div id="obmap" role="application" aria-label="Map of Ontario with @set.Name's properties"></div>
     <aside class="ob-side">
-      <h2>@set.Name</h2>
-      @if (!string.IsNullOrEmpty(set.Blurb)) { <p class="muted" style="margin-top:0">@set.Blurb</p> }
-      @if (!set.Confirmed) { <p class="note-box" style="font-size:14px">Draft list – properties still to be confirmed.</p> }
-      <button type="button" class="btn sm" id="ob-who-btn" aria-pressed="false">Show who holds what</button>
-      <button type="button" class="btn sm" id="ob-target-btn" aria-pressed="false">Show best targets</button>
-      <section id="ob-targets" hidden>
-        <h3>Best targets <span class="ob-tag draft">FIRST DRAFT</span></h3>
-        <p class="muted" id="ob-target-note" style="font-size:12px;margin:0 0 6px" aria-live="polite"></p>
-        <div class="ob-target-f" role="group" aria-label="Filter the targets">
-          <button type="button" data-t="all" aria-pressed="true">All</button><button type="button" data-t="own" aria-pressed="false">On our ground</button>
-          <button type="button" data-t="open" aria-pressed="false">Some open ground</button><button type="button" data-t="near" aria-pressed="false">Within 5 km</button><button type="button" data-t="dry" aria-pressed="false">Mostly dry land</button>
+      <div class="ob-side-head">
+        <h2>@set.Name</h2>
+        @if (!string.IsNullOrEmpty(set.Blurb)) { <p class="muted ob-blurb">@set.Blurb</p> }
+        @if (!set.Confirmed) { <p class="ob-draft-note">Draft list – properties still to be confirmed.</p> }
+        <form id="ob-find" role="search" autocomplete="off">
+          <input type="search" maxlength="80" placeholder="Find a township, mine or property" aria-label="Find a township, mine, showing or property"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ob-find-list">
+          <ul id="ob-find-list" role="listbox" aria-label="Places found" hidden></ul>
+        </form>
+        <div class="ob-tabs" role="tablist" aria-label="Panel">
+          <button type="button" role="tab" data-tab="props">Properties</button><button type="button" role="tab" data-tab="ask">Ask</button><button type="button" role="tab" data-tab="targets">Targets</button><button type="button" role="tab" data-tab="deals" hidden>Deals</button><button type="button" role="tab" data-tab="who">Holders</button>
         </div>
-        <ul id="ob-target-list"></ul>
-        <button type="button" class="btn sm" id="ob-target-more" hidden>Show more</button>
-      </section>
-      <section id="ob-who" hidden>
-        <h3>Who holds what</h3>
-        <input type="search" id="ob-who-find" placeholder="Find a company in Ontario" aria-label="Find a company in Ontario">
-        <div id="ob-who-card" hidden></div>
-        <p class="muted" id="ob-who-note" style="font-size:12px;margin:0 0 6px" aria-live="polite"></p>
-        <ul id="ob-who-list"></ul>
-        <p class="muted" id="ob-who-src" style="font-size:12px;margin:6px 0 0"></p>
-      </section>
-      <h3>Properties</h3>
-      <ul id="ob-own">
-        @foreach (var p in props.Where(p => !p.IsNeighbour))
-        {
-          <li data-name="@p.Name" class="@(p.Lat is null ? "off" : "")"><b>@p.Name</b>
-            <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
-            @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
-        }
-      </ul>
-      @if (props.Any(p => p.IsNeighbour))
-      {
-        <h3>Neighbours to watch</h3>
-        <ul>
-          @foreach (var p in props.Where(p => p.IsNeighbour))
+      </div>
+      <div class="ob-side-body">
+        <section class="ob-tab" data-tab="props" role="tabpanel">
+          <ul id="ob-own">
+            @foreach (var p in props.Where(p => !p.IsNeighbour))
+            {
+              <li data-name="@p.Name" class="@(p.Lat is null ? "off" : "")"><b>@p.Name</b>
+                <small>@string.Join(" · ", new[] { p.Operator, p.Ticker, p.Commodity, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
+                @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
+            }
+          </ul>
+          @if (props.Any(p => p.IsNeighbour))
           {
-            <li data-name="@p.Name" class="nbr @(p.Lat is null ? "off" : "")"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
-              @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
+            <h3>Neighbours to watch</h3>
+            <ul>
+              @foreach (var p in props.Where(p => p.IsNeighbour))
+              {
+                <li data-name="@p.Name" class="nbr @(p.Lat is null ? "off" : "")"><b>@p.Name</b><small>@string.Join(" · ", new[] { p.Operator, p.Area }.Where(x => !string.IsNullOrEmpty(x)))</small>
+                  @if (p.Lat is null) { <small>Not on the map yet</small> } @if (p.Outline is not null) { <a class="ob-3d" href="/map/3d?p=@Uri.EscapeDataString(p.Name)">3D view</a> }</li>
+              }
+            </ul>
           }
-        </ul>
-      }
-      @if (docsOk)
-      {
-        <h3>Documents <small>(private to this set)</small></h3>
-        @if (docs.Count == 0) { <p class="muted">None yet.</p> }
-        else { <ul>@foreach (var d in docs) { <li class="off"><a href="/set-docs/@d.Id">@d.Title</a><small>@d.Kind · @(d.Size / 1024) KB</small></li> }</ul> }
-      }
-      <p class="muted" style="font-size:12px;margin-top:18px">Ground outlines: Ontario MLAS (public). Geology, faults and mineral occurrences: Ontario Geological Survey (public; see
-        each popup). Base map © OpenStreetMap contributors.</p>
+          @if (docsOk)
+          {
+            <h3>Documents <small>(private to this set)</small></h3>
+            @if (docs.Count == 0) { <p class="muted">None yet.</p> }
+            else { <ul>@foreach (var d in docs) { <li class="off"><a href="/set-docs/@d.Id">@d.Title</a><small>@d.Kind · @(d.Size / 1024) KB</small></li> }</ul> }
+          }
+          <p class="muted" style="font-size:12px;margin-top:18px">Ground outlines: Ontario MLAS (public). Geology, faults and mineral occurrences: Ontario Geological Survey (public; each card
+            names its source). Base map © OpenStreetMap contributors.</p>
+        </section>
+        <section class="ob-tab" data-tab="ask" role="tabpanel" hidden>
+          <h3 style="margin-top:4px">Ask the Brain</h3>
+          <form id="ob-ask" role="search"><input type="search" maxlength="300" autocomplete="off" aria-label="Ask about Ontario's mines, drill holes, reports and claims" placeholder="Gold showings near our ground…"><button class="btn sm">Ask</button></form>
+          <div class="ob-ask-ex" role="group" aria-label="Example questions"><button type="button">Gold showings within 5 km of our ground that were never drilled</button><button type="button">Deepest holes near our ground</button><button type="button">Our claims due in the next 6 months</button></div>
+          <div id="ob-ask-out" aria-live="polite"></div>
+        </section>
+        <section class="ob-tab" data-tab="targets" role="tabpanel" hidden>
+          <p class="muted ob-tab-intro">Blocks of strong geology with no recorded drill hole within 500 m, ranked for @set.Name.</p>
+          <button type="button" class="btn sm" id="ob-target-btn" aria-pressed="false">Show best targets</button>
+          <section id="ob-targets" hidden>
+            <h3>Best targets <span class="ob-tag draft">FIRST DRAFT</span></h3>
+            <p class="muted" id="ob-target-note" style="font-size:12px;margin:0 0 6px" aria-live="polite"></p>
+            <div class="ob-target-f" role="group" aria-label="Filter the targets">
+              <button type="button" data-t="all" aria-pressed="true">All</button><button type="button" data-t="own" aria-pressed="false">On our ground</button>
+              <button type="button" data-t="open" aria-pressed="false">Some open ground</button><button type="button" data-t="near" aria-pressed="false">Within 5 km</button><button type="button" data-t="dry" aria-pressed="false">Mostly dry land</button>
+            </div>
+            <ul id="ob-target-list"></ul>
+            <button type="button" class="btn sm" id="ob-target-more" hidden>Show more</button>
+          </section>
+        </section>
+        <section class="ob-tab" data-tab="deals" role="tabpanel" hidden>
+          <section id="ob-deals" hidden>
+            <h3 style="margin-top:4px">Next deals <span class="ob-tag draft">FIRST DRAFT</span></h3>
+            <p class="muted" id="ob-deals-note" style="font-size:12px;margin:0 0 6px"></p>
+            <div class="ob-deal-f" role="group" aria-label="Filter the deal list">
+              <button type="button" data-f="all" aria-pressed="true">All</button><button type="button" data-f="open" aria-pressed="false">Open ground</button>
+              <button type="button" data-f="due" aria-pressed="false">Due in 6 months</button><button type="button" data-f="small" aria-pressed="false">Small holders</button><button type="button" data-f="near" aria-pressed="false">Within 2 km</button><button type="button" data-f="far" aria-pressed="false" title="Farther than this from every claim the group's companies hold">10 km+ from the group</button>
+              <label class="ob-deal-km" id="ob-deal-km" hidden>Farther than <input type="range" id="ob-deal-km-r" min="1" max="50" step="1" value="10" aria-label="Distance from the group's ground, km"><output for="ob-deal-km-r" id="ob-deal-km-o">10 km</output></label>
+            </div>
+            <ul id="ob-deal-list"></ul>
+            <button type="button" class="btn sm" id="ob-deal-more" hidden>Show more</button>
+          </section>
+        </section>
+        <section class="ob-tab" data-tab="who" role="tabpanel" hidden>
+          <p class="muted ob-tab-intro">Every claim, lease and patent in Ontario, coloured by who holds it.</p>
+          <button type="button" class="btn sm" id="ob-who-btn" aria-pressed="false">Show who holds what</button>
+          <section id="ob-who" hidden>
+            <h3>Who holds what</h3>
+            <input type="search" id="ob-who-find" placeholder="Find a company in Ontario" aria-label="Find a company in Ontario">
+            <div id="ob-who-card" hidden></div>
+            <p class="muted" id="ob-who-note" style="font-size:12px;margin:0 0 6px" aria-live="polite"></p>
+            <ul id="ob-who-list"></ul>
+            <p class="muted" id="ob-who-src" style="font-size:12px;margin:6px 0 0"></p>
+          </section>
+        </section>
+      </div>
+      <div class="ob-details" hidden role="region" aria-label="Details">
+        <button type="button" class="ob-back"><span aria-hidden="true">‹</span> Back</button>
+        <div class="ob-det-in" aria-live="polite"></div>
+        <div class="ob-also"></div>
+      </div>
     </aside>
   </div>
 }
@@ -125,8 +219,11 @@ else
   <script src="~/assets/ob-targets.js" asp-append-version="true"></script>
   <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
   <script src="~/assets/ob-box3d.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-panel.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-layers.js" asp-append-version="true"></script>
   <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
+  <script src="~/assets/ob-ask.js" defer asp-append-version="true"></script>
   <script>
   (function () {
     // Ontario first, then the set's own ground (ore-brain-plan.md §2 step 1); a click on a list row zooms to that property
@@ -162,9 +259,9 @@ else
     var mdi = L.geoJSON(null, { pane: 'mdi', renderer: canvas, pointToLayer: function (f, ll) {
       var p = f.properties; return L.circleMarker(ll, { pane: 'mdi', renderer: canvas, radius: p.big ? 4.5 : 3, color: '#fff', weight: p.big ? 1 : .5, fillColor: MDI[p.s] || '#555', fillOpacity: .95 });
     } });
-    bedrock.on('click', function (e) { L.DomEvent.stopPropagation(e); if (heatAt(e.latlng)) return;
+    bedrock.on('click', function (e) { L.DomEvent.stopPropagation(e); if (!e.direct && heatAt(e.latlng)) return;   // direct: picked from "Also at this spot"
       var id = e.layer.feature.properties.id;
-      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…'); pop._obLayer = e.layer; pop.openOn(map);
       fetch('/api/geo/bedrock/' + id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
         pop.setContent('<div class="ob-pop"><b>' + esc(d.rockType || 'Bedrock unit') + '</b>' + (d.unitName && d.unitName.trim() ? '<br>' + esc(d.unitName) : '') +
           (d.strat && d.strat.trim() ? '<br><small>' + esc(d.strat) + '</small>' : '') + '<br><small>' + esc([d.eon, d.era, d.period].filter(function (x) { return x && x.trim(); }).join(' · ')) + '</small>' +
@@ -172,9 +269,9 @@ else
       });
     });
     faults.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties;
-      L.popup().setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.t || 'Fault') + '</b>' + (p.l ? '<br>' + esc(p.l) : '') + cite('faults') + '</div>').openOn(map); });
+      var pop = L.popup().setLatLng(e.latlng).setContent('<div class="ob-pop"><b>' + esc(p.t || 'Fault') + '</b>' + (p.l ? '<br>' + esc(p.l) : '') + cite('faults') + '</div>'); pop._obLayer = e.layer; pop.openOn(map); });
     mdi.on('click', function (e) { L.DomEvent.stopPropagation(e); var p = e.layer.feature.properties, ll = e.layer.getLatLng();   // the card: wwwroot/assets/ob-showing.js
-      var pop = L.popup({ maxWidth: 330 }).setLatLng(ll).setContent('Loading…').openOn(map);
+      var pop = L.popup({ maxWidth: 330 }).setLatLng(ll).setContent('Loading…'); pop._obLayer = e.layer; pop.openOn(map);
       obShowing(p.id, ll.lat, ll.lng, function (h) { pop.setContent(h); }); });
     // drill collars (zoom 10+) and assessment-file work areas (zoom 9+): too many for the province view, so they appear as you zoom in
     map.createPane('afri'); map.getPane('afri').style.zIndex = 370;
@@ -191,9 +288,9 @@ else
         ' target="_blank" rel="noopener">' + esc(label) + '</a>' : '';
     }
     drill.on('click', function (e) { L.DomEvent.stopPropagation(e);
-      var pop = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      var pop = L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent('Loading…'); pop._obLayer = e.layer; pop.openOn(map);
       fetch('/api/geo/drill/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-        pop.setContent('<div class="ob-pop"><b>Drill hole ' + esc(d.companyHoleId || d.id) + '</b>' + (d.year ? ' (' + d.year + ')' : '') +
+        pop.setContent('<div class="ob-pop"><b>Drill hole ' + esc(d.companyHoleId || d.id) + (d.year ? ' (' + d.year + ')' : '') + '</b>' +
           (d.company ? '<br>' + esc(d.company) : '') + (d.property ? '<br><small>' + esc(d.property) + '</small>' : '') +
           '<br><small>' + esc([d.holeType, d.lengthM != null ? Math.round(d.lengthM) + ' m' : '', d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) + '</small>' +
           (d.elements ? '<br><small>Assayed: ' + esc(d.elements) + '</small>' : '') + (d.township ? '<br><small>' + esc(d.township) + ' township</small>' : '') +
@@ -201,10 +298,10 @@ else
       });
     });
     afri.on('click', function (e) { L.DomEvent.stopPropagation(e);
-      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…').openOn(map);
+      var pop = L.popup({ maxWidth: 320 }).setLatLng(e.latlng).setContent('Loading…'); pop._obLayer = e.layer; pop.openOn(map);
       fetch('/api/geo/afri/' + e.layer.feature.properties.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (a) {
         var yrs = a.yearFrom && a.yearTo && a.yearFrom !== a.yearTo ? a.yearFrom + '–' + a.yearTo : (a.yearTo || a.yearFrom || '');
-        pop.setContent('<div class="ob-pop"><b>Assessment file ' + esc(a.techId) + '</b>' + (yrs ? ' (' + yrs + ')' : '') +
+        pop.setContent('<div class="ob-pop"><b>Assessment file ' + esc(a.techId) + (yrs ? ' (' + yrs + ')' : '') + '</b>' +
           (a.property ? '<br>' + esc(a.property) : '') + (a.performedFor ? '<br><small>For ' + esc(a.performedFor) + '</small>' : '') +
           (a.workType ? '<br><small>' + esc(a.workType) + '</small>' : '') + (a.commodities ? '<br><small>' + esc(a.commodities) + '</small>' : '') +
           (a.township ? '<br><small>' + esc(a.township) + ' township</small>' : '') + '<br><small>' + esc(a.submissionType || '') + (a.submissionType ? ' · ' : '') + report(a.techId, 'Read the report') + '</small>' + cite('afri') + '</div>');
@@ -212,15 +309,17 @@ else
     });
     // ---- first-draft "where to look" heat map (Services/Prospect.cs): one small picture over the belt; a click explains the cell ----
     map.createPane('heat'); map.getPane('heat').style.zIndex = 355;
-    var heat = L.layerGroup(), heatRun = null, heatPic = null, rockAside = false, heatView = 'all';   // all | geo = rock, faults and contacts only | gap = strong geology with few or no drill holes
-    var HEATKEY = [['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']], GAPKEY = [['#8e00c9','Top 5%, no holes nearby'],['#cf8bf0','Top 20%, no holes nearby'],['#007f8c','Top 5%, 1–9 holes'],['#7ad3d0','Top 20%, 1–9 holes']];
-    var HEATNOTE = { all: '', geo: 'Leaves out drilling, showings and past work.', gap: 'Rank is on geology only. Nearby = public drill records within 500 m.' };
-    function heatUrl() { return heatView === 'gap' ? heatRun.gapPng : heatView === 'geo' ? heatRun.geoPng : heatRun.png; }
+    map.createPane('heatRings'); map.getPane('heatRings').style.zIndex = 640;   // Top 0.1% badges: over the map and markers, under the property names (tooltips, 650)
+    var heat = L.layerGroup(), heatRun = null, heatPic = null, rockAside = false, heatView = 'all';   // all | geo = rock, faults and contacts only | geos = those + other showings (no drilling, no past work) | gap = strong geology with few or no drill holes
+    var HEATKEY = [['#1c0010','Top 0.1%'],['#800026','Top 1%'],['#d21e1e','Top 5%'],['#f56e1e','Top 10%'],['#faaf32','Top 20%'],['#ffeb78','Top 40%']], GAPKEY = [['#8e00c9','Top 5%, no holes nearby'],['#cf8bf0','Top 20%, no holes nearby'],['#007f8c','Top 5%, 1–9 holes'],['#7ad3d0','Top 20%, 1–9 holes']];
+    var HEATNOTE = { all: '', geo: 'Leaves out drilling, showings and past work.', geos: 'Rock, faults, contacts and other showings. Leaves out drilling and past work, so drilled-out ground does not rise to the top. Its top 1% is the 100 squares best on all four; none reaches 0.1%.', gap: 'Rank is on geology only. Nearby = public drill records within 500 m.' };
+    function heatUrl() { return heatView === 'gap' ? heatRun.gapPng : heatView === 'geo' ? heatRun.geoPng : heatView === 'geos' ? heatRun.geosPng : heatRun.png; }
     // each colour row is a tick box: untick it and its squares leave the picture (heatOff[colour] = true); the picture is redrawn here, nothing is asked again
     var heatOff = {}, heatSeq = 0, heatMask = null;   // heatMask: which pixels the ticks hid, so a click there gives no reasons
     try { JSON.parse(localStorage.getItem('ob-heat-off') || '[]').forEach(function (c) { heatOff[c] = true; }); } catch (e) { }   // the ticks are remembered (the 3D view shares them)
-    function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<label style="display:block;cursor:pointer"><input type="checkbox" data-c="' + x[0] + '"' + (heatOff[x[0]] ? '' : ' checked') + '> <i style="background:' + x[0] + '"></i>' + x[1] + '</label>'; }).join('') + (HEATNOTE[heatView] ? '<small>' + HEATNOTE[heatView] + '</small>' : ''); }
+    function heatKey() { return (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return '<label style="display:block;cursor:pointer"><input type="checkbox" data-c="' + x[0] + '"' + (heatOff[x[0]] ? '' : ' checked') + '> <i style="background:' + x[0] + '"></i><span data-only="' + x[0] + '" title="Show only this band (click again for all)">' + x[1] + '</span></label>'; }).join('') + '<small>Click a name to show only that band.</small>' + (heatView === 'all' ? '<small><span class="ob-top-key">3</span>Top 0.1% squares are too small to see zoomed out: a badge counts them. Click it to zoom in.</small>' : '') + (HEATNOTE[heatView] ? '<small>' + HEATNOTE[heatView] + '</small>' : ''); }
     function heatShow() {
+      heatRingsShow();
       if (!heatPic) return;
       var url = heatUrl(), off = (heatView === 'gap' ? GAPKEY : HEATKEY).filter(function (x) { return heatOff[x[0]]; }).map(function (x) { var n = parseInt(x[0].slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
       var my = ++heatSeq;   // quick clicks: only the newest redraw is used
@@ -238,53 +337,132 @@ else
       if (!d) return; heatRun = d;
       heatPic = L.imageOverlay(heatUrl(), d.bounds, { pane: 'heat', opacity: .85, className: 'ob-heat', interactive: false }); heat.addLayer(heatPic); heatShow();
       heat.addLayer(L.rectangle(d.bounds, { pane: 'heat', color: '#800026', weight: 1, dashArray: '5 4', fill: false, interactive: false }));
+      // the Top 0.1% squares are smaller than a pixel zoomed out: a numbered badge marks them until the squares are big enough to see
+      heatTop = (d.top || []).map(function (p) { return L.latLng(p); });
+      heat.addLayer(heatRings); heatRingsShow();
     });
+    var heatRings = L.featureGroup(), heatTop = [], RINGZOOM = 13, RINGPX = 36;   // from zoom 13 a 250 m square is ~20 px: the square shows itself
+    // squares closer than RINGPX on screen share one badge, so the Kirkland Lake and Larder Lake groups read as one number each; regrouped at every zoom
+    function heatRingsShow() {
+      heatRings.clearLayers();
+      if (heatView !== 'all' || heatOff['#1c0010'] || map.getZoom() >= RINGZOOM || !heatTop.length) return;
+      var z = map.getZoom(), pts = heatTop.map(function (ll) { return { ll: ll, px: map.project(ll, z) }; }), used = [];
+      pts.forEach(function (a, i) {
+        if (used[i]) return;
+        var grp = [];
+        pts.forEach(function (b, j) { if (!used[j] && a.px.distanceTo(b.px) <= RINGPX) { used[j] = true; grp.push(b.ll); } });
+        var n = grp.length, at = L.latLng(grp.reduce(function (s, p) { return s + p.lat; }, 0) / n, grp.reduce(function (s, p) { return s + p.lng; }, 0) / n);
+        var m = L.marker(at, { pane: 'heatRings', icon: L.divIcon({ className: 'ob-top-badge', html: '<span>' + n + '</span>', iconSize: [22, 22] }), keyboard: true, title: '' });
+        m.bindTooltip(n === 1 ? 'Top 0.1% ground: 1 square (250 m). Click to zoom in.' : 'Top 0.1% ground: ' + n + ' squares (250 m each). Click to zoom in.', { direction: 'top', offset: [0, -10] });
+        m.on('click', function (e) { L.DomEvent.stopPropagation(e); map.closePopup();
+          map.fitBounds(L.latLngBounds(grp).pad(.5), { maxZoom: RINGZOOM, animate: false });
+          if (map.getZoom() < RINGZOOM && n === 1) map.setView(at, RINGZOOM, { animate: false }); });
+        heatRings.addLayer(m);
+      });
+    }
+    map.on('zoomend', heatRingsShow);
     function heatAt(ll) {
       if (!heatRun || !map.hasLayer(heat) || !L.latLngBounds(heatRun.bounds).contains(ll)) return false;
       if (heatMask) {   // a square whose colour is unticked: say so instead of explaining it
         var hb = L.latLngBounds(heatRun.bounds), hc = Math.floor((ll.lng - hb.getWest()) / (hb.getEast() - hb.getWest()) * heatMask.w), hr = Math.floor((hb.getNorth() - ll.lat) / (hb.getNorth() - hb.getSouth()) * heatMask.h);
-        if (heatMask.bits[hr * heatMask.w + hc]) { L.popup({ maxWidth: 260 }).setLatLng(ll).setContent('<div class="ob-pop">This square\'s colour is unticked in the legend. Tick it to see the square and why it scores.</div>').openOn(map); return true; }
+        if (heatMask.bits[hr * heatMask.w + hc]) { var hp = L.popup({ maxWidth: 260 }).setLatLng(ll).setContent('<div class="ob-pop">This square\'s colour is unticked in the Layers panel. Tick it to see the square and why it scores.</div>'); hp._obHeat = true; hp.openOn(map); return true; }
       }
-      var lay = document.querySelector('#obmap .leaflet-control-layers'), wide = map.getSize().x > 900;   // keep the card clear of the legend (left) and the layer list (right)
-      var pop = L.popup(wide ? { maxWidth: 340, autoPanPaddingTopLeft: [legend.getContainer().offsetWidth + 20, 10], autoPanPaddingBottomRight: [lay.offsetWidth + 20, 10] } : { maxWidth: 340 }).setLatLng(ll).setContent('Loading…').openOn(map);
+      var pop = L.popup({ maxWidth: 340 }).setLatLng(ll).setContent('Loading…'); pop._obHeat = true; pop.openOn(map);
       fetch('/api/geo/prospect/at?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5) + '&view=' + heatView, { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (c) {
         if (!c) { pop.setContent('Outside the heat-map area.'); return; }
         var top = Math.max(0.1, 100 - c.pct);
         var rows = c.why.map(function (w) { return '<tr><td>' + esc(w.c) + '</td><td style="text-align:right;color:' + (w.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (w.w > 0 ? '+' : '') + w.w.toFixed(2) + '</td></tr>'; }).join('');
         var rank = 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt', inGap = c.gap != null;
-        pop.setContent('<div class="ob-pop"><b>' + (inGap ? (c.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (c.geo ? ', geology only' : '')) + '</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 5px;font-size:11px">FIRST DRAFT</span>' + (inGap ? '<br>Geology: ' + rank + '<br>' + esc(c.drill) + ' (public records)' : '') +
+        pop.setContent('<div class="ob-pop"><b>' + (inGap ? (c.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (c.geo ? ', geology only' : c.geos ? ', geology + showings' : '')) + '</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 5px;font-size:11px">FIRST DRAFT</span>' + (inGap ? '<br>Geology: ' + rank + '<br>' + esc(c.drill) + ' (public records)' : '') +
           '<br><small>This ' + Math.round(c.cellM) + ' m cell scores ' + c.score.toFixed(2) + '. Each line is one piece of public evidence: plus = more common around known gold deposits than in the rest of this belt.</small>' +
           '<table style="width:100%;font-size:12px;margin-top:4px">' + rows + '</table>' +
-          '<span class="src">Learned from ' + c.deposits + ' known gold mines and deposits (MDI) using ' + (c.geo ? 'only the bedrock, faults and rock contacts. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(c.check) +
-          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : c.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</span></div>');
+          '<span class="src">Learned from ' + c.deposits + ' known gold mines and deposits (MDI) using ' + (c.geo ? 'only the bedrock, faults and rock contacts. ' : c.geos ? 'only the bedrock, faults, rock contacts and other showings. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(c.check) +
+          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : c.geo ? ' Drilling, showings and past work are left out.' : c.geos ? ' Drilling and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</span></div>');
       });
       return true;
     }
     map.on('click', function (e) { heatAt(e.latlng); });
+    // ---- the deal list (Services/Deals.cs): hot ground that could be got, ranked for the set that is on; a row or a shape explains its score ----
+    map.createPane('deals'); map.getPane('deals').style.zIndex = 420;
+    var dealLayer = L.layerGroup(), deals = [], dealF = 'all', dealN = 10, dealKm = 10;
+    fetch('/api/deals', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.deals.length) return;
+      deals = d.deals;
+      // the "far" filter starts at the set's own rule (Ore Group: 10 km) and can be moved out to farMax; group distances are measured that far
+      var kr = document.getElementById('ob-deal-km-r'); kr.max = d.farMax || 50; setDealKm(d.farKm || 10);
+      document.getElementById('ob-deals').hidden = false; document.querySelector('.ob-tabs [data-tab=deals]').hidden = false;
+      document.getElementById('ob-deals-note').textContent = 'Promising ground near Kirkland Lake–Larder Lake that could be got, scored out of 100. Claims read from MLAS ' + d.built.slice(0, 10) + '; check MLAS again before acting.';
+      drawDeals();
+    });
+    function dealCol(x) { return x.open ? '#00897b' : '#7a1fa2'; }
+    function dealWho(x) { return x.open ? 'Open ground' : x.holder; }
+    function dealPop(x) {
+      var rows = x.why.map(function (w) { return '<tr><td>' + esc(w.what) + '</td><td style="text-align:right;white-space:nowrap">' + w.points + ' / ' + w.of + '</td></tr>'; }).join('');
+      var pieces = x.pieces.map(function (p) { return esc(p.id) + (p.due ? ' (due ' + esc(p.due) + ')' : ''); }).join(', ') + (x.more ? ' and ' + x.more + ' more' : '');
+      return '<div class="ob-pop"><b>' + esc(dealWho(x)) + '</b> <span class="ob-tag draft">FIRST DRAFT</span><br><small>' + esc(x.township ? x.township + ' township · ' : '') + x.ha + ' ha of promising ground</small>' +
+        '<table style="width:100%;font-size:12px;margin-top:4px">' + rows + '<tr><td><b>Score</b></td><td style="text-align:right"><b>' + x.score + ' / 100</b></td></tr></table>' +
+        (x.flags.length ? '<small><b>Check:</b> ' + x.flags.map(esc).join('; ') + '</small><br>' : '') +
+        '<small>' + (x.open ? 'Staking cells: ' : 'Claims, leases and patents: ') + pieces + '</small>' +
+        '<span class="src">Source: Ontario MLAS (public) and the first-draft heat map. The shape is the promising part, not the claim boundary. A screening list, not advice or a title search.</span></div>';
+    }
+    function showDeal(x) { if (!map.hasLayer(dealLayer)) dealLayer.addTo(map); map.fitBounds(x.layer.getBounds().pad(1), { maxZoom: 13, animate: false }); x.layer.openPopup(); }
+    // keep the pop-up clear of the legend (left) and the layer list (top right) when the map is wide enough for all three
+    function dealRoom() { return { maxWidth: 340 }; }   // cards open in the side panel now (ob-panel.js)
+    function drawDeals() {
+      var hit = deals.filter(function (x) { return dealF === 'all' || (dealF === 'far' ? x.groupKm == null || x.groupKm > dealKm : x[dealF]); }), ul = document.getElementById('ob-deal-list');
+      dealLayer.clearLayers(); ul.textContent = '';
+      if (!hit.length) { var none = document.createElement('li'); none.className = 'off'; none.textContent = 'None right now.'; ul.appendChild(none); }
+      hit.forEach(function (x, i) {
+        x.layer = L.geoJSON({ type: 'Feature', properties: {}, geometry: x.geometry }, { pane: 'deals', style: { pane: 'deals', color: dealCol(x), weight: 2, fillColor: dealCol(x), fillOpacity: .25 } }).bindPopup(dealPop(x), dealRoom());
+        x.layer.on('click', function (e) { L.DomEvent.stopPropagation(e); });
+        dealLayer.addLayer(x.layer);
+        if (i >= dealN) return;
+        var li = document.createElement('li'); li.className = 'deal' + (x.open ? ' open' : ''); li.tabIndex = 0; li.setAttribute('role', 'button');
+        li.innerHTML = '<span class="sc">' + Math.round(x.score) + '</span><b>' + x.rank + '. ' + esc(x.township || 'Unnamed area') + '</b><small>' + esc(dealWho(x)) + ' · ' + x.ha + ' ha' + (x.km != null ? ' · ' + (x.km < 0.1 ? 'next to ' : x.km + ' km from ') + esc(x.nearName) : '') + '</small>' +
+          (x.open ? '<span class="ob-tag open">open</span>' : '') + (x.due ? '<span class="ob-tag due">due ' + esc(x.firstDue) + '</span>' : '') + (x.small ? '<span class="ob-tag">small holder</span>' : '');
+        li.addEventListener('click', function () { showDeal(x); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showDeal(x); } });
+        ul.appendChild(li);
+      });
+      document.getElementById('ob-deal-more').hidden = hit.length <= dealN;
+    }
+    document.querySelectorAll('.ob-deal-f button').forEach(function (b) { b.addEventListener('click', function () {
+      dealF = b.getAttribute('data-f'); dealN = 10; document.getElementById('ob-deal-km').hidden = dealF !== 'far';
+      document.querySelectorAll('.ob-deal-f button').forEach(function (o) { o.setAttribute('aria-pressed', o === b); });
+      drawDeals(); if (!map.hasLayer(dealLayer)) dealLayer.addTo(map);
+    }); });
+    function setDealKm(v) {
+      dealKm = +v; document.getElementById('ob-deal-km-r').value = dealKm; document.getElementById('ob-deal-km-o').textContent = dealKm + ' km';
+      document.querySelector('.ob-deal-f [data-f=far]').textContent = dealKm + ' km+ from the group';
+    }
+    document.getElementById('ob-deal-km-r').addEventListener('input', function () { setDealKm(this.value); dealN = 10; drawDeals(); });
+    document.getElementById('ob-deal-more').addEventListener('click', function () { dealN += 20; drawDeals(); });
     var who = obClaims(map, { canvas: canvas, bedrock: bedrock, aside: [bedrock, faults, mdi, drill], legendFor: [afri, heat], street: street, photo: photo, esc: esc, cite: cite });   // who holds what (wwwroot/assets/ob-claims.js)
-    var overlays = { 'Who holds what (claims by holder)': who, 'Bedrock geology (OGS)': bedrock, 'Faults (OGS)': faults, 'Mines and showings (MDI)': mdi,
-      'Assessment work areas (zoom in)': afri, 'Drill holes (zoom in)': drill,
-      'Where to look – FIRST DRAFT (KL–LL belt)': heat };
-    if (window.obGold) overlays['Gold results (test data)'] = obGold(map, { renderer: canvas });   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
-    bedrock.addTo(map); faults.addTo(map); mdi.addTo(map); drill.addTo(map);   // assessment areas start off (busy); one tick shows them
-    // up to 900 px wide the layer list and the legend would cover each other: both fold into buttons, and opening one closes the other
-    var narrow = window.matchMedia('(max-width:900px)'), legendBox;
-    var layerList = L.control.layers({ 'Street map': street, 'Satellite': photo }, overlays, { collapsed: narrow.matches, position: 'topright' }).addTo(map);
-    var openList = layerList.expand; layerList.expand = function () { if (narrow.matches && legendBox) legendBox.open = false; return openList.call(this); };
-    map.on('popupopen', function () { if (narrow.matches) { layerList.collapse(); legendBox.open = false; } });   // and neither sits on top of a card
-    var legend = L.control({ position: 'bottomleft' });
-    legend.onAdd = function () {
-      var d = L.DomUtil.create('div', 'ob-legend');
-      d.innerHTML = '<details' + (narrow.matches ? '' : ' open') + '><summary>Legend</summary><b>Where to look (first draft)</b>' + [['all','All evidence'],['geo','Geology only'],['gap','Strong geology, little drilling']].map(function (x) { return '<label style="display:block"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') + '<div id="ob-heat-key">' + heatKey() + '</div><small id="ob-heat-offnote" style="display:none">Off: pick a view to turn it on.</small>' +
-        '<b>Bedrock</b>' + Object.keys(GROUPS).map(function (k) { return '<i style="background:' + GROUPS[k][0] + '"></i>' + GROUPS[k][1]; }).join('<br>') +
-        '<b>Mineral inventory</b>' + ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<i class="dot" style="background:' + MDI[k] + '"></i>' + k; }).join('<br>') +
-        '<b>Zoomed in</b><i class="dot" style="background:#ffe600;border-color:#000"></i>Drill hole<br><i style="background:transparent;border:2px solid #b30059"></i>Assessment work area (colour = work type)' +
-        '<br><small>Prospects and showings appear from city scale, assessment areas and drill holes from township scale.</small></details>';
-      legendBox = d.firstChild; legendBox.addEventListener('toggle', function () { if (narrow.matches && legendBox.open) layerList.collapse(); });
-      narrow.addEventListener('change', function () { legendBox.open = !narrow.matches; });
-      L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); return d;
-    };
-    legend.addTo(map);
+    // ---- the Layers panel at the left of the map (wwwroot/assets/ob-layers.js): grouped layers, each key under its tick, shown only while it is on ----
+    var sw = function (c, dot) { return '<i class="sw' + (dot ? ' dot' : '') + '" style="background:' + c + '"></i>'; };
+    var heatKeyHtml = [['all','All evidence'],['geo','Geology only'],['geos','Geology + showings, no drilling'],['gap','Strong geology, little drilling']].map(function (x) { return '<label class="ob-lay-sub"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') +
+      '<div id="ob-heat-key">' + heatKey() + '</div><small id="ob-heat-offnote" hidden></small>';
+    var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
+    var layersPanel = obLayers(map, {
+      base: [{ label: 'Street map', layer: street }, { label: 'Satellite', layer: photo }],
+      groups: [
+        { title: 'Geology', rows: [
+          { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: true, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
+          { id: 'faults', label: 'Faults', layer: faults, on: true } ] },
+        { title: 'Public records', rows: [
+          { id: 'mdi', label: 'Mines and showings', layer: mdi, on: true, minZoom: 8, zoomNote: 'Zoom in to see prospects and showings; mines and deposits show at every scale',
+            key: ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<div>' + sw(MDI[k], 1) + k + '</div>'; }).join('') },
+          { id: 'drill', label: 'Drill holes', layer: drill, minZoom: 10, zoomNote: 'Zoom in to township scale to see them', key: '<div>' + sw('#ffe600', 1) + 'Drill hole collar</div>' },
+          { id: 'afri', label: 'Assessment work areas', layer: afri, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
+            key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') } ] },
+        { title: 'Ownership', rows: [
+          { label: 'Who holds what', layer: who, key: '<small>Each holder one colour. Click a block to ask the province which claim it is.</small>' } ] },
+        { title: 'First drafts', rows: [
+          { label: 'Where to look (Kirkland Lake–Larder Lake)', layer: heat, key: heatKeyHtml },
+          { label: 'Next deals', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div>' } ]
+          .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) } ]
+    });
+    var narrow = window.matchMedia('(max-width:900px)');
     obBox3d(map);   // "3D this area": drag a box, see it in 3D (wwwroot/assets/ob-box3d.js)
     var targets = obTargets(map, { esc: esc, view: function (v) { var b = document.querySelector('input[name=ob-heat-view][value=' + v + ']'); b.checked = true; b.dispatchEvent(new Event('change')); } });   // best targets (wwwroot/assets/ob-targets.js)
     document.querySelectorAll('input[name=ob-heat-view]').forEach(function (b) { b.addEventListener('change', function () {
@@ -295,12 +473,21 @@ else
       if (!map.hasLayer(heat)) heat.addTo(map);
       targets.show(heatView === 'gap');
     }); });
+    // click a band's name: show only that band; click it again when it is the only one on: show all
+    document.getElementById('ob-heat-key').addEventListener('click', function (e) {
+      var c = e.target.getAttribute && e.target.getAttribute('data-only'); if (!c) return; e.preventDefault();
+      var keys = (heatView === 'gap' ? GAPKEY : HEATKEY).map(function (x) { return x[0]; }), alone = !heatOff[c] && keys.every(function (k) { return k === c || heatOff[k]; });
+      keys.forEach(function (k) { heatOff[k] = alone ? false : k !== c; });
+      document.getElementById('ob-heat-key').innerHTML = heatKey();
+      try { localStorage.setItem('ob-heat-off', JSON.stringify(Object.keys(heatOff).filter(function (k) { return heatOff[k]; }))); } catch (x) { } map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map);
+    });
     document.getElementById('ob-heat-key').addEventListener('change', function (e) { var c = e.target.getAttribute('data-c'); if (!c) return; heatOff[c] = !e.target.checked; try { localStorage.setItem('ob-heat-off', JSON.stringify(Object.keys(heatOff).filter(function (k) { return heatOff[k]; }))); } catch (x) { } map.closePopup(); heatShow(); if (!map.hasLayer(heat)) heat.addTo(map); });
     // the colour key folds away while the heat map is off (the three views stay: picking one turns it on)
-    function heatLegend() { var on = map.hasLayer(heat); document.getElementById('ob-heat-key').style.display = on ? '' : 'none'; document.getElementById('ob-heat-offnote').style.display = on ? 'none' : ''; }
+    function heatLegend() { }   // the Layers panel shows the heat key only while the heat map is on
     map.on('layeradd layerremove', function (e) { if (e.layer === heat) heatLegend(); }); heatLegend();
     map.on('overlayremove overlayadd', function (e) { if (e.layer === heat && heatView === 'gap') targets.show(e.type === 'overlayadd'); });   // the heat map tick turns the list off and on with it
-    var busy = L.control({ position: 'bottomright' }); busy.onAdd = function () { var d = L.DomUtil.create('div', 'ob-busy'); d.textContent = 'Loading geology…'; return d; }; busy.addTo(map);
+    var busyBar = L.DomUtil.create('div', 'ob-busy', map.getContainer()); busyBar.setAttribute('role', 'progressbar'); busyBar.setAttribute('aria-label', 'Loading map layers');   // a thin moving bar along the top of the map
+    var busy = { getContainer: function () { return busyBar; } };
     var seq = 0, timer = null;
     function refresh() {
       clearTimeout(timer);
@@ -323,7 +510,7 @@ else
     map.on('moveend overlayadd', refresh);
     refresh();
 
-    var byName = {};
+    var byName = {}, ownLabels = [];
     fetch('/api/set/map', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d) return;
       var accent = d.set.accent || '#d9a441', nbr = d.set.neighbour || '#3d8bd9', own = L.featureGroup().addTo(map);
@@ -338,8 +525,12 @@ else
         // a dot at the centre too, so small ground still shows at province scale
         var dot = (p.lat != null && f.geometry.type !== 'Point') ? L.circleMarker([p.lat, p.lon], { radius: p.nbr ? 4 : 6, color: col, weight: 2, fillColor: col, fillOpacity: .9, className: p.nbr ? '' : 'ob-glow' }) : null;
         var label = '<b>' + esc(p.name) + '</b>' + (p.op ? '<br>' + esc(p.op) + (p.ticker ? ' (' + esc(p.ticker) + ')' : '') : '') + (p.commodity ? '<br>' + esc(p.commodity) : '') + (p.confirmed ? '' : '<br><i>unconfirmed</i>');
-        var g = L.featureGroup([layer].concat(dot ? [dot] : [])).bindPopup(label);
-        if (!p.nbr) g.bindTooltip(esc(p.name), { permanent: true, direction: 'right', className: 'ob-label', offset: [8, 0] });
+        var g = L.featureGroup([layer].concat(dot ? [dot] : [])).bindPopup(function () { return propCard(p.name, label); });
+        if (!p.nbr) {   // the label is the name before any "(...)"; the full name is in the card
+          g.bindTooltip(esc(p.name.replace(/\s*\(.*\)\s*$/, '')), { permanent: true, direction: 'right', className: 'ob-label', offset: [8, 0] }); ownLabels.push(g);
+          g.on('mouseover', function () { var el = g.getTooltip().getElement(); if (el) { el.style.visibility = 'visible'; el.style.zIndex = 1; } });
+          g.on('mouseout', function () { var el = g.getTooltip().getElement(); if (el) el.style.zIndex = ''; tidyLabels(); });
+        }
         else g.bindTooltip(esc(p.name), { direction: 'right', className: 'ob-label nbr' });
         g.addTo(map);
         if (!p.nbr) own.addLayer(L.featureGroup([layer]));
@@ -352,29 +543,61 @@ else
       li.addEventListener('click', function () {
         var g = byName[li.getAttribute('data-name')];
         if (g) { map.flyToBounds(g.getBounds().pad(0.6), Object.assign({ maxZoom: 13 }, clearRoom())); g.openPopup(); }
+        else panel.show(propCard(li.getAttribute('data-name'), '<b>' + esc(li.getAttribute('data-name')) + '</b>' + Array.prototype.map.call(li.querySelectorAll('small'), function (x) { return '<br><small>' + esc(x.textContent) + '</small>'; }).join('')), null);
       });
+      li.addEventListener('keydown', function (e) { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); li.click(); } });
+      li.tabIndex = 0; li.setAttribute('role', 'button');
     });
-    // padding for a fit, so the ground lands in the clear part of the map, not under the legend (left) or the open layer list (top right)
-    function clearRoom() {
-      var s = map.getSize(), lay = document.querySelector('#obmap .leaflet-control-layers-expanded');
-      if (narrow.matches) return {};   // up to 900 px the legend and list fold into buttons
-      var l = legend.getContainer().offsetWidth + 20, t = lay ? lay.offsetHeight + 20 : 10;
-      return (s.x - l < 300 || s.y - t < 250) ? {} : { paddingTopLeft: [l, t], paddingBottomRight: [20, 20] };
+    // a property's card: its name and owner, the 3D link, then what was read from the public reports on that ground (wwwroot/assets/ob-facts.js)
+    function propCard(name, head) {
+      var d = document.createElement('div'), li = document.querySelector('.ob-side li[data-name="' + name.replace(/["\\]/g, '\\$&') + '"]'), three = li && li.querySelector('.ob-3d');
+      d.className = 'ob-pop ob-prop';
+      d.innerHTML = head + (three ? '<p style="margin:8px 0 0"><a class="btn sm" href="' + esc(three.getAttribute('href')) + '">3D view</a></p>' : '') + '<div class="ob-facts-in">Loading what was read from the reports…</div>';
+      if (window.obFacts) obFacts(name, d.lastChild); else d.lastChild.textContent = '';
+      return d;
     }
-    // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale) are stacked one under the other
+    // ---- the side panel: tabs, search, and the Details view that every card opens in (wwwroot/assets/ob-panel.js) ----
+    // "Also at this spot": everything else under the click, so a dot on a fault on a rock unit can be read one after the other
+    function hit(l, pt) {
+      if (l.eachLayer) { var any = false; l.eachLayer(function (c) { any = any || hit(c, pt); }); return any; }
+      if (l instanceof L.CircleMarker) return !!l._point && pt.distanceTo(l._point) <= l._radius + 4;
+      return !!(l._parts && l._containsPoint && l._containsPoint(pt));
+    }
+    function also(ll, p) {
+      var pt = map.latLngToLayerPoint(ll), out = [], cur = p._obLayer || p._source;
+      function from(grp, max, make) { if (!map.hasLayer(grp)) return; var n = 0; grp.eachLayer(function (l) { if (n < max && l !== cur && hit(l, pt)) { n++; out.push(make(l)); } }); }
+      function click(l) { return function () { l.fire('click', { latlng: ll, direct: true }, true); }; }
+      from(mdi, 4, function (l) { var q = l.feature.properties; return { kind: q.s || 'Showing', label: q.n || 'Named after a person', color: MDI[q.s] || '#555', go: click(l) }; });
+      from(drill, 3, function (l) { var q = l.feature.properties; return { kind: 'Drill hole', label: q.id + (q.y ? ' (' + q.y + ')' : '') + (q.m ? ', ' + Math.round(q.m) + ' m' : ''), color: '#ffe600', go: click(l) }; });
+      Object.keys(byName).forEach(function (n) { var g = byName[n]; if (g !== cur && hit(g, pt)) out.push({ kind: 'Property', label: n, go: function () { g.openPopup(ll); } }); });
+      if (map.hasLayer(dealLayer)) deals.forEach(function (x) { if (x.layer && x.layer !== cur && hit(x.layer, pt)) out.push({ kind: 'Next deal', label: dealWho(x) + ' · ' + x.score + '/100', color: dealCol(x), go: function () { x.layer.openPopup(ll); } }); });
+      from(afri, 3, function (l) { var q = l.feature.properties; return { kind: 'Assessment work', label: (q.g || 'Work area') + (q.y ? ' (' + q.y + ')' : ''), go: click(l) }; });
+      from(faults, 2, function (l) { var q = l.feature.properties; return { kind: 'Fault', label: q.t || 'Fault', color: '#1b1b1b', go: click(l) }; });
+      if (!p._obHeat && heatRun && map.hasLayer(heat) && L.latLngBounds(heatRun.bounds).contains(ll)) out.push({ kind: 'Where to look', label: 'Why this square scores', color: '#d21e1e', go: function () { heatAt(ll); } });
+      from(bedrock, 1, function (l) { var g = GROUPS[l.feature.properties.g] || GROUPS.other; return { kind: 'Bedrock', label: g[1], color: g[0], go: click(l) }; });
+      return out.slice(0, 10);
+    }
+    var panel = obPanel(map, { esc: esc, also: also });
+    // the Targets and Holders tabs show their layer when opened (the button in the tab turns it off again)
+    document.querySelector('.ob-side').addEventListener('ob-tab', function (e) {
+      var b = document.getElementById(e.detail === 'targets' ? 'ob-target-btn' : e.detail === 'who' ? 'ob-who-btn' : '');
+      if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+    });
+    if (document.getElementById('ob-who-btn').getAttribute('aria-pressed') === 'true') panel.tab('who', true);   // /map?who=1
+    // padding for a fit, so the ground lands in the clear part of the map, not under the legend (left) or the open layer list (top right)
+    function clearRoom() { return { padding: [30, 30] }; }   // nothing floats over the map any more (Layers panel and cards sit beside it)
+    // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale): the first in the list stays and says "+2",
+    // the others hide until you zoom in or point at the ground (Graham 2026-12-22: stacked labels pointed away from their ground and were cut off)
     function tidyLabels() {
-      var els = Array.prototype.slice.call(document.querySelectorAll('#obmap .ob-label:not(.nbr)'));
-      els.forEach(function (el) { el.style.marginTop = '0px'; });
       var placed = [];
-      els.forEach(function (el) {
-        var r = el.getBoundingClientRect(), shift = 0, hit = true;
-        for (var tries = 0; hit && tries < 8; tries++) {
-          hit = placed.some(function (p) { return r.left < p.right && r.right > p.left && r.top + shift < p.bottom && r.bottom + shift > p.top; });
-          if (hit) shift += r.height + 2;
-        }
-        el.style.marginTop = shift + 'px';
-        placed.push({ left: r.left, right: r.right, top: r.top + shift, bottom: r.bottom + shift });
+      ownLabels.forEach(function (g) {
+        var t = g.getTooltip(), el = t && t.getElement(); if (!el) return;
+        el.style.visibility = ''; var m = el.querySelector('.more'); if (m) m.remove();
+        var r = el.getBoundingClientRect(), hit = null;
+        placed.forEach(function (p) { if (!hit && r.left < p.r.right + 4 && r.right > p.r.left - 4 && r.top < p.r.bottom + 2 && r.bottom > p.r.top - 2) hit = p; });
+        if (hit) { el.style.visibility = 'hidden'; hit.n++; } else placed.push({ r: r, el: el, n: 0 });
       });
+      placed.forEach(function (p) { if (p.n) { var s = document.createElement('span'); s.className = 'more'; s.textContent = '+' + p.n; p.el.appendChild(s); } });
     }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   })();

@@ -1,9 +1,9 @@
-// The property card on /map (Services/PropertyFacts.cs): click a property in the side list and what has been read from the public reports
-// on that ground opens under it. Every line links to its report at its page (data-report / data-page: kg-pdfview.js opens the PDF).
+// The property card on /map (Services/PropertyFacts.cs): click a property (side list or map) and what has been read from the public reports
+// on that ground opens in the Details view (obFacts, called by propCard in Pages/Map/Index.cshtml). Every line links to its report at its page (data-report / data-page: kg-pdfview.js opens the PDF).
 (function () {
   window.OBFacts = { report: report, cite: cite };   // also used by Rank my property (ob-rank.js)
   var css = document.createElement('style');
-  css.textContent = '.ob-facts{background:#fff;border:1px solid var(--line,#ddd);border-radius:4px;margin:-2px 0 10px;padding:10px 12px;font-size:13px;cursor:default}' +
+  css.textContent = '.ob-facts{margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--line,#ddd);font-size:13px;cursor:default}' +
     '.ob-facts h4{margin:0 0 4px;font-size:14px}.ob-facts .rep{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}' +
     '.ob-facts table{width:100%;border-collapse:collapse;font-size:12px;margin:4px 0}.ob-facts td{padding:3px 4px 3px 0;vertical-align:top;border-top:1px solid #eee;overflow-wrap:anywhere}' +
     '.ob-facts td:first-child{width:84px}.ob-facts td.p{white-space:nowrap;text-align:right;padding-right:0}.ob-facts .warn{background:#fff4d6;border-radius:3px;padding:5px 7px;margin:6px 0;font-size:12px}' +
@@ -40,7 +40,7 @@
     return h + '</div>';
   }
   // Samples traced to the spot they were taken (empty except on a development PC)
-  var side = document.querySelector('.ob-side'); if (!side) return;
+  if (!document.querySelector('.ob-side')) return;
   var map = window.obMap;
   if (map && window.L) fetch('/api/facts/spots', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
     list.forEach(function (s) {
@@ -51,26 +51,17 @@
           '</p><small>Read by AI, not checked by a person.</small>', { maxWidth: 300 }).addTo(map);
     });
   }).catch(function () { });
-  var open = null;
-  function close() { if (open) { open.remove(); open = null; } }
-  function show(li) {
-    var name = li.getAttribute('data-name'), was = open && open.dataset.facts === name; close(); if (was) return;
-    var box = open = document.createElement('li'); box.className = 'ob-facts'; box.dataset.facts = name; box.style.borderLeft = '4px solid var(--gold)'; box.textContent = 'Loading…';
-    li.after(box);
+  // obFacts(name, box): fills box (in the /map Details view, wwwroot/assets/ob-panel.js) with what was read on that property
+  window.obFacts = function (name, box) {
+    box.classList.add('ob-facts'); box.textContent = 'Loading what was read from the reports…';
     fetch('/api/facts/property?name=' + encodeURIComponent(name), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var n = d.reports.length, near = d.reports.filter(function (r) { return r.edge; }), main = d.reports.filter(function (r) { return !r.edge; });
-      box.innerHTML = '<button type="button" class="x" aria-label="Close">×</button><h4>Read from public reports</h4>' +
+      box.innerHTML = '<h4>Read from public reports</h4>' +
         (!d.outline ? '<p>This property has no outline on the map yet, so reports can\'t be matched to it.</p>'
           : !n ? '<p>No report on this ground has been read yet.</p>'
           : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>Test data.</b> ' : '') +
             'Read by AI and not checked by a person. Open the page before relying on a number. “Checked against page” means AI read the page a second time and the number matched.</div>' + main.map(report).join('') +
             (near.length ? '<details class="rep"><summary><b>' + near.length + (near.length === 1 ? ' report' : ' reports') + ' that only touch the edge</b></summary><p><small>Less than 5% of the work area is on this ground, so these results are most likely from next door.</small></p>' + near.map(report).join('') + '</details>' : ''));
-    }).catch(function () { box.textContent = 'That didn\'t load. Click the property to try again.'; if (open === box) box.dataset.facts = ''; });
-    box.addEventListener('click', function (e) { if (e.target.closest('.x')) close(); });
-  }
-  side.querySelectorAll('li[data-name]').forEach(function (li) {
-    li.tabIndex = 0; li.setAttribute('role', 'button');
-    li.addEventListener('click', function () { show(li); });
-    li.addEventListener('keydown', function (e) { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); li.click(); } });
-  });
+    }).catch(function () { box.textContent = 'That didn\'t load. Click the property again to try again.'; });
+  };
 })();

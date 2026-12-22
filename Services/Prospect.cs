@@ -205,7 +205,7 @@ public static class Prospect
             }
             db.ProspectCells.AddRange(batch); await db.SaveChangesAsync(ct); db.ChangeTracker.Clear();
             db.ChangeTracker.AutoDetectChangesEnabled = true;
-            Png.Clear(); GeoRanks.Clear();
+            Png.Clear(); GeoRanks.Clear(); HoldOuts.Clear();
             return $"Heat map run {run.Id}: {cells.Count:N0} cells ({cols}×{rows}, {CellKm * 1000:0} m), learned from {deposits.Count} known gold mines and deposits, " +
                    $"{(DateTime.UtcNow - t0).TotalSeconds:N0} s. {check}";
         }
@@ -222,25 +222,28 @@ public static class Prospect
 
     // ---------- serving ----------
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Run, string View), byte[]> Png = new();
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (double[] Score, double[] Pct, string[] Drill)> GeoRanks = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, bool), (double[] Score, double[] Pct, string[] Drill)> GeoRanks = new();
 
     /// <summary>"Geology only": each cell's score and rank from rock, fault and contact alone, leaving out showings, drilling and assessment work.
     /// Worked out from the weights stored with the run (each piece of evidence is weighed by itself, so nothing needs rebuilding). Index = row * cols + col.
-    /// Many cells tie, so a rank counts only the cells that score lower. Drill = the cell's stored drilling class.</summary>
-    internal static async Task<(double[] Score, double[] Pct, string[] Drill)> GeoRanksAsync(AppDbContext db, ProspectRun run)
+    /// Many cells tie, so a rank counts only the cells that score lower. Drill = the cell's stored drilling class.
+    /// showings = true: the "Geology and showings, no drilling" view (2026-12-22) adds the other-showings-within-1-km weight, so it ranks without
+    /// drilling or assessment work (174 scores in run 3: its top 1% is the 100 squares best on all four counts; no square reaches 0.1%).</summary>
+    internal static async Task<(double[] Score, double[] Pct, string[] Drill)> GeoRanksAsync(AppDbContext db, ProspectRun run, bool showings = false)
     {
-        if (GeoRanks.TryGetValue(run.Id, out var g)) return g;
+        if (GeoRanks.TryGetValue((run.Id, showings), out var g)) return g;
+        Func<JsonElement, bool> keep = showings ? IsGeoShow : IsGeology;
         var score = new double[run.Cols * run.Rows]; Array.Fill(score, double.NaN);
         var drill = new string[score.Length]; Array.Fill(drill, "");
         foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Why }).ToListAsync())
             using (var why = JsonDocument.Parse(c.Why))
             {
                 int i = c.Row * run.Cols + c.Col;
-                score[i] = Math.Round(why.RootElement.EnumerateArray().Where(IsGeology).Sum(w => w.GetProperty("w").GetDouble()), 2);
+                score[i] = Math.Round(why.RootElement.EnumerateArray().Where(keep).Sum(w => w.GetProperty("w").GetDouble()), 2);
                 drill[i] = why.RootElement.EnumerateArray().Where(w => w.GetProperty("f").GetString() == "Drilling").Select(w => w.GetProperty("c").GetString()).FirstOrDefault() ?? "";
             }
         var sorted = score.Where(x => !double.IsNaN(x)).Order().ToArray();
-        return GeoRanks[run.Id] = (score, score.Select(x => double.IsNaN(x) ? 0 : Math.Round(100.0 * LowerBound(sorted, x) / sorted.Length, 1)).ToArray(), drill);
+        return GeoRanks[(run.Id, showings)] = (score, score.Select(x => double.IsNaN(x) ? 0 : Math.Round(100.0 * LowerBound(sorted, x) / sorted.Length, 1)).ToArray(), drill);
     }
 
     /// <summary>"Strong geology, little drilling": top 20% on geology alone, with no or 1-9 recorded drill holes within 500 m. Drilling only picks
@@ -255,6 +258,95 @@ public static class Prospect
         1 => (142, 0, 201, 230), 2 => (207, 139, 240, 190), 3 => (0, 127, 140, 230), 4 => (122, 211, 208, 180), _ => (0, 0, 0, 0),
     };
     static bool IsGeology(JsonElement w) => w.GetProperty("f").GetString() is "Rock" or "Fault" or "Contact";
+    static bool IsGeoShow(JsonElement w) => w.GetProperty("f").GetString() is "Rock" or "Fault" or "Contact" or "Showings";
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, HoldOut> HoldOuts = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Task> HoldOutsPending = new();
+
+    /// <summary>The check's words for a click card without making the click wait: when it isn't worked out yet, it starts in the background
+    /// (own DbContext) and the card says so. Start-up starts it too (see <see cref="Map"/>).</summary>
+    static string HoldOutNow(IServiceScopeFactory scopes, ProspectRun run, string first)
+    {
+        if (HoldOuts.TryGetValue(run.Id, out var h)) return h.Text(first);
+        HoldOutsPending.GetOrAdd(run.Id, id => Task.Run(async () =>
+        {
+            try { using var s = scopes.CreateScope(); await HoldOutAsync(s.ServiceProvider.GetRequiredService<AppDbContext>(), run); }
+            finally { HoldOutsPending.TryRemove(run.Id, out _); }
+        }));
+        return "The held-out check for this mix is still being worked out (it takes about a minute after the server starts): click again shortly to see it.";
+    }
+    internal sealed record HoldOut(int Splits, int Hidden, int Deposits, (string Name, double Top10, double Top20, double Median)[] Mixes)
+    {
+        public string Text(string first)
+        {
+            string One((string Name, double Top10, double Top20, double Median) m) => $"{m.Name}: {m.Top10:0.0} of {Hidden} in the top 10% and {m.Top20:0.0} in the top 20% (median rank: top {100 - m.Median:0}%)";
+            var f = Mixes.First(m => m.Name == first);
+            return $"Held-out check, {Splits} times over: each time {Hidden} of the {Deposits} known gold mines and deposits were hidden at random and the weights learned from the rest. " +
+                   $"On average, {One(f)}. By chance it would be about {Hidden * 0.1:0.0} and {Hidden * 0.2:0.0}. For comparison, " + string.Join("; ", Mixes.Where(m => m.Name != first).Select(One)) + ".";
+        }
+    }
+
+    /// <summary>The held-out check redone from a stored run, so a new mix can be tested without a rebuild (2026-12-22): <paramref name="splits"/> random
+    /// hidings of 30% of the deposits (seeds 1..n, deposits in MdiId order), the weights learned again from the rest each time (same formula as
+    /// <see cref="BuildAsync"/>), and three mixes scored on the same splits: all evidence, geology alone, geology + showings. A hidden deposit's rank is its
+    /// cell's (cells that score lower), so a big tie counts against a mix, never for it. Kept in memory per run.</summary>
+    internal static async Task<HoldOut> HoldOutAsync(AppDbContext db, ProspectRun run, int splits = 20)
+    {
+        if (HoldOuts.TryGetValue(run.Id, out var h)) return h;
+        int nF = Features.Length, n = run.Cols * run.Rows;
+        var cls = new int[n, nF]; var has = new bool[n]; var names = Enumerable.Range(0, nF).Select(_ => new Dictionary<string, int>()).ToArray();
+        var ll = new (double Lon, double Lat)[n];
+        foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Lat, x.Lon, x.Why }).ToListAsync())
+            using (var why = JsonDocument.Parse(c.Why))
+            {
+                int i = c.Row * run.Cols + c.Col; has[i] = true; ll[i] = (c.Lon, c.Lat);
+                foreach (var w in why.RootElement.EnumerateArray())
+                {
+                    int f = Array.IndexOf(Features, w.GetProperty("f").GetString()); if (f < 0) continue;
+                    var label = w.GetProperty("c").GetString() ?? ""; if (!names[f].TryGetValue(label, out var k)) names[f][label] = k = names[f].Count;
+                    cls[i, f] = k;
+                }
+            }
+        var cells = Enumerable.Range(0, n).Where(i => has[i]).ToArray();
+        var deps = (await db.MdiOccurrences.AsNoTracking().Where(m => m.Lon >= run.West && m.Lon <= run.East && m.Lat >= run.South && m.Lat <= run.North)
+                .Select(m => new { m.MdiId, m.Status, m.Primary, m.Lat, m.Lon }).ToListAsync())
+            .Where(m => DepositStatus.Contains(m.Status) && (m.Primary ?? "").Contains("Gold")).OrderBy(m => m.MdiId, StringComparer.Ordinal).Select(m => (m.Lon, m.Lat)).ToList();
+        int[] Near((double Lon, double Lat) d)   // the cells within 250 m of a deposit, as BuildAsync's DepCells
+        {
+            var dc = P(d.Lon, d.Lat);
+            return cells.Where(i => { var cc = P(ll[i].Lon, ll[i].Lat); return Math.Abs(cc.X - dc.X) <= 0.4 && Math.Abs(cc.Y - dc.Y) <= 0.4 && cc.Distance(dc) <= 0.25 + 0.177; }).ToArray();
+        }
+        int At((double Lon, double Lat) d) => Math.Clamp((int)((run.North - d.Lat) / ((run.North - run.South) / run.Rows)), 0, run.Rows - 1) * run.Cols
+                                            + Math.Clamp((int)((d.Lon - run.West) / ((run.East - run.West) / run.Cols)), 0, run.Cols - 1);
+        var near = deps.Select(Near).ToArray();
+        var mixes = new (string Name, int[] F)[] { ("geology + showings", [0, 1, 2, 3]), ("all evidence", [0, 1, 2, 3, 4, 5]), ("geology alone", [0, 1, 2]) };
+        var top10 = new double[mixes.Length]; var top20 = new double[mixes.Length]; var all = mixes.Select(_ => new List<double>()).ToArray();
+        int nTest = (int)Math.Round(deps.Count * 0.3);
+        for (int s = 1; s <= splits; s++)
+        {
+            var rnd = new Random(s); var order = Enumerable.Range(0, deps.Count).OrderBy(_ => rnd.Next()).ToList();
+            var test = order.Take(nTest).ToList(); var yes = order.Skip(nTest).SelectMany(j => near[j]).ToHashSet();
+            var w = new double[nF][];
+            for (int f = 0; f < nF; f++)
+            {
+                int k = names[f].Count; var a = new int[k]; var b = new int[k];
+                foreach (var i in cells) if (yes.Contains(i)) a[cls[i, f]]++; else b[cls[i, f]]++;
+                int nYes = yes.Count, nNo = cells.Length - nYes;
+                w[f] = Enumerable.Range(0, k).Select(x => Math.Round(Math.Log(((a[x] + 0.5) / (nYes + 0.5 * k)) / ((b[x] + 0.5) / (nNo + 0.5 * k))), 2)).ToArray();
+            }
+            for (int m = 0; m < mixes.Length; m++)
+            {
+                var sc = new double[n]; foreach (var i in cells) sc[i] = mixes[m].F.Sum(f => w[f][cls[i, f]]);
+                var sorted = cells.Select(i => sc[i]).Order().ToArray();
+                foreach (var j in test)
+                {
+                    double p = 100.0 * LowerBound(sorted, sc[At(deps[j])]) / sorted.Length; all[m].Add(p);
+                    if (p >= 90) top10[m]++; if (p >= 80) top20[m]++;
+                }
+            }
+        }
+        return HoldOuts[run.Id] = new HoldOut(splits, nTest, deps.Count,
+            mixes.Select((x, m) => (x.Name, top10[m] / splits, top20[m] / splits, Median(all[m]))).ToArray());
+    }
 
     /// <summary>The held-out check reworded for geology alone: how many were hidden, how geology did, and what chance would give.</summary>
     static string GeoCheck(string? check)
@@ -264,11 +356,11 @@ public static class Prospect
     }
 
     /// <summary>The run as one small picture: a pixel per cell, coloured by rank (bottom 60% clear), or by <see cref="Gap"/>. Leaflet stretches it
-    /// over the belt. view = "all", "geo" or "gap".</summary>
+    /// over the belt. view = "all", "geo", "geos" (geology and showings) or "gap".</summary>
     static async Task<byte[]> PngAsync(AppDbContext db, ProspectRun run, string view)
     {
         if (Png.TryGetValue((run.Id, view), out var b)) return b;
-        (double[] Score, double[] Pct, string[] Drill)? g0 = view == "all" ? null : await GeoRanksAsync(db, run);
+        (double[] Score, double[] Pct, string[] Drill)? g0 = view == "all" ? null : await GeoRanksAsync(db, run, view == "geos");
         var px = new byte[run.Cols * run.Rows * 4];
         foreach (var c in await db.ProspectCells.AsNoTracking().Where(x => x.RunId == run.Id).Select(x => new { x.Col, x.Row, x.Pct }).ToListAsync())
         {
@@ -280,7 +372,7 @@ public static class Prospect
     }
     public static (byte, byte, byte, byte) Colour(double pct) => pct switch
     {
-        >= 99 => (128, 0, 38, 235), >= 95 => (210, 30, 30, 215), >= 90 => (245, 110, 30, 195), >= 80 => (250, 175, 50, 160),
+        >= 99.9 => (28, 0, 16, 250), >= 99 => (128, 0, 38, 235), >= 95 => (210, 30, 30, 215), >= 90 => (245, 110, 30, 195), >= 80 => (250, 175, 50, 160),
         >= 60 => (255, 235, 120, 90), _ => (0, 0, 0, 0),
     };
 
@@ -312,26 +404,42 @@ public static class Prospect
 
     public static void Map(WebApplication app)
     {
+        // work out the geology ranks and the held-out check in the background at start-up: loading the 46,000 stored cells takes ~30 s,
+        // which otherwise lands on the first click in "Geology only" / "Geology + showings"
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var scope = app.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } run) return;
+                await GeoRanksAsync(db, run); await GeoRanksAsync(db, run, true); HoldOutNow(app.Services.GetRequiredService<IServiceScopeFactory>(), run, "");
+            }
+            catch (Exception e) { app.Logger.LogWarning(e, "Heat map: geology ranks not worked out at start-up; the first click will do it"); }
+        }));
         app.MapGet("/api/geo/prospect", async (AppDbContext db) =>
-            await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is { } r
-                ? Results.Json(new { r.Id, r.Area, bounds = new[] { new[] { r.South, r.West }, new[] { r.North, r.East } }, r.CellM, r.Deposits, r.Check, created = r.CreatedUtc, png = $"/api/geo/prospect/{r.Id}.png", geoPng = $"/api/geo/prospect/{r.Id}.png?view=geo", gapPng = $"/api/geo/prospect/{r.Id}.png?view=gap" })
-                : Results.NotFound()).RequireAuthorization("DataRoom");
+        {
+            if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } r) return Results.NotFound();
+            // top = the Top 0.1% squares' centres ([lat, lon]): /map rings them so the few darkest squares can be found zoomed out
+            var top = await db.ProspectCells.AsNoTracking().Where(c => c.RunId == r.Id && c.Pct >= 99.9).Select(c => new[] { c.Lat, c.Lon }).ToListAsync();
+            return Results.Json(new { r.Id, r.Area, bounds = new[] { new[] { r.South, r.West }, new[] { r.North, r.East } }, r.CellM, r.Deposits, r.Check, created = r.CreatedUtc, png = $"/api/geo/prospect/{r.Id}.png", geoPng = $"/api/geo/prospect/{r.Id}.png?view=geo", gapPng = $"/api/geo/prospect/{r.Id}.png?view=gap", geosPng = $"/api/geo/prospect/{r.Id}.png?view=geos", top });
+        }).RequireAuthorization("DataRoom");
         app.MapGet("/api/geo/prospect/{id:int}.png", async (int id, string? view, AppDbContext db, HttpContext h) =>
         {
             if (await db.ProspectRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id) is not { } run) return Results.NotFound();
             h.Response.Headers.CacheControl = "private, max-age=3600";
-            return Results.Bytes(await PngAsync(db, run, view is "geo" or "gap" ? view : "all"), "image/png");
+            return Results.Bytes(await PngAsync(db, run, view is "geo" or "geos" or "gap" ? view : "all"), "image/png");
         }).RequireAuthorization("DataRoom");
-        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, string? view, AppDbContext db) =>
+        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, string? view, AppDbContext db, IServiceScopeFactory scopes) =>
         {
             if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } run) return Results.NotFound();
             if (lon < run.West || lon > run.East || lat < run.South || lat > run.North) return Results.NoContent();
             int col = (int)((lon - run.West) / ((run.East - run.West) / run.Cols)), row = (int)((run.North - lat) / ((run.North - run.South) / run.Rows));
             var cell = await db.ProspectCells.AsNoTracking().FirstOrDefaultAsync(c => c.RunId == run.Id && c.Col == col && c.Row == row);
-            if (cell is not null && view is ("geo" or "gap"))
+            if (cell is not null && view is ("geo" or "geos" or "gap"))
             {
-                var (score, pct, drill) = await GeoRanksAsync(db, run); int i = row * run.Cols + col;
-                return Results.Json(new { Pct = pct[i], Score = score[i], why = JsonDocument.Parse(cell.Why).RootElement.EnumerateArray().Where(IsGeology).ToArray(), run.Deposits, Check = GeoCheck(run.Check), run.CellM, geo = true, gap = view == "gap" ? Gap(pct[i], drill[i]) : (int?)null, drill = view == "gap" ? drill[i] : null });
+                bool shows = view == "geos";
+                var (score, pct, drill) = await GeoRanksAsync(db, run, shows); int i = row * run.Cols + col;
+                return Results.Json(new { Pct = pct[i], Score = score[i], why = JsonDocument.Parse(cell.Why).RootElement.EnumerateArray().Where(shows ? IsGeoShow : IsGeology).ToArray(), run.Deposits, Check = shows ? HoldOutNow(scopes, run, "geology + showings") + " Showings cluster at known mines, so this mix still leans toward the camps, though far less than all evidence." : GeoCheck(run.Check), run.CellM, geo = !shows, geos = shows, gap = view == "gap" ? Gap(pct[i], drill[i]) : (int?)null, drill = view == "gap" ? drill[i] : null });
             }
             return cell is null ? Results.NoContent() : Results.Json(new { cell.Pct, cell.Score, why = JsonDocument.Parse(cell.Why).RootElement, run.Deposits, run.Check, run.CellM });
         }).RequireAuthorization("DataRoom");
