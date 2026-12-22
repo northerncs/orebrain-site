@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<AssessmentFile> AssessmentFiles => Set<AssessmentFile>();
     public DbSet<ProspectRun> ProspectRuns => Set<ProspectRun>();
     public DbSet<ProspectCell> ProspectCells => Set<ProspectCell>();
+    public DbSet<DealRun> DealRuns => Set<DealRun>();
+    public DbSet<DealTarget> DealTargets => Set<DealTarget>();
     public DbSet<SourceDoc> SourceDocs => Set<SourceDoc>();
     public DbSet<SourcePage> SourcePages => Set<SourcePage>();
     public DbSet<Fact> Facts => Set<Fact>();
@@ -38,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         SiteTableModel.Configure(b);   // plain-SQL site tables, schema only (Data/SiteTableModels.cs)
         HighlightModel.Configure(b);   // highlight sets (Data/Highlights.cs)
         PublicLayerModel.Configure(b);
+        DealModel.Configure(b);        // the deal filter (Data/Deals.cs)
         b.Entity<SourceDoc>().HasIndex(x => x.TechId).IsUnique();
         b.Entity<SourcePage>().HasIndex(x => new { x.SourceDocId, x.PageNo }).IsUnique();
         b.Entity<Fact>().HasIndex(x => new { x.SourceDocId, x.Run, x.Model, x.Kind }); // public Ontario geology layers (Data/PublicLayers.cs)

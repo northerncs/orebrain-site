@@ -1,0 +1,9 @@
+{
+  "_about": "Companies whose claims count as a highlight set's own ground in the deal list (Services/Deals.cs), on top of the MLAS client numbers on the set's properties. Keyed by set slug. 'far' = the set's rule for ideas, in km (Ore Group's $100,000 Idea excludes anything within 10 km of its projects).",
+  "ore-group": {
+    "far": 10,
+    "clients": [
+      { "id": "10001108", "name": "Kirkland Lake Discoveries Corp.", "why": "Orecap holds about 15% of it; Graham 2026-12-19: treat it as Ore Group" }
+    ]
+  }
+}

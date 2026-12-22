@@ -76,6 +76,10 @@
   hole within 500 m) joined by touching sides into blocks of 4+ squares (144 in run 3), ranked for the set that is on: geology 40 (15 + 25 x share in the top 5%), size of dry land 30, nearness 30. Holders come from the
   holder map's file, so **build order: heat map, holder map, then Admin › Public map layers › Build the targets list** (~1 min; MLAS grid and Ontario's lakes read fresh). Kept in `App_Data/targets.json.gz` (no table);
   hidden when the heat map is newer. Starts from untested geology whoever holds it; the deal list starts from the hottest ground that could be got.
+- **Deal filter, FIRST DRAFT** (2026-12-18): `Services/Deals.cs`, `Data/Deals.cs` (DealRuns / DealTargets), Admin › Public map layers › Build the deal
+  list (~2-5 min, reads MLAS fresh; rebuild after the heat map and before any demo). Hot cells joined to holders, touching cells with one holder = one target;
+  `/api/deals` ranks them for the set that is on (heat 30, geology alone 15, gettable 30, nearness 25). "Open" = the province's own staking-grid flag (MLAS
+  layer 0), never a gap between claims. The "N km+ from the group" button has a slider (1-50 km, 2026-12-22), starting at the set's `far` rule; group distances are measured out to `Deals.GroupKmMax`. People are never named: MLAS layer 25 spells out persons and gives companies by number only. Holders with 300+ pieces are left out.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
   facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that

@@ -51,4 +51,13 @@
     <p>Last built @tg.BuiltUtc.ToString("yyyy-MM-dd HH:mm 'UTC'") from heat map run @tg.ProspectRunId.@(Model.Run is { } tr && tr.Id != tg.ProspectRunId ? " The heat map is newer, so the list is hidden: build this again." : "")<br><small class="muted">@tg.Note</small></p>
   }
   <form method="post" asp-page-handler="Targets"><button class="btn" type="submit">Build the targets list</button></form>
+
+  <h2 style="margin-top:2rem">Deal list <span class="tag red">first draft</span></h2>
+  <p class="muted">The hottest 10% of the heat map, joined to who holds the ground. It reads the province's claims service (MLAS) fresh each time, so build it
+    again before showing it to anyone, and after building the heat map. Each set gets its own ranking. Takes a few minutes.</p>
+  @if (Model.Deal is { } d)
+  {
+    <p>Current: run @d.Id, built @d.CreatedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'") from heat map run @d.ProspectRunId.@(Model.Run is { } hr && hr.Id != d.ProspectRunId ? " The heat map is newer: build this again." : "")<br><small class="muted">@d.Note</small></p>
+  }
+  <form method="post" asp-page-handler="Deals"><button class="btn" type="submit">Build the deal list</button></form>
 </section>

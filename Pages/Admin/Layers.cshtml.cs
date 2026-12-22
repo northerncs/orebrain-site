@@ -18,6 +18,7 @@ public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
         Sources = await db.GeoSources.AsNoTracking().ToListAsync();
         Run = await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
         Target = await Targets.CurrentAsync(web);
+        Deal = await db.DealRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
     }
 
     public ProspectRun? Run { get; private set; }
@@ -35,6 +36,15 @@ public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
     {
         try { Flash = await Targets.BuildAsync(db, web, ct); }
         catch (Exception ex) { Flash = "Targets list not built: " + ex.Message; }
+        return RedirectToPage();
+    }
+
+    public DealRun? Deal { get; private set; }
+
+    public async Task<IActionResult> OnPostDealsAsync(CancellationToken ct)
+    {
+        try { Flash = await Deals.BuildAsync(db, ct); }
+        catch (Exception ex) { Flash = "Deal list not built: " + ex.Message; }
         return RedirectToPage();
     }
 
