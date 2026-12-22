@@ -71,7 +71,7 @@ public static partial class PropertyFacts
             var prop = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(p => p.SetId == set.Id && p.Name == name);
             if (prop is null) return Results.NotFound();
             if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests, reports = Array.Empty<object>() });
-            return Results.Json(new { outline = true, test = tests, reports = await ReportsAsync(ground, db, app.Environment, app.Logger) });
+            return Results.Json(new { outline = true, test = tests, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) });
         }).RequireAuthorization("DataRoom");
 
         // Samples traced by hand to the spot they were taken (Data/Seed/sample-spots.json), each with its report pages. Development only until a person has checked them.

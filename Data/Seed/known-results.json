@@ -1,0 +1,15 @@
+[
+  { "report": "20000022543", "page": 40, "lat": 51.510757, "lon": -90.291794, "place": "K1-1 deposit, hole CCM-23-57 (2023)", "kind": "assay",
+    "what": "0.588 % Cu over 133 m (256-389 m), including 2.070 % Cu and 0.772 g/t Pd over 1 m (265-266 m)", "note": "Lab assays (ALS), from the report's Table 9." },
+  { "report": "20000022543", "page": 36, "lat": 51.510377, "lon": -90.287787, "place": "K1-1 deposit, hole CCM-23-55 (2023)", "kind": "assay",
+    "what": "0.394 % Cu over 239.5 m (239.5-479 m), including 0.451 % Cu over 124.6 m (248-372.6 m)", "note": "Lab assays (ALS), from the report's Table 7." },
+  { "report": "20000022543", "page": 34, "lat": 51.509331, "lon": -90.283815, "place": "K1-1 deposit, hole CCM-23-54 (2023)", "kind": "assay",
+    "what": "0.557 % Cu over 41.4 m (249.45-290.85 m)", "note": "Lab assays (ALS), from the report's Table 6." },
+  { "report": "20000021818", "page": 30, "lat": 51.507426, "lon": -90.286984, "place": "K1-1 deposit, hole CCM-23-51 (2023)", "kind": "assay",
+    "what": "0.510 % Cu, 0.175 % Ni over 23.2 m (88.4-111.5 m), within 0.253 % Cu over 247.8 m", "note": "Lab assays, from the report's Table 5." },
+  { "report": "20000022543", "page": 21, "lat": 51.498145, "lon": -90.348322, "place": "Thierry mine and K1-1 (historic estimate)", "kind": "historic",
+    "what": "4,623,000 tonnes at 1.81 % Cu, 0.20 % Ni (Measured + Indicated) and 4,366,000 tonnes at 1.71 % Cu, 0.18 % Ni (Inferred)",
+    "note": "P&E Mining Consultants, 2006, as quoted in a 2024 assessment report. Historic: not a current resource." },
+  { "report": "20000022543", "page": 20, "lat": 51.498145, "lon": -90.348322, "place": "Thierry mine (past producer)", "kind": "historic",
+    "what": "About 5,800,000 tons mined at 1.13 % Cu, 0.14 % Ni, 1976-1982", "note": "UMEX records, as quoted in a 2024 assessment report." }
+]

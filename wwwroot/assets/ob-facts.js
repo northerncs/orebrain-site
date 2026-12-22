@@ -56,7 +56,7 @@
     box.classList.add('ob-facts'); box.textContent = 'Loading what was read from the reports…';
     fetch('/api/facts/property?name=' + encodeURIComponent(name), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
       var n = d.reports.length, near = d.reports.filter(function (r) { return r.edge; }), main = d.reports.filter(function (r) { return !r.edge; });
-      box.innerHTML = '<h4>Read from public reports</h4>' +
+      box.innerHTML = known(d.known || []) + '<h4>Read from public reports</h4>' +
         (!d.outline ? '<p>This property has no outline on the map yet, so reports can\'t be matched to it.</p>'
           : !n ? '<p>No report on this ground has been read yet.</p>'
           : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>Test data.</b> ' : '') +
@@ -64,4 +64,16 @@
             (near.length ? '<details class="rep"><summary><b>' + near.length + (near.length === 1 ? ' report' : ' reports') + ' that only touch the edge</b></summary><p><small>Less than 5% of the work area is on this ground, so these results are most likely from next door.</small></p>' + near.map(report).join('') + '</details>' : ''));
     }).catch(function () { box.textContent = 'That didn\'t load. Click the property again to try again.'; });
   };
+  // Hand-checked published results by place (Data/Seed/known-results.json via Services/KnownResults.cs): inside the outline, then within 3 km
+  function known(list) {
+    var on = list.filter(function (x) { return !x.km; }), near = list.filter(function (x) { return x.km; });
+    function rows(l, showKm) {
+      return '<table>' + l.map(function (x) {
+        return '<tr><td>' + (showKm ? '<b>' + esc(x.km) + ' km</b><br>' : '') + '<small>' + (x.kind === 'historic' ? 'historic figure' : 'lab assay') + '</small></td><td>' + esc(x.place) + '<br><b>' + esc(x.what) + '</b>' +
+          (x.note ? '<br><small>' + esc(x.note) + '</small>' : '') + '<br><small style="color:#1d7a3a">✓ checked against page</small></td><td class="p">' + cite(x.report, x.page) + '</td></tr>';
+      }).join('') + '</table>';
+    }
+    return (on.length ? '<div class="rep"><h4>Published results on this ground</h4><p><small>Figures printed in public reports, each checked against its page. Historic figures are not current resources.</small></p>' + rows(on, false) + '</div>' : '') +
+      (near.length ? '<div class="rep"><h4>Next door, not on this ground</h4><p><small>Published results within 3 km of this property. They show what the neighbouring ground holds, not what this ground holds.</small></p>' + rows(near, true) + '</div>' : '');
+  }
 })();
