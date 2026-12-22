@@ -17,6 +17,8 @@ public static partial class ReportPdfs
 {
     const string Base = "https://prd-0420-geoontario-0000-blob-cge0eud7azhvfsf7.z01.azurefd.net/lrc-geology-documents/assessment/";
     const string Record = "https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/";
+    // recent filings (2022+) have no page on the old site, only on the new one, and their files are named {file}/{file}_01.pdf, _02 ... (2026-12-22)
+    const string NewRecord = "https://www.geologyontario.mines.gov.on.ca/assessment/";
     public sealed record Pdf(string Title, int? Pages, string Url);
 
     static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10), AllowAutoRedirect = false })
@@ -48,7 +50,7 @@ public static partial class ReportPdfs
                 finally { Loading.TryRemove(file, out _); }
                 cache.Set("report-pdfs:" + file, list, TimeSpan.FromHours(list.Length > 0 ? 12 : 1));
             }
-            return list!.Length == 0 ? Results.NotFound() : Results.Json(new { file, record = Record + file + ".html", pdfs = list });
+            return list!.Length == 0 ? Results.NotFound() : Results.Json(new { file, record = list.Any(p => p.Url.Contains("/" + file + "_")) ? NewRecord + file : Record + file + ".html", pdfs = list });
         }).RequireAuthorization("DataRoom");
     }
 
@@ -56,7 +58,7 @@ public static partial class ReportPdfs
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         using var page = await Http.GetAsync(Record + file + ".html", stop.Token);
-        if (page.StatusCode == HttpStatusCode.NotFound) return [];
+        if (page.StatusCode == HttpStatusCode.NotFound) return await Numbered(file, stop.Token);
         page.EnsureSuccessStatusCode();
         var html = await page.Content.ReadAsStringAsync(stop.Token);
         var rows = PdfRow().Matches(html).DistinctBy(m => m.Groups["dir"].Value + "/" + m.Groups["name"].Value);
@@ -71,7 +73,20 @@ public static partial class ReportPdfs
         static string Part(Match m, string g) => Uri.EscapeDataString(Uri.UnescapeDataString(WebUtility.HtmlDecode(m.Groups[g].Value)));
     }
 
-    // the file host's names are case-sensitive and the ending varies (.Pdf mostly): ask for the first bytes of each spelling
+    // no old record page: ask the file host for {file}_01.pdf, _02 ... until one is missing (titles and page counts are only on the new site)
+    static async Task<Pdf[]> Numbered(string file, CancellationToken ct)
+    {
+        var list = new List<Pdf>();
+        for (var n = 1; n <= 9; n++)
+        {
+            var url = await Address(file + "/" + file + "_" + n.ToString("00"), ct);
+            if (url is null) break;
+            list.Add(new Pdf(n == 1 ? "Report" : "Report, part " + n, null, url));
+        }
+        return list.ToArray();
+    }
+
+    // the file host's names are case-sensitive and the ending varies (.Pdf mostly; .pdf for the numbered files): ask for the first bytes of each spelling
     static async Task<string?> Address(string path, CancellationToken ct)
     {
         await Upstream.WaitAsync(ct);

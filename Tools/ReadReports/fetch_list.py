@@ -22,6 +22,9 @@ for r in csv.DictReader(open(src, encoding='utf-8')):
                 try: b = get(DOC + urllib.parse.quote(html.unescape(m[1])) + ext); break
                 except OSError as x: why = x; time.sleep(.5)
         except Exception as x: why = x
+        if b is None:   # recent filings (2022+) have no old record page; their file is {t}/{t}_01.pdf (2026-12-22)
+            try: b = get(DOC + t + '/' + t + '_01.pdf')
+            except OSError: pass
         time.sleep(1)
         if b is None or b[:5] != b'%PDF-':
             print('skip', t, why); fails += 1
