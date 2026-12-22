@@ -24,8 +24,9 @@ public static partial class GradeWidth
         public string Name { get; set; } = ""; public string Report { get; set; } = ""; public double Lat { get; set; } public double Lon { get; set; }
         public int Samples { get; set; } public double Gm { get; set; } public double Gpt { get; set; } public double From { get; set; } public double To { get; set; }
         public int Page { get; set; } public bool Printed { get; set; } public bool WasCut { get; set; }
+        public bool TopChecked { get; set; }   // the interval's biggest sample (on Page) was read again by eye: Data/Seed/checked-values.json
     }
-    sealed record Row(double From, double To, double G, int Page, bool High) { public double Len => To - From; }
+    sealed record Row(double From, double To, double G, int Page, bool High, bool Checked = false) { public double Len => To - From; }
 
     [GeneratedRegex(@"concentrate|mill test|bulk sample|sludge|quoted|doubt|\btill\b|not gold|proposed|duplicate of|check assay|re-?check|re-?assay|nugget|equivalent|\bcut\b.*average", RegexOptions.IgnoreCase)] private static partial Regex Unfit();
 
@@ -84,7 +85,7 @@ public static partial class GradeWidth
                     if (wholes[rep.Key].FirstOrDefault(w => Regex.IsMatch(name, $@"\b{Regex.Escape(w.Sample)}\b")) is { } whole) g = whole.Gpt;
                     placed++;
                     if (!byHole.TryGetValue(hole.Name, out var list)) byHole[hole.Name] = list = [];
-                    list.Add(new Row(a * k, b * k, g.Value, f.PageNo, f.Confidence == "high"));
+                    list.Add(new Row(a * k, b * k, g.Value, f.PageNo, f.Confidence == "high", chk is not null));
                 }
             }
             foreach (var (name, all) in byHole)
@@ -96,25 +97,25 @@ public static partial class GradeWidth
                 // a longer stretch with shorter ones inside it is an average of them
                 var single = rows.Where(r => r.Len <= MaxSample && !rows.Any(o => o != r && o.From >= r.From - .02 && o.To <= r.To + .02 && o.Len < r.Len - .02)).ToList();
                 Hole? top = null; var at = holes.First(h => h.Name == name);
-                void Try(double from, double to, double gm, int page, bool printed, bool cut)
-                { if (gm > (top?.Gm ?? -1)) top = new Hole { Name = name, Report = rep.Key, Lat = at.Lat, Lon = at.Lon, From = from, To = to, Gm = gm, Gpt = gm / (to - from), Page = page, Printed = printed, WasCut = cut }; }
+                void Try(double from, double to, double gm, int page, bool printed, bool cut, bool ok)
+                { if (gm > (top?.Gm ?? -1)) top = new Hole { Name = name, Report = rep.Key, Lat = at.Lat, Lon = at.Lon, From = from, To = to, Gm = gm, Gpt = gm / (to - from), Page = page, Printed = printed, WasCut = cut, TopChecked = ok }; }
                 for (int i = 0; i < single.Count; i++)
                 {
-                    double end = single[i].To, gm = Math.Min(single[i].G, Cut) * single[i].Len; bool cut = single[i].G > Cut; int page = single[i].Page; double peak = gm;
-                    Try(single[i].From, end, gm, page, false, cut);
+                    double end = single[i].To, gm = Math.Min(single[i].G, Cut) * single[i].Len; bool cut = single[i].G > Cut; int page = single[i].Page; double peak = gm; bool ok = single[i].Checked;
+                    Try(single[i].From, end, gm, page, false, cut, ok);
                     if (single[i].G < Floor) continue;
                     for (int j = i + 1; j < single.Count && single[j].From <= end + .06; j++)
                     {
                         if (single[j].From < end - .06) continue;   // overlaps what is already counted
                         if (single[j].G < Floor) break;
-                        double part = Math.Min(single[j].G, Cut) * single[j].Len; if (part > peak) { peak = part; page = single[j].Page; }
-                        gm += part; end = single[j].To; cut |= single[j].G > Cut; Try(single[i].From, end, gm, page, false, cut);
+                        double part = Math.Min(single[j].G, Cut) * single[j].Len; if (part > peak) { peak = part; page = single[j].Page; ok = single[j].Checked; }
+                        gm += part; end = single[j].To; cut |= single[j].G > Cut; Try(single[i].From, end, gm, page, false, cut, ok);
                     }
                 }
                 foreach (var r in rows.Where(r => r.High && r.G >= Floor && r.Len > 0 && r.Len <= MaxAverage && !single.Contains(r)))
                 {
                     var under = single.Where(s => s.To > r.From + .02 && s.From < r.To - .02).Sum(s => Math.Min(s.To, r.To) - Math.Max(s.From, r.From));
-                    if (under < .5 * r.Len) Try(r.From, r.To, Math.Min(r.G, Cut) * r.Len, r.Page, r.Len > MaxSample, r.G > Cut);
+                    if (under < .5 * r.Len) Try(r.From, r.To, Math.Min(r.G, Cut) * r.Len, r.Page, r.Len > MaxSample, r.G > Cut, r.Checked);
                 }
                 if (top is null) continue;
                 top.Samples = rows.Count; top.Gm = Math.Round(top.Gm, 2); top.Gpt = Math.Round(top.Gpt, 2); top.From = Math.Round(top.From, 2); top.To = Math.Round(top.To, 2);

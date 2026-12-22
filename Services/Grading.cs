@@ -215,7 +215,7 @@ public static class Grading
                 // a miss counts only once three holes have been read; a hit counts from the first
                 v["grade"] = fam != "gold" ? (NotRead, "Only gold has been worked out so far") : hit is null ? (NotRead, "No drill results read here yet") : hit.Gm < 1 && core.Count < 3 ? (NotRead, $"Only {core.Count} hole{S(core.Count)} read here so far, nothing of note")
                     : (hit.Gm >= 50 ? 1 : hit.Gm >= 20 ? .8 : hit.Gm >= 10 ? .6 : hit.Gm >= 5 ? .4 : hit.Gm >= 1 ? .2 : 0,
-                       string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). AI-read, not checked by a person"));
+                       string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). {(hit.TopChecked ? $"AI-read; its top sample checked by eye on page {hit.Page}" : "AI-read, not checked by a person")}"));
                 var cover = files.Query(here).Where(x => x.P.Intersects(pt)).ToList(); var work = cover.Select(x => x.Work).ToList();
                 double Kinds(IEnumerable<string> ws) => new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Count(k => ws.Any(w => w.Contains(k))) / 4.0;
                 var kinds = new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Where(k => work.Any(w => w.Contains(k))).Select(k => k.ToLowerInvariant()).ToList();
