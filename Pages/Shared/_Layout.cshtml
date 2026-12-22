@@ -61,6 +61,7 @@
         </form>
       }
       @if (User.Identity?.IsAuthenticated == true) { <a href="/map">Map</a> }
+      @if (canDataRoom) { <a href="/claims">Claims</a> }
       @if (canDataRoom) { <a href="/map/rank">Rank a property</a> }
       @if (isAdmin) { <a href="/Admin">Admin</a> }
       @if (User.Identity?.IsAuthenticated == true)
