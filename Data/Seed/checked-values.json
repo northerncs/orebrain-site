@@ -398,5 +398,8 @@
   {"report": "32D04SE0006", "page": 30, "name": "2C-89 (0+50W)", "was": "3.00", "note": "Second read 2026-12-22. Intersection table quoted in a consultant's report; hole from the 200 ft level."},
   {"report": "32D04SE0006", "page": 64, "name": "275 level vein with visible gold", "was": "3.00", "note": "Second read 2026-12-22. Quoted from a 1991 report: veins with visible gold, up to 3.00 oz/ton over 4 inches (a top value)."},
   {"report": "42A01NE0108", "page": 71, "name": "Magni prospect No. 3 zone, 125 ft level", "was": "2.30", "note": "Second read 2026-12-22.", "drop": "another property: the Magni prospect is about 2.5 miles from this report's claim"},
-  {"report": "20000014031", "page": 7, "name": "#2 shaft, quartz lense (1940 report)", "was": "1.75", "note": "Second read 2026-12-22. Quoted from a 1940 report; no sample width given."}
+  {"report": "20000014031", "page": 7, "name": "#2 shaft, quartz lense (1940 report)", "was": "1.75", "note": "Second read 2026-12-22. Quoted from a 1940 report; no sample width given."},
+  {"report": "20000023166", "page": 136, "name": "KLD23-08 / J046836", "was": "10.0000", "value": "12.40", "unit": "g/t", "note": "Checked by eye 2026-12-22: the log prints the over-range cap 10.0000; the ALS certificate TM23246206 (p. 327) gives >10.0 by Au-AA24 and 12.40 by gravimetric Au-GRA22, 497.5-498.5 m."},
+  {"report": "20000023166", "page": 327, "name": "J046836", "was": "12.40", "note": "Checked by eye 2026-12-22: ALS TM23246206, Au-GRA22 gravimetric (Au-AA24 >10.0); hole KLD23-08, 497.5-498.5 m (log p. 136)."},
+  {"report": "20000023166", "page": 47, "name": "KLD23-08", "was": "2.070", "note": "Checked by eye 2026-12-22: Table 9.2 composite, 497.50-505.20 m (7.70 m). Built with the capped 10.0 for sample J046836 (12.40 by gravimetric)."}
 ]
