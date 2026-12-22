@@ -32,6 +32,7 @@ function obTargets(map, o) {
   }
   function room() {   // keep the card clear of the legend (left) and the layer list (right) when the map is wide enough
     var leg = document.querySelector('#obmap .ob-legend'), lay = document.querySelector('#obmap .leaflet-control-layers');
+    if (!leg || !lay) return { maxWidth: 340 };   // no legend or layer list over the map any more (cards open in the side panel)
     return map.getSize().x > 900 ? { maxWidth: 340, maxHeight: Math.max(220, map.getSize().y - 60), autoPanPaddingTopLeft: [leg.offsetWidth + 20, 10], autoPanPaddingBottomRight: [lay.offsetWidth + 20, 10] } : { maxWidth: 260, maxHeight: 300 };
   }
   function fitRoom() {   // padding for the fit: the block lands clear of the legend and the open layer list, not under them

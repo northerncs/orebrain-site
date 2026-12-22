@@ -71,6 +71,15 @@ window.obPanel = function (map, o) {
   det.querySelector('.ob-back').addEventListener('click', close);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && cur && !document.querySelector('.kg-pdf-open')) close(); });
   map.on('preclick', function (e) { lastClick = { t: Date.now(), ll: e.latlng }; });
+  // phones: the side list sits under the map, so a tap on a property, an Ask answer or a deal moved a map that was scrolled off screen.
+  // Within 1.5 s of a tap in the panel, if the map moves or a card opens while more than half the map is off screen, scroll the map back up.
+  var sideTap = 0;
+  side.addEventListener('click', function () { sideTap = Date.now(); }, true);
+  map.on('movestart popupopen', function () {
+    if (Date.now() - sideTap > 1500 || !window.matchMedia('(max-width:760px)').matches) return;
+    var r = map.getContainer().getBoundingClientRect(), seen = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    if (seen < r.height / 2) map.getContainer().scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
 
   // ---- every pop-up on this map goes to the panel ----
   var P = L.Popup.prototype, oOpen = P.openOn, oClose = P.close, oSet = P.setContent;

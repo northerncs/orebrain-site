@@ -32,7 +32,6 @@
     .ob-side #ob-find-list li { border:0; border-radius:0; margin:0; background:#fff; padding:7px 10px; } .ob-side #ob-find-list li[aria-selected=true], .ob-side #ob-find-list li:hover { background:#eef3fb; }
     .ob-tabs { display:flex; gap:2px; margin:0 -6px; } .ob-tabs button { font:inherit; font-size:13px; background:none; border:0; border-bottom:3px solid transparent; padding:7px 8px 6px; cursor:pointer; color:var(--muted); }
     .ob-tabs button[aria-selected=true] { color:var(--ink, #16232f); border-bottom-color:var(--gold); font-weight:600; } .ob-tabs button:hover { color:var(--ink, #16232f); }
-    .ob-has-det .ob-tabs button[aria-selected=true] { border-bottom-color:transparent; font-weight:400; color:var(--muted); }
     .ob-tab-intro { font-size:13px; margin:2px 0 8px; } .ob-tab > .btn { margin-bottom:8px; }
     .ob-back { font:inherit; font-size:13px; background:none; border:0; padding:0 0 8px; cursor:pointer; color:#1f6feb; } .ob-back:hover { text-decoration:underline; }
     /* cards in the Details view: the first bold line is the title; the source line goes to the bottom */
@@ -50,6 +49,7 @@
     .ob-side li.off { cursor:default; opacity:.65; }
     .ob-side li small { display:block; color:var(--muted); }
     .ob-glow { filter:drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 10px var(--gold)); }
+    .ob-other-glow { filter:drop-shadow(0 0 3px #00b8d4) drop-shadow(0 0 8px #00b8d4); } .ob-label.ob-other { background:rgba(0,96,112,.9); } .ob-label.ob-other small { font-weight:400; opacity:.85; }
     .ob-label { background:rgba(22,35,47,.85); color:#fff; border:0; box-shadow:none; font-weight:600; padding:2px 7px; }
     .ob-label.nbr { background:rgba(255,255,255,.9); color:#1d2730; font-weight:500; }
     .ob-label::before { display:none; }
@@ -74,6 +74,15 @@
     .ob-side li.who.on { outline:2px solid var(--dark, #16232f); } .ob-side li.who:focus-visible { outline:2px solid #1f6feb; }
     #ob-who-find { width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:4px; margin:0 0 6px; }
     #ob-who-card { background:#f3f5f8; border-radius:4px; padding:8px 10px; margin:0 0 8px; font-size:13px; }
+    /* claims in the Holders tab (2026-12-22): a tick per holder, and the all-Ontario table folded underneath */
+    .ob-side li.who { display:flex; gap:8px; align-items:flex-start; } .ob-side li.who input { margin:3px 0 0; flex:none; } .ob-side li.who a { color:inherit; text-decoration:none; flex:1; min-width:0; }
+    .ob-side li.who a small { display:block; } .ob-side li.who.off { opacity:.55; } .ob-who-btns { margin:0 0 6px; }
+    .ob-who-sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:0; border:1px solid rgba(0,0,0,.2); }
+    #ob-who-ont { margin:10px 0 0; border-top:1px solid var(--line); padding-top:8px; } #ob-who-ont summary { cursor:pointer; font-weight:600; font-size:13px; }
+    #ob-who-tq { width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; margin:6px 0; }
+    .ob-who-table { width:100%; border-collapse:collapse; font-size:12px; } .ob-who-table th, .ob-who-table td { padding:4px 3px; border-bottom:1px solid #eef0f3; text-align:left; vertical-align:top; }
+    .ob-who-table .n { text-align:right; white-space:nowrap; } .ob-who-table th[data-sort] { cursor:pointer; color:#1f6feb; } .ob-who-table th.by { color:inherit; text-decoration:underline; }
+    .ob-who-table td a { color:inherit; }
     .ob-busy { position:absolute; z-index:1000; top:0; left:0; right:0; height:3px; overflow:hidden; pointer-events:none; display:none; } .ob-busy.on { display:block; }
     .ob-busy::after { content:''; position:absolute; top:0; bottom:0; width:30%; background:#1f6feb; animation:ob-busy 1.1s ease-in-out infinite; }
     @@keyframes ob-busy { from { left:-30%; } to { left:100%; } } @@media (prefers-reduced-motion:reduce) { .ob-busy::after { animation:none; width:100%; opacity:.5; } }
@@ -91,9 +100,13 @@
     .ob-lay-key .sw.dot { border-radius:50%; width:10px; height:10px; } .ob-lay-sub { display:block; cursor:pointer; }
     .ob-lay-key .ob-top-key { display:inline-block; box-sizing:border-box; height:18px; min-width:18px; padding:0 3px; border:2px solid #fff; border-radius:9px; background:#1c0010; color:#fff; font:700 10px/14px "Segoe UI",system-ui,sans-serif; text-align:center; margin-right:4px; vertical-align:1px; }
     #ob-heat-key { margin-top:4px; } #ob-heat-key label { display:block; }
-    .ob-lay-zoom { display:block; margin:2px 0 0 22px; color:#8a5a00; font-size:11px; line-height:1.3; }
+    .ob-lay-zoom { display:block; margin:2px 0 0 22px; color:#8a5a00; font-size:11px; line-height:1.3; } .ob-lay-zoom[hidden], .ob-lay-key[hidden], .ob-lay-off[hidden] { display:none; } .ob-lay-off { display:block; font-size:11.5px; color:var(--muted); margin:0 0 2px 22px; }
     .ob-lay-open { font:600 13px "Segoe UI",system-ui,sans-serif; background:#fff; border:2px solid rgba(0,0,0,.2); border-radius:4px; padding:5px 10px; cursor:pointer; }
     .ob-label .more { font-weight:400; opacity:.8; margin-left:4px; }
+    /* the heat map's real 250 m squares, not a blur that looks finer than the data is (2026-12-22) */
+    img.ob-heat { image-rendering:crisp-edges; image-rendering:pixelated; }
+    /* phones: while the Layers drawer is open, an open card's sheet steps aside (the drawer cut its heading in half) */
+    @@media (max-width:760px) { body.ob-lay-drawer .ob-details { visibility:hidden; } }
     @@media (max-width:900px) { .ob-legend summary { display:block; } }
     @@media (max-width:760px) { .ob-map-wrap { flex-direction:column; height:auto; position:relative; } #obmap { flex:none; height:70vh; }
       .ob-layers { position:absolute; z-index:1150; left:0; top:0; height:70vh; width:min(82vw, 300px); box-shadow:6px 0 24px rgba(0,0,0,.2); } .ob-legend { max-height:calc(70vh - 115px); } .ob-side { width:auto; border-left:0; } .ob-side-body { overflow:visible; }
@@ -191,14 +204,23 @@ else
           </section>
         </section>
         <section class="ob-tab" data-tab="who" role="tabpanel" hidden>
-          <p class="muted ob-tab-intro">Every claim, lease and patent in Ontario, coloured by who holds it.</p>
-          <button type="button" class="btn sm" id="ob-who-btn" aria-pressed="false">Show who holds what</button>
+          <p class="muted ob-tab-intro">Every claim, lease and patent in Ontario, coloured by who holds it. Filters are under Claims in the Layers panel; click a group on the map for its claims.</p>
+          <button type="button" class="btn sm" id="ob-who-btn" aria-pressed="false">Show claims on the map</button>
           <section id="ob-who" hidden>
-            <h3>Who holds what</h3>
             <input type="search" id="ob-who-find" placeholder="Find a company in Ontario" aria-label="Find a company in Ontario">
+            <div class="ob-who-btns"><button type="button" class="btn sm" id="ob-who-all">All on</button> <button type="button" class="btn sm" id="ob-who-none">All off</button></div>
             <div id="ob-who-card" hidden></div>
             <p class="muted" id="ob-who-note" style="font-size:12px;margin:0 0 6px" aria-live="polite"></p>
             <ul id="ob-who-list"></ul>
+            <details id="ob-who-ont">
+              <summary>Claim holders in all of Ontario</summary>
+              <input type="search" id="ob-who-tq" placeholder="Filter the table" aria-label="Filter the holder table" autocomplete="off">
+              <table id="ob-who-table" class="ob-who-table">
+                <thead><tr><th scope="col">Holder</th><th scope="col" class="n" data-sort="claim" title="Sort">Claims</th><th scope="col" class="n" data-sort="ha" title="Sort">ha</th><th scope="col" class="n" data-sort="due" title="Sort: claims due within 6 months">Due 6 mo</th></tr></thead>
+                <tbody id="ob-who-tbody"></tbody>
+              </table>
+              <button type="button" class="btn sm" id="ob-who-tmore" hidden>Show more</button>
+            </details>
             <p class="muted" id="ob-who-src" style="font-size:12px;margin:6px 0 0"></p>
           </section>
         </section>
@@ -442,10 +464,21 @@ else
     var sw = function (c, dot) { return '<i class="sw' + (dot ? ' dot' : '') + '" style="background:' + c + '"></i>'; };
     var heatKeyHtml = [['all','All evidence'],['geo','Geology only'],['geos','Geology + showings, no drilling'],['gap','Strong geology, little drilling']].map(function (x) { return '<label class="ob-lay-sub"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') +
       '<div id="ob-heat-key">' + heatKey() + '</div><small id="ob-heat-offnote" hidden></small>';
+    // roads and place names over everything coloured (2026-12-22, Graham: "so we know where we are looking"): Esri's transparent reference tiles, the same provider as the satellite
+    map.createPane('roads'); map.getPane('roads').style.zIndex = 630; map.getPane('roads').style.pointerEvents = 'none';
+    var roads = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, opacity: .9, className: 'ob-roads' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources', className: 'ob-roads' }) ]);
     var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
     var layersPanel = obLayers(map, {
       base: [{ label: 'Street map', layer: street }, { label: 'Satellite', layer: photo }],
       groups: [
+        { title: 'Where you are', rows: [
+          { id: 'roads', label: 'Roads and places', layer: roads, on: true, key: '<small>Highways, roads and town names over the colours and the satellite picture.</small>' } ] },
+        { title: 'First drafts', rows: [
+          { label: 'Where to look (Kirkland Lake–Larder Lake)', layer: heat, on: true, key: heatKeyHtml, offNote: 'Tick to see the Top 0.1% to 40% colours and the four views' },
+          { label: 'Next deals', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div>' } ]
+          .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) },
         { title: 'Geology', rows: [
           { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: true, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
           { id: 'faults', label: 'Faults', layer: faults, on: true } ] },
@@ -456,11 +489,14 @@ else
           { id: 'afri', label: 'Assessment work areas', layer: afri, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
             key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') } ] },
         { title: 'Ownership', rows: [
-          { label: 'Who holds what', layer: who, key: '<small>Each holder one colour. Click a block to ask the province which claim it is.</small>' } ] },
-        { title: 'First drafts', rows: [
-          { label: 'Where to look (Kirkland Lake–Larder Lake)', layer: heat, key: heatKeyHtml },
-          { label: 'Next deals', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div>' } ]
-          .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) } ]
+          { label: 'Claims (who holds what)', layer: who, key:
+            '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-co" checked> Companies</label>' +
+            '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-num" checked> Companies listed by number</label>' +
+            '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-priv" checked> Private holders</label>' +
+            '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-due"> Only holders with claims due within 6 months</label>' +
+            '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-open"> ' + sw('#2ea043') + 'Likely open ground <small id="ob-who-open-note"></small></label>' +
+            '<div id="ob-who-sets"></div>' +
+            '<small>Each holder one colour. Click a group for its claims; the holder list and the all-Ontario table are in the Holders tab.</small>' } ] } ]
     });
     var narrow = window.matchMedia('(max-width:900px)');
     obBox3d(map);   // "3D this area": drag a box, see it in 3D (wwwroot/assets/ob-box3d.js)
@@ -583,17 +619,20 @@ else
       var b = document.getElementById(e.detail === 'targets' ? 'ob-target-btn' : e.detail === 'who' ? 'ob-who-btn' : '');
       if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
     });
-    if (document.getElementById('ob-who-btn').getAttribute('aria-pressed') === 'true') panel.tab('who', true);   // /map?who=1
+    if (/[?&]who=1/.test(location.search)) panel.tab('who', true);   // /map?who=1 (and /claims, which comes here)
     // padding for a fit, so the ground lands in the clear part of the map, not under the legend (left) or the open layer list (top right)
     function clearRoom() { return { padding: [30, 30] }; }   // nothing floats over the map any more (Layers panel and cards sit beside it)
     // permanent labels that would sit on top of each other (Kirkland West and Omega at province scale): the first in the list stays and says "+2",
     // the others hide until you zoom in or point at the ground (Graham 2026-12-22: stacked labels pointed away from their ground and were cut off)
     function tidyLabels() {
-      var placed = [];
+      var placed = [], box = map.getContainer().getBoundingClientRect();
       ownLabels.forEach(function (g) {
         var t = g.getTooltip(), el = t && t.getElement(); if (!el) return;
         el.style.visibility = ''; var m = el.querySelector('.more'); if (m) m.remove();
+        // a label that would run off the map's right edge goes on the left of its ground instead (room kept for a "+N")
+        if (t.options.direction !== 'right') { t.options.direction = 'right'; t.options.offset = [8, 0]; t.update(); }
         var r = el.getBoundingClientRect(), hit = null;
+        if (r.right + 30 > box.right) { t.options.direction = 'left'; t.options.offset = [-8, 0]; t.update(); r = el.getBoundingClientRect(); }
         placed.forEach(function (p) { if (!hit && r.left < p.r.right + 4 && r.right > p.r.left - 4 && r.top < p.r.bottom + 2 && r.bottom > p.r.top - 2) hit = p; });
         if (hit) { el.style.visibility = 'hidden'; hit.n++; } else placed.push({ r: r, el: el, n: 0 });
       });

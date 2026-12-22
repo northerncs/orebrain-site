@@ -588,7 +588,15 @@
       }
       return best && best.what;
     }
-    function show(html) { var cb = $('ob3-cuts'), cy = cb.offsetTop < 100 ? cb.offsetTop + cb.offsetHeight : 0; card.style.top = (cy + 10) + 'px'; card.style.maxHeight = 'calc(100% - ' + (cy + 20) + 'px)'; card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; card.querySelector('.x').onclick = function () { card.hidden = true; if (heat && heat.at) { heat.at = null; paint(); } }; }
+    // the card fills the side panel (ThreeD.cshtml #ob3-card, 2026-12-22, as on /map): nothing covers the ground; "‹ Back" (or Esc) returns to the panel
+    var side = card.parentNode;
+    new MutationObserver(function () { side.classList.toggle('has-card', !card.hidden); }).observe(card, { attributes: true, attributeFilter: ['hidden'] });
+    function show(html) {
+      if (card.hidden) { card.style.top = side.scrollTop + 'px'; card.style.height = side.clientHeight + 'px'; }
+      card.innerHTML = '<button type="button" class="x" aria-label="Back to the panel">‹ Back</button>' + html; card.hidden = false; card.scrollTop = 0;
+      card.querySelector('.x').onclick = function () { card.hidden = true; if (heat && heat.at) { heat.at = null; paint(); } };
+    }
+    window.addEventListener('resize', function () { if (!card.hidden) { card.style.top = side.scrollTop + 'px'; card.style.height = side.clientHeight + 'px'; } });
     function link(u, t) { return /^https?:/.test(u || '') ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; }
     canvas.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', function (e) {
@@ -599,7 +607,7 @@
       if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h); }); return; }   // the card: wwwroot/assets/ob-showing.js
       var h = w.hole; show('Loading…');
       get('/api/geo/drill/' + h[0]).then(function (d) {
-        show('<b>Drill hole ' + esc(d.companyHoleId || d.id) + '</b>' + (d.year ? ' (' + d.year + ')' : '') + (d.company ? '<p>' + esc(d.company) + '</p>' : '') +
+        show('<b>Drill hole ' + esc(d.companyHoleId || d.id) + (d.year ? ' (' + d.year + ')' : '') + '</b>' + (d.company ? '<p>' + esc(d.company) + '</p>' : '') +
           '<p>' + esc([d.holeType, d.lengthM != null ? Math.round(d.lengthM) + ' m' : '', d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) + '</p>' +
           (h[3] == null ? '<p>' + (h[6] ? 'Drilled from underground. The record doesn\'t give its starting depth, so no path is drawn.' : 'The record doesn\'t give a usable length and direction, so no path is drawn.') + '</p>' : '') +
           (d.elements ? '<p>Assayed: ' + esc(d.elements) + '</p>' : '') +

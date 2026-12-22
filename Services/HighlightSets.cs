@@ -100,6 +100,28 @@ public static class HighlightSets
             });
         }).RequireAuthorization("DataRoom");
 
+        // the own ground (not neighbours) of the OTHER sets this visitor may open, for the claims layer (2026-12-22, Graham: "Highlight Eby-Otto").
+        // Same access rule as the set switch: a login granted only Ore Group never gets Kirkland Gold's ground. Names and outlines only, never holders.
+        app.MapGet("/api/set/others", async (HttpContext h, AppDbContext db) =>
+        {
+            var cur = await CurrentAsync(h, db);
+            var ids = (await AllowedAsync(h, db)).Where(s => cur is null || s.Id != cur.Id).ToDictionary(s => s.Id);
+            var props = await db.HighlightProperties.AsNoTracking().Where(p => ids.Keys.Contains(p.SetId) && !p.IsNeighbour && p.Outline != null).OrderBy(p => p.SetId).ThenBy(p => p.SortOrder).ToListAsync();
+            var feats = new System.Text.Json.Nodes.JsonArray();
+            foreach (var p in props)
+            {
+                if (p.Outline is not { IsEmpty: false } o) continue;
+                var s = ids[p.SetId];
+                feats.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["type"] = "Feature", ["geometry"] = GeoJson(NetTopologySuite.Simplify.TopologyPreservingSimplifier.Simplify(o, 0.0002)),
+                    ["properties"] = new System.Text.Json.Nodes.JsonObject { ["name"] = p.Name, ["set"] = s.Name, ["slug"] = s.Slug, ["lat"] = p.Lat, ["lon"] = p.Lon },
+                });
+            }
+            h.Response.Headers.CacheControl = "private, no-store";
+            return Results.Json(new System.Text.Json.Nodes.JsonObject { ["type"] = "FeatureCollection", ["features"] = feats });
+        }).RequireAuthorization("DataRoom");
+
         // a set's private document: only with a grant for that set (or Admin); hidden ones only for Admins
         app.MapGet("/set-docs/{id:int}", async (int id, HttpContext h, AppDbContext db, IWebHostEnvironment env) =>
         {

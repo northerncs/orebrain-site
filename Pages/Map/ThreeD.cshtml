@@ -69,8 +69,13 @@
     .ob3-zoom button { width:36px; height:36px; padding:0; border:0; border-radius:4px; font-size:22px; line-height:1; background:rgba(255,255,255,.92); box-shadow:0 2px 8px rgba(0,0,0,.35); cursor:pointer; }
     @@media (max-width:760px) { .ob3-btns { right:calc(var(--dw) + 10px); } .ob3-btns button { padding:5px 8px; font-size:12px; } #ob3-compass { width:84px; height:84px; } }
     #ob3-msg { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); background:#fff; border-radius:6px; padding:14px 18px; max-width:80%; }
-    #ob3-card { position:absolute; right:calc(var(--dw) + 10px); top:56px; width:320px; max-width:calc(100% - var(--dw) - 20px); max-height:calc(100% - 66px); overflow:auto; background:#fff; border-radius:6px; padding:12px 14px; font-size:13px; box-shadow:0 3px 14px rgba(0,0,0,.4); }
-    #ob3-card .x { float:right; border:0; background:none; font-size:20px; line-height:1; cursor:pointer; padding:2px 6px; } #ob3-card p { margin:4px 0; }
+    /* the card for a clicked mine, hole or heat square (2026-12-22, as on /map): it fills the side panel, with "‹ Back", instead of floating over the ground */
+    .ob3-side { position:relative; } .ob3-side.has-card { overflow:hidden; }
+    #ob3-card { position:absolute; left:0; right:0; top:0; box-sizing:border-box; overflow:auto; background:#fff; padding:12px 16px 16px; font-size:14px; line-height:1.45; z-index:2; }
+    #ob3-card .x { display:block; font:inherit; font-size:13px; background:none; border:0; padding:0 0 8px; cursor:pointer; color:#1f6feb; } #ob3-card .x:hover { text-decoration:underline; }
+    #ob3-card p { margin:4px 0; } #ob3-card > b:first-of-type, #ob3-card .ob-pop > b:first-child { display:block; font-size:18px; line-height:1.25; margin:0 0 4px; }
+    #ob3-card .ob-pop > b:first-child + br { display:none; } #ob3-card .src { display:block; margin-top:14px; font-size:12px; color:#666; border-top:1px solid #e3e6ea; padding-top:8px; }
+    @@media (max-width:760px) { #ob3-card { position:fixed; top:auto !important; bottom:0; height:auto !important; max-height:58vh; z-index:1100; border-top:1px solid var(--line); border-radius:12px 12px 0 0; box-shadow:0 -6px 24px rgba(0,0,0,.2); } .ob3-side.has-card { overflow:visible; } }
     #ob3-msg[hidden], #ob3-card[hidden], #ob3-tip[hidden] { display:none; }
     /* the hover label, like Kirkland Gold's: what is under the mouse, before any click */
     #ob3-tip { position:absolute; z-index:6; pointer-events:none; background:#fff; color:#1d1d1b; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.35); padding:6px 10px; font-size:12.5px; line-height:1.4; white-space:nowrap; }
@@ -109,11 +114,11 @@ else
       </div>
       <div class="ob3-zoom"><button type="button" id="ob3-labels" class="txt on" title="Mine and deposit names on or off (L)" aria-pressed="true">Labels</button><button type="button" id="ob3-zin" title="Zoom in (+)" aria-label="Zoom in">+</button><button type="button" id="ob3-zout" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
       <div id="ob3-msg" role="status">Loading the ground… The first time a property or area is opened this can take a few minutes; after that it is quick.</div>
-      <div id="ob3-card" hidden></div>
       <div id="ob3-tip" hidden></div>
       <div id="ob3-cap" hidden role="dialog" aria-label="Tour"><h3></h3><p></p><div class="nav"><button type="button" data-tour="-1" aria-label="Back">‹ Back</button><button type="button" data-tour="1" aria-label="Next">Next ›</button><button type="button" data-tour="0" aria-label="End the tour">End</button><span></span></div></div>
     </div>
     <aside class="ob3-side">
+      <div id="ob3-card" hidden role="region" aria-label="Details" aria-live="polite"></div>
       <p style="margin:0 0 8px"><a href="/map">← Back to the map</a></p>
       <h2>@name</h2>
       <label for="ob3-prop" class="fine">Property</label>

@@ -2,6 +2,12 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
 @inject OreBrain.Data.AppDbContext Db
 @{
+    // 2026-12-22 (Graham: claims "should be one with filters and toggles" on the layers map): /claims now opens /map with the claims layer on.
+    // The page below and wwwroot/assets/ob-claims-page.js/.css are no longer shown; kept for now, remove once Graham is happy with /map's claims.
+    HttpContext.Response.Redirect("/map?who=1");
+    return;
+}
+@{
     // The claims page (2026-12-22, Graham: "a claim list just like kirklandgold.com, we can see who owns each claim unit"). Modelled on KG's
     // /kirkland-lake-claims, but for any highlight set and all of Ontario: its own Leaflet page (none of /map's shell), every holder
     // turned on and off in the list, the set's own ground always on top in red (no untoggle), a holder table with claim counts, and the

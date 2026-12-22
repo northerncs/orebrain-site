@@ -79,12 +79,6 @@
 <main>
 @RenderBody()
 </main>
-<footer class="foot">
-  <div class="wrap">
-    <span>&copy; @DateTime.Now.Year Northern Computer Services</span>
-    <a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a>
-  </div>
-</footer>
 @if (!isAdmin) { <script src="~/assets/kg-track.js" asp-append-version="true" defer></script> }@* visitors and partners (never Admins): what they look at *@
 <script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
 @if (canDataRoom) { <script src="~/assets/kg-pdfview.js" asp-append-version="true" defer></script> }@* report PDFs in a pop-up, at the cited page (data-report / data-page links) *@
