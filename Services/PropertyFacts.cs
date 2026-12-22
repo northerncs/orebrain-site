@@ -71,111 +71,7 @@ public static partial class PropertyFacts
             var prop = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(p => p.SetId == set.Id && p.Name == name);
             if (prop is null) return Results.NotFound();
             if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests, reports = Array.Empty<object>() });
-
-            var heldFile = Path.Combine(app.Environment.ContentRootPath, "App_Data", "held-reports.txt");
-            if (!File.Exists(heldFile)) { app.Logger.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return Results.Json(new { outline = true, test = tests, reports = Array.Empty<object>() }); }
-            var held = (await File.ReadAllLinesAsync(heldFile)).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#').ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var files = await db.AssessmentFiles.AsNoTracking()
-                .Where(a => a.Shape != null && a.Shape.Intersects(ground) && db.SourceDocs.Any(d => d.TechId == a.TechId && db.Facts.Any(f => f.SourceDocId == d.Id && (tests || !f.IsTest))))
-                .Select(a => new { a.TechId, a.YearFrom, a.YearTo, a.WorkGroup, a.Township, Share = a.Shape!.Intersection(ground).Area / a.Shape.Area }).ToListAsync();
-            files.RemoveAll(f => held.Contains(f.TechId));
-            var ids = files.Select(f => f.TechId).Distinct().ToList();
-            var facts = await db.Facts.AsNoTracking().Where(f => ids.Contains(f.SourceDoc.TechId) && (tests || !f.IsTest)).OrderBy(f => f.Id)
-                .Select(f => new { f.SourceDoc.TechId, f.SourceDoc.Pages, f.PageNo, f.Kind, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync();
-
-            var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && ids.Contains(d.TechId) && d.Shape != null && d.CompanyHoleId != null)
-                .Select(d => new { d.TechId, d.CompanyHoleId, M = d.Shape!.Distance(ground) }).ToListAsync())
-                .Select(d => (d.TechId, Re: HoleIn(d.CompanyHoleId), d.M, Len: d.CompanyHoleId!.Length)).Where(d => d.Re != null).OrderByDescending(d => d.Len).ToLookup(d => d.TechId);
-            var checkFile = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "checked-values.json");
-            var checks = (File.Exists(checkFile) ? JsonSerializer.Deserialize<Checked[]>(await File.ReadAllTextAsync(checkFile), Web) : null) ?? [];
-            var wholeFile = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "whole-sample-assays.json");
-            var wholes = (File.Exists(wholeFile) ? JsonSerializer.Deserialize<Whole[]>(await File.ReadAllTextAsync(wholeFile), Web) : null) ?? [];
-
-            var skipFile = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "card-exclusions.json");
-            var skips = (File.Exists(skipFile) ? JsonSerializer.Deserialize<Exclusion[]>(await File.ReadAllTextAsync(skipFile), Web) : null) ?? [];
-
-            bool Away(Exclusion o) => o.Lat is not { } la || o.Lon is not { } lo || !ground.Intersects(new NetTopologySuite.Geometries.Point(lo, la) { SRID = 4326 });
-            skips = skips.Where(o => ids.Contains(o.Report) && Away(o)).ToArray();
-
-            var reports = files.DistinctBy(f => f.TechId).Select(f =>
-            {
-                var mine = facts.Where(x => x.TechId == f.TechId && !skips.Any(o => o.Report == f.TechId && !(o.Gold && x.Kind != "assay") && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To))).ToList();
-                // one reading per page: Sonnet's if it read that page, and the newest run of that model
-                var rows = mine.Where(x => x.Kind != "summary").GroupBy(x => x.PageNo).SelectMany(g =>
-                {
-                    var best = g.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run).First();
-                    return g.Where(x => x.Model == best.Model && x.Run == best.Run);
-                }).Select(x => (x.PageNo, x.Kind, x.Name, x.Confidence, D: JsonDocument.Parse(x.Data).RootElement)).ToList();
-                var sum = mine.Where(x => x.Kind == "summary").OrderByDescending(x => x.Model == "sonnet").FirstOrDefault();
-                var gold = rows.Where(x => x.Kind == "assay" && (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold"
-                    && !LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !LabStandardName().IsMatch(x.Name ?? "")).ToList();
-                // where the sample's hole starts: true on this ground, false off it, null when the province has no such hole for this report
-                bool? HoleOn(string? n) { foreach (var c in collars[f.TechId]) if (c.Re!.IsMatch(n ?? "")) return c.M <= OnGroundM; return null; }
-                // a certificate line names only the sample: use the hole another page of the same report gives for that number
-                string? Num(string? n) => SampleNumber().Matches(Regex.Replace(n ?? "", @"(?<=\S.*)\(.*$", "")).Select(m => m.Value).FirstOrDefault(v => HoleOn(v) is null && !Regex.IsMatch(v, "^(18|19|20)\\d\\d$"));
-                var bySample = new Dictionary<string, bool>();
-                foreach (var w in wholes.Where(w => w.Report == f.TechId)) if (HoleOn(w.Hole) is { } o) bySample[w.Sample] = o;
-                foreach (var x in gold) if (Num(x.Name) is { } k && HoleOn(x.Name) is { } o) bySample.TryAdd(k, o);
-                bool? On(string? n) => HoleOn(n) ?? (Num(n) is { } k && bySample.TryGetValue(k, out var o) ? o : null);
-                var off = gold.Count(x => On(x.Name) == false); gold.RemoveAll(x => On(x.Name) == false);
-                Checked? Chk(string? n, int page, string? v) => checks.FirstOrDefault(c => c.Report == f.TechId && c.Page == page && c.Name == n && c.Was == v);
-                gold.RemoveAll(x => Chk(x.Name, x.PageNo, S(x.D, "value"))?.Drop != null);
-                var top = gold.Select(x => (x, C: Chk(x.Name, x.PageNo, S(x.D, "value")))).Select(t => (t.x, G: Gpt(t.C?.Value ?? S(t.x.D, "value"), t.C?.Unit ?? S(t.x.D, "unit")))).Where(x => x.G > 0).ToList();
-                // low confidence never ranks or shows in the list: it goes in a closed "not sure" section
-                var low = top.Where(t => t.x.Confidence == "low").ToList(); top.RemoveAll(t => t.x.Confidence == "low");
-                object Row((int PageNo, string Kind, string? Name, string? Confidence, JsonElement D) x, double? g, object? others = null) => new
-                {
-                    name = x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Value ?? S(x.D, "value"), unit = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Unit ?? S(x.D, "unit"),
-                    ok = Chk(x.Name, x.PageNo, S(x.D, "value")) != null, note = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note, on = On(x.Name) ?? (f.Share >= 0.95 ? true : null),
-                    gpt = Math.Round(g!.Value, 2), page = x.PageNo, conf = x.Confidence, others,
-                };
-                // one line per sample that has a whole-sample result: that first, every other figure read for it beside it with its own page
-                var lines = new List<(double G, object Row)>();
-                foreach (var w in wholes.Where(w => w.Report == f.TechId && On(w.Hole) != false))
-                {
-                    var same = top.Where(t => t.x.Name is { } n && (Regex.IsMatch(n, $@"\b{Regex.Escape(w.Sample)}\b") || (w.From != null && n.Contains(w.Hole) && S(t.x.D, "from") == w.From))).ToList();
-                    if (same.Count == 0) continue;
-                    top.RemoveAll(same.Contains);
-                    var iv = same.FirstOrDefault(t => S(t.x.D, "from") != null);
-                    var others = same.Select(t => (G: Math.Round(t.G!.Value, 2), Page: t.x.PageNo, Label: "")).Concat((w.Also ?? []).Select(o => (G: o.Gpt, o.Page, o.Label)))
-                        .Where(o => !(o.Page == w.Page && o.G == w.Gpt)).GroupBy(o => (o.G, o.Label))
-                        .Select(g => new { gpt = g.Key.G, label = g.Key.Label, pages = g.Select(o => o.Page).Distinct().Order() });
-                    lines.Add((w.Gpt, new
-                    {
-                        name = $"{w.Hole}, sample {w.Sample}", from = w.From ?? (iv.x.Name is null ? null : S(iv.x.D, "from")), to = w.To ?? (iv.x.Name is null ? null : S(iv.x.D, "to")),
-                        iu = w.From != null ? "m" : iv.x.Name is null ? null : S(iv.x.D, "interval_unit"), value = w.Gpt.ToString(CultureInfo.InvariantCulture), unit = "g/t",
-                        gpt = w.Gpt, page = w.Page, conf = "high", whole = true, ok = true, note = (string?)null, on = On(w.Hole) ?? (f.Share >= 0.95 ? true : (bool?)null), others,
-                    }));
-                }
-                string Key(string? n, int page, JsonElement d) => Num(n) ?? (S(d, "from") is { } a && collars[f.TechId].Select(c => c.Re!.Match(n ?? "")).FirstOrDefault(m => m.Success) is { } hole
-                    ? $"{Regex.Replace(hole.Value, @"^[A-Za-z\s]+|\W", "")}|{a}|{S(d, "to")}" : $"{n}|{page}|{S(d, "from")}");
-                // one line per sample number (or per stretch of a hole): the first figure printed for it (not the highest), every other figure and page beside it
-                foreach (var g in top.GroupBy(t => Key(t.x.Name, t.x.PageNo, t.x.D)))
-                {
-                    var t = g.OrderBy(t => t.x.PageNo).First(); var first = Math.Round(t.G!.Value, 2);
-                    var others = g.Select(o => (G: Math.Round(o.G!.Value, 2), o.x.PageNo)).Where(o => o != (first, t.x.PageNo)).GroupBy(o => o.G)
-                        .Select(o => new { gpt = o.Key, label = "", pages = o.Select(p => p.PageNo).Distinct().Order() }).ToList();
-                    lines.Add((t.G!.Value, Row(t.x, t.G, others.Count == 0 ? null : others)));
-                }
-                // where most of the work is off this ground, results known to be on it lead; any other says its place isn't confirmed
-                var loose = f.Share < 0.5;
-                bool Sure(object row) => (bool?)((dynamic)row).on == true;
-                lines = lines.OrderByDescending(l => !loose || Sure(l.Row)).ThenByDescending(l => l.G).ToList();
-                var why = skips.Where(o => o.Report == f.TechId).Select(o => (o.Why, N: facts.Where(x => x.TechId == f.TechId && x.Kind == "assay" && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To)).Any()))
-                    .Where(o => o.N).Select(o => Regex.Replace(o.Why, @"[:(].*$", "").Trim()).GroupBy(o => o).Select(g => g.Key).ToList();
-                var holes = rows.Where(x => x.Kind == "hole" && x.Name != null && x.Confidence != "low" && On(x.Name) != false).ToList();
-                return new
-                {
-                    id = f.TechId, year = f.YearTo ?? f.YearFrom, work = f.WorkGroup, township = f.Township, pages = mine.FirstOrDefault()?.Pages,
-                    summary = sum is null ? null : S(JsonDocument.Parse(sum.Data).RootElement, "text"), summaryPage = sum?.PageNo,
-                    goldCount = gold.Count, off, edge = f.Share < EdgeShare, share = Math.Round(100 * f.Share, 1), best = lines.Count > 0 ? lines[0].G : (double?)null, sure = !loose || lines.Count > 0 && Sure(lines[0].Row), why,
-                    gold = lines.Take(TopAssays).Select(l => l.Row), lowCount = low.Count, lowGold = low.Take(TopAssays).Select(t => Row(t.x, t.G)),
-                    holeCount = holes.Select(x => x.Name).Distinct().Count(),
-                    holes = holes.DistinctBy(x => x.Name).OrderBy(x => x.PageNo).Take(TopHoles).Select(x => new
-                        { name = x.Name, az = S(x.D, "azimuth"), dip = S(x.D, "dip"), length = S(x.D, "length"), lu = S(x.D, "length_unit"), page = x.PageNo }),
-                };
-            }).OrderBy(r => r.edge).ThenByDescending(r => r.sure).ThenByDescending(r => r.best ?? -1).ThenByDescending(r => r.year).ToList();
-            return Results.Json(new { outline = true, test = tests, reports });
+            return Results.Json(new { outline = true, test = tests, reports = await ReportsAsync(ground, db, app.Environment, app.Logger) });
         }).RequireAuthorization("DataRoom");
 
         // Samples traced by hand to the spot they were taken (Data/Seed/sample-spots.json), each with its report pages. Development only until a person has checked them.
@@ -185,5 +81,115 @@ public static partial class PropertyFacts
             var file = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "sample-spots.json");
             return tests && File.Exists(file) ? Results.File(file, "application/json") : Results.Json(Array.Empty<object>());
         }).RequireAuthorization("DataRoom");
+    }
+
+    /// <summary>The card's reports for any piece of ground (a set's property, or "Rank my property"): facts read from reports whose work area touches it,
+    /// best gold first, with every rule above. Test readings in Development only; held reports never; without held-reports.txt, nothing.</summary>
+    internal static async Task<List<object>> ReportsAsync(NetTopologySuite.Geometries.Geometry ground, AppDbContext db, IWebHostEnvironment env, ILogger log)
+    {
+        var tests = env.IsDevelopment();
+        var heldFile = Path.Combine(env.ContentRootPath, "App_Data", "held-reports.txt");
+        if (!File.Exists(heldFile)) { log.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return []; }
+        var held = (await File.ReadAllLinesAsync(heldFile)).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#').ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = await db.AssessmentFiles.AsNoTracking()
+            .Where(a => a.Shape != null && a.Shape.Intersects(ground) && db.SourceDocs.Any(d => d.TechId == a.TechId && db.Facts.Any(f => f.SourceDocId == d.Id && (tests || !f.IsTest))))
+            .Select(a => new { a.TechId, a.YearFrom, a.YearTo, a.WorkGroup, a.Township, Share = a.Shape!.Intersection(ground).Area / a.Shape.Area }).ToListAsync();
+        files.RemoveAll(f => held.Contains(f.TechId));
+        var ids = files.Select(f => f.TechId).Distinct().ToList();
+        var facts = await db.Facts.AsNoTracking().Where(f => ids.Contains(f.SourceDoc.TechId) && (tests || !f.IsTest)).OrderBy(f => f.Id)
+            .Select(f => new { f.SourceDoc.TechId, f.SourceDoc.Pages, f.PageNo, f.Kind, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync();
+
+        var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && ids.Contains(d.TechId) && d.Shape != null && d.CompanyHoleId != null)
+            .Select(d => new { d.TechId, d.CompanyHoleId, M = d.Shape!.Distance(ground) }).ToListAsync())
+            .Select(d => (d.TechId, Re: HoleIn(d.CompanyHoleId), d.M, Len: d.CompanyHoleId!.Length)).Where(d => d.Re != null).OrderByDescending(d => d.Len).ToLookup(d => d.TechId);
+        var checkFile = Path.Combine(env.ContentRootPath, "Data", "Seed", "checked-values.json");
+        var checks = (File.Exists(checkFile) ? JsonSerializer.Deserialize<Checked[]>(await File.ReadAllTextAsync(checkFile), Web) : null) ?? [];
+        var wholeFile = Path.Combine(env.ContentRootPath, "Data", "Seed", "whole-sample-assays.json");
+        var wholes = (File.Exists(wholeFile) ? JsonSerializer.Deserialize<Whole[]>(await File.ReadAllTextAsync(wholeFile), Web) : null) ?? [];
+
+        var skipFile = Path.Combine(env.ContentRootPath, "Data", "Seed", "card-exclusions.json");
+        var skips = (File.Exists(skipFile) ? JsonSerializer.Deserialize<Exclusion[]>(await File.ReadAllTextAsync(skipFile), Web) : null) ?? [];
+
+        bool Away(Exclusion o) => o.Lat is not { } la || o.Lon is not { } lo || !ground.Intersects(new NetTopologySuite.Geometries.Point(lo, la) { SRID = 4326 });
+        skips = skips.Where(o => ids.Contains(o.Report) && Away(o)).ToArray();
+
+        return files.DistinctBy(f => f.TechId).Select(f =>
+        {
+            var mine = facts.Where(x => x.TechId == f.TechId && !skips.Any(o => o.Report == f.TechId && !(o.Gold && x.Kind != "assay") && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To))).ToList();
+            // one reading per page: Sonnet's if it read that page, and the newest run of that model
+            var rows = mine.Where(x => x.Kind != "summary").GroupBy(x => x.PageNo).SelectMany(g =>
+            {
+                var best = g.OrderByDescending(x => x.Model == "sonnet").ThenByDescending(x => x.Run).First();
+                return g.Where(x => x.Model == best.Model && x.Run == best.Run);
+            }).Select(x => (x.PageNo, x.Kind, x.Name, x.Confidence, D: JsonDocument.Parse(x.Data).RootElement)).ToList();
+            var sum = mine.Where(x => x.Kind == "summary").OrderByDescending(x => x.Model == "sonnet").FirstOrDefault();
+            var gold = rows.Where(x => x.Kind == "assay" && (S(x.D, "element") ?? "").ToLowerInvariant() is "au" or "gold"
+                && !LabStandardNote().IsMatch(S(x.D, "note") ?? "") && !LabStandardName().IsMatch(x.Name ?? "")).ToList();
+            // where the sample's hole starts: true on this ground, false off it, null when the province has no such hole for this report
+            bool? HoleOn(string? n) { foreach (var c in collars[f.TechId]) if (c.Re!.IsMatch(n ?? "")) return c.M <= OnGroundM; return null; }
+            // a certificate line names only the sample: use the hole another page of the same report gives for that number
+            string? Num(string? n) => SampleNumber().Matches(Regex.Replace(n ?? "", @"(?<=\S.*)\(.*$", "")).Select(m => m.Value).FirstOrDefault(v => HoleOn(v) is null && !Regex.IsMatch(v, "^(18|19|20)\\d\\d$"));
+            var bySample = new Dictionary<string, bool>();
+            foreach (var w in wholes.Where(w => w.Report == f.TechId)) if (HoleOn(w.Hole) is { } o) bySample[w.Sample] = o;
+            foreach (var x in gold) if (Num(x.Name) is { } k && HoleOn(x.Name) is { } o) bySample.TryAdd(k, o);
+            bool? On(string? n) => HoleOn(n) ?? (Num(n) is { } k && bySample.TryGetValue(k, out var o) ? o : null);
+            var off = gold.Count(x => On(x.Name) == false); gold.RemoveAll(x => On(x.Name) == false);
+            Checked? Chk(string? n, int page, string? v) => checks.FirstOrDefault(c => c.Report == f.TechId && c.Page == page && c.Name == n && c.Was == v);
+            gold.RemoveAll(x => Chk(x.Name, x.PageNo, S(x.D, "value"))?.Drop != null);
+            var top = gold.Select(x => (x, C: Chk(x.Name, x.PageNo, S(x.D, "value")))).Select(t => (t.x, G: Gpt(t.C?.Value ?? S(t.x.D, "value"), t.C?.Unit ?? S(t.x.D, "unit")))).Where(x => x.G > 0).ToList();
+            // low confidence never ranks or shows in the list: it goes in a closed "not sure" section
+            var low = top.Where(t => t.x.Confidence == "low").ToList(); top.RemoveAll(t => t.x.Confidence == "low");
+            object Row((int PageNo, string Kind, string? Name, string? Confidence, JsonElement D) x, double? g, object? others = null) => new
+            {
+                name = x.Name, from = S(x.D, "from"), to = S(x.D, "to"), iu = S(x.D, "interval_unit"), value = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Value ?? S(x.D, "value"), unit = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Unit ?? S(x.D, "unit"),
+                ok = Chk(x.Name, x.PageNo, S(x.D, "value")) != null, note = Chk(x.Name, x.PageNo, S(x.D, "value"))?.Note, on = On(x.Name) ?? (f.Share >= 0.95 ? true : null),
+                gpt = Math.Round(g!.Value, 2), page = x.PageNo, conf = x.Confidence, others,
+            };
+            // one line per sample that has a whole-sample result: that first, every other figure read for it beside it with its own page
+            var lines = new List<(double G, object Row)>();
+            foreach (var w in wholes.Where(w => w.Report == f.TechId && On(w.Hole) != false))
+            {
+                var same = top.Where(t => t.x.Name is { } n && (Regex.IsMatch(n, $@"\b{Regex.Escape(w.Sample)}\b") || (w.From != null && n.Contains(w.Hole) && S(t.x.D, "from") == w.From))).ToList();
+                if (same.Count == 0) continue;
+                top.RemoveAll(same.Contains);
+                var iv = same.FirstOrDefault(t => S(t.x.D, "from") != null);
+                var others = same.Select(t => (G: Math.Round(t.G!.Value, 2), Page: t.x.PageNo, Label: "")).Concat((w.Also ?? []).Select(o => (G: o.Gpt, o.Page, o.Label)))
+                    .Where(o => !(o.Page == w.Page && o.G == w.Gpt)).GroupBy(o => (o.G, o.Label))
+                    .Select(g => new { gpt = g.Key.G, label = g.Key.Label, pages = g.Select(o => o.Page).Distinct().Order() });
+                lines.Add((w.Gpt, new
+                {
+                    name = $"{w.Hole}, sample {w.Sample}", from = w.From ?? (iv.x.Name is null ? null : S(iv.x.D, "from")), to = w.To ?? (iv.x.Name is null ? null : S(iv.x.D, "to")),
+                    iu = w.From != null ? "m" : iv.x.Name is null ? null : S(iv.x.D, "interval_unit"), value = w.Gpt.ToString(CultureInfo.InvariantCulture), unit = "g/t",
+                    gpt = w.Gpt, page = w.Page, conf = "high", whole = true, ok = true, note = (string?)null, on = On(w.Hole) ?? (f.Share >= 0.95 ? true : (bool?)null), others,
+                }));
+            }
+            string Key(string? n, int page, JsonElement d) => Num(n) ?? (S(d, "from") is { } a && collars[f.TechId].Select(c => c.Re!.Match(n ?? "")).FirstOrDefault(m => m.Success) is { } hole
+                ? $"{Regex.Replace(hole.Value, @"^[A-Za-z\s]+|\W", "")}|{a}|{S(d, "to")}" : $"{n}|{page}|{S(d, "from")}");
+            // one line per sample number (or per stretch of a hole): the first figure printed for it (not the highest), every other figure and page beside it
+            foreach (var g in top.GroupBy(t => Key(t.x.Name, t.x.PageNo, t.x.D)))
+            {
+                var t = g.OrderBy(t => t.x.PageNo).First(); var first = Math.Round(t.G!.Value, 2);
+                var others = g.Select(o => (G: Math.Round(o.G!.Value, 2), o.x.PageNo)).Where(o => o != (first, t.x.PageNo)).GroupBy(o => o.G)
+                    .Select(o => new { gpt = o.Key, label = "", pages = o.Select(p => p.PageNo).Distinct().Order() }).ToList();
+                lines.Add((t.G!.Value, Row(t.x, t.G, others.Count == 0 ? null : others)));
+            }
+            // where most of the work is off this ground, results known to be on it lead; any other says its place isn't confirmed
+            var loose = f.Share < 0.5;
+            bool Sure(object row) => (bool?)((dynamic)row).on == true;
+            lines = lines.OrderByDescending(l => !loose || Sure(l.Row)).ThenByDescending(l => l.G).ToList();
+            var why = skips.Where(o => o.Report == f.TechId).Select(o => (o.Why, N: facts.Where(x => x.TechId == f.TechId && x.Kind == "assay" && (o.Sample != null ? x.Name?.Contains(o.Sample) == true : x.PageNo >= o.From && x.PageNo <= o.To)).Any()))
+                .Where(o => o.N).Select(o => Regex.Replace(o.Why, @"[:(].*$", "").Trim()).GroupBy(o => o).Select(g => g.Key).ToList();
+            var holes = rows.Where(x => x.Kind == "hole" && x.Name != null && x.Confidence != "low" && On(x.Name) != false).ToList();
+            return new
+            {
+                id = f.TechId, year = f.YearTo ?? f.YearFrom, work = f.WorkGroup, township = f.Township, pages = mine.FirstOrDefault()?.Pages,
+                summary = sum is null ? null : S(JsonDocument.Parse(sum.Data).RootElement, "text"), summaryPage = sum?.PageNo,
+                goldCount = gold.Count, off, edge = f.Share < EdgeShare, share = Math.Round(100 * f.Share, 1), best = lines.Count > 0 ? lines[0].G : (double?)null, sure = !loose || lines.Count > 0 && Sure(lines[0].Row), why,
+                gold = lines.Take(TopAssays).Select(l => l.Row), lowCount = low.Count, lowGold = low.Take(TopAssays).Select(t => Row(t.x, t.G)),
+                holeCount = holes.Select(x => x.Name).Distinct().Count(),
+                holes = holes.DistinctBy(x => x.Name).OrderBy(x => x.PageNo).Take(TopHoles).Select(x => new
+                    { name = x.Name, az = S(x.D, "azimuth"), dip = S(x.D, "dip"), length = S(x.D, "length"), lu = S(x.D, "length_unit"), page = x.PageNo }),
+            };
+        }).OrderBy(r => r.edge).ThenByDescending(r => r.sure).ThenByDescending(r => r.best ?? -1).ThenByDescending(r => r.year).ToList<object>();
     }
 }

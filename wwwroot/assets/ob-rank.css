@@ -1,0 +1,39 @@
+/* Rank my property (Pages/Map/Rank.cshtml, ob-rank.js). Prints as a report: the form and buttons drop out, sections don't split. */
+.rk { padding-top:18px; padding-bottom:40px; max-width:980px; }
+.rk h1 { margin:0 0 4px; font-size:30px; }
+.rk-ask p { margin:0 0 10px; font-size:14px; }
+.rk-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.rk-row input { flex:1; min-width:260px; font:inherit; padding:9px 12px; border:1px solid var(--line); border-radius:6px; }
+.rk-r { font-size:14px; color:var(--muted); } .rk-r select { font:inherit; padding:6px; }
+.rk-draft { background:var(--red); color:#fff; border-radius:3px; padding:0 5px; font-size:11px; white-space:nowrap; }
+.rk-wait { margin:24px 0; color:var(--muted); } .rk-err { margin:20px 0; background:#fde8e6; border-radius:6px; padding:10px 14px; }
+.rk-rep { margin-top:22px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:22px 26px; }
+.rk-rep h2 { font-size:26px; margin:0 0 2px; } .rk-rep h3 { font-size:18px; margin:26px 0 8px; padding-top:14px; border-top:1px solid var(--line); }
+.rk-sub { color:var(--muted); font-size:14px; margin:0 0 14px; }
+.rk-tools { float:right; display:flex; gap:8px; } .rk-tools .btn { padding:6px 12px; font-size:13px; }
+.rk-head { display:flex; gap:20px; align-items:stretch; flex-wrap:wrap; margin:10px 0; }
+.rk-grade { flex:none; width:150px; border-radius:8px; color:#fff; text-align:center; padding:12px 8px; }
+.rk-grade b { display:block; font-size:56px; line-height:1; } .rk-grade span { font-size:13px; }
+.rk-gA { background:#1b7a3a; } .rk-gB { background:#4f8f2a; } .rk-gC { background:#b58a00; } .rk-gD { background:#c2621b; } .rk-gE { background:#9a3a2a; } .rk-gN { background:#7b8794; }
+.rk-sum { flex:1; min-width:260px; font-size:15px; } .rk-sum p { margin:0 0 6px; }
+.rk-pm { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:8px 0; font-size:14px; }
+.rk-pm ul { margin:4px 0 0; padding-left:18px; } .rk-pm h4 { margin:0; font-size:14px; }
+.rk-plus h4 { color:#1b7a3a; } .rk-minus h4 { color:#9a3a2a; }
+#rk-map { height:420px; border:1px solid var(--line); border-radius:6px; margin:10px 0; }
+.rk table { width:100%; border-collapse:collapse; font-size:13px; } .rk td, .rk th { text-align:left; padding:5px 6px; border-top:1px solid #e8ebee; vertical-align:top; }
+.rk th { font-weight:600; color:var(--muted); font-size:12px; border-top:0; }
+.rk .num { text-align:right; white-space:nowrap; }
+.rk .tag { display:inline-block; font-size:11px; border-radius:3px; padding:0 5px; background:#eef1f4; margin-left:4px; }
+.rk .on { background:#fff1c9; }
+.rk-note { font-size:12px; color:var(--muted); margin:6px 0; }
+.rk-warn { background:#fff4d6; border-radius:4px; padding:6px 10px; font-size:13px; margin:8px 0; }
+.rk-src { font-size:12px; color:var(--muted); } .rk-src li { margin:2px 0; }
+.rk .ob-facts { border-top:0; margin:0; padding:0; } .rk .ob-facts .rep:first-child { border-top:0; }
+@media (max-width:640px) { .rk-pm { grid-template-columns:1fr; } .rk-rep { padding:16px; } }
+@media print {
+  .top, footer, .rk-ask, .rk-tools, #kgask, .kg-ask { display:none !important; }
+  body { background:#fff; } .rk { max-width:none; padding:0; } .rk-rep { border:0; padding:0; margin:0; }
+  .rk-rep h3 { break-after:avoid; } .rk table tr, .rk-head, .rk-pm { break-inside:avoid; }
+  #rk-map { height:360px; break-inside:avoid; }
+  .rk-grade, .rk-draft { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+}

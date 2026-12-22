@@ -361,26 +361,38 @@ public static class Holders
         {
             if (lat is < 41 or > 57.5 || lon is < -96 or > -73) return Results.BadRequest();
             var spot = new Envelope(lon - 1e-6, lon + 1e-6, lat - 1e-6, lat + 1e-6);
-            try
-            {
-                var who = Mlas.QueryAsync(25, "TENURE_NUMBER_ID,HOLDER", "1=1", spot, false, ct);
-                var rows = Kinds.Select(k => (k.Kind, Rows: Mlas.QueryAsync(k.Layer, k.Layer == 1 ? "TENURE_NUMBER_ID,CLAIM_DUE_DATE,TENURE_STATUS_DESC,HOLDER" : "TENURE_NUMBER_ID,AREA_IN_HECTARES,DISPOSITION_LEGAL_RIGHT_DESC", "1=1", spot, false, ct))).ToList();
-                await Task.WhenAll(rows.Select(r => (Task)r.Rows).Append(who));
-                var clients = who.Result.GroupBy(r => Mlas.Str(r.Attr, "TENURE_NUMBER_ID")).ToDictionary(g => g.Key, g => Clients(Mlas.Str(g.First().Attr, "HOLDER")));
-                var book = loaded?.Book.Holders.Where(x => x.Type == "company").ToDictionary(x => x.Id, x => x.Name) ?? [];
-                var list = rows.SelectMany(r => r.Rows.Result.Select(x =>
-                {
-                    var id = Mlas.Str(x.Attr, "TENURE_NUMBER_ID");
-                    var cl = clients.GetValueOrDefault(id) ?? [];
-                    var shares = Shares(Mlas.Str(x.Attr, "HOLDER"));
-                    var named = shares.Count == cl.Count;
-                    var holders = cl.Select((c, i) => new { name = c.Person ? "Private holder" : named ? Tidy(shares[i].Name) : book.GetValueOrDefault(c.Id) ?? $"Company no. {c.Id}", pct = named ? shares[i].Pct : (double?)null });
-                    return new { id, kind = r.Kind, due = Mlas.Date(x.Attr, "CLAIM_DUE_DATE"), status = Mlas.Str(x.Attr, "TENURE_STATUS_DESC"), right = Mlas.Str(x.Attr, "DISPOSITION_LEGAL_RIGHT_DESC"), holders };
-                })).ToList();
-                return Results.Json(new { read = DateTime.UtcNow, pieces = list });
-            }
+            try { return Results.Json(new { read = DateTime.UtcNow, pieces = (await PiecesAsync("1=1", spot, false, ct)).Select(p => p.Row) }); }
             catch (Exception) when (!ct.IsCancellationRequested) { return Results.StatusCode(StatusCodes.Status502BadGateway); }
         }).RequireAuthorization("DataRoom");
+    }
+
+    /// <summary>A piece of tenure as MLAS has it right now: Row = what /api/geo/holders/at sends (people never named), G = its outline when asked for.</summary>
+    internal sealed record Live(string Id, string Kind, object Row, Geometry? G);
+
+    /// <summary>The claims, leases, patents and licences that match a filter and/or touch a box, with their holders (people shown as "Private holder").
+    /// Used by the map's click and by "Rank my property". Throws when MLAS can't be reached.</summary>
+    internal static async Task<List<Live>> PiecesAsync(string where, Envelope? box, bool outlines, CancellationToken ct, IWebHostEnvironment? env = null)
+    {
+        if (env is not null) await LoadAsync(env);   // company names for those MLAS gives by number only
+        var rows = Kinds.Select(k => (k.Kind, Rows: Mlas.QueryAsync(k.Layer, k.Layer == 1 ? "TENURE_NUMBER_ID,CLAIM_DUE_DATE,TENURE_STATUS_DESC,HOLDER" : "TENURE_NUMBER_ID,AREA_IN_HECTARES,DISPOSITION_LEGAL_RIGHT_DESC", where, box, outlines, ct))).ToList();
+        await Task.WhenAll(rows.Select(r => (Task)r.Rows));
+        // the holders' client numbers (layer 25) by the ids just found: MLAS answers an error for a box over this table once it holds a few hundred rows
+        var ids = rows.SelectMany(r => r.Rows.Result).Select(x => Mlas.Str(x.Attr, "TENURE_NUMBER_ID")).Where(i => i.Length > 0).Distinct().ToList();
+        var whoRows = new List<(System.Text.Json.Nodes.JsonObject Attr, List<List<double[]>> Rings)>();
+        foreach (var chunk in ids.Chunk(150))
+            whoRows.AddRange(await Mlas.QueryAsync(25, "TENURE_NUMBER_ID,HOLDER", "TENURE_NUMBER_ID IN (" + string.Join(",", chunk.Select(i => "'" + i.Replace("'", "") + "'")) + ")", null, false, ct));
+        var clients = whoRows.GroupBy(r => Mlas.Str(r.Attr, "TENURE_NUMBER_ID")).ToDictionary(g => g.Key, g => Clients(Mlas.Str(g.First().Attr, "HOLDER")));
+        var book = loaded?.Book.Holders.Where(x => x.Type == "company").ToDictionary(x => x.Id, x => x.Name) ?? [];
+        return rows.SelectMany(r => r.Rows.Result.Select(x =>
+        {
+            var id = Mlas.Str(x.Attr, "TENURE_NUMBER_ID");
+            var cl = clients.GetValueOrDefault(id) ?? [];
+            var shares = Shares(Mlas.Str(x.Attr, "HOLDER"));
+            var named = shares.Count == cl.Count;
+            var holders = cl.Select((c, i) => new { name = c.Person ? "Private holder" : named ? Tidy(shares[i].Name) : book.GetValueOrDefault(c.Id) ?? $"Company no. {c.Id}", pct = named ? shares[i].Pct : (double?)null }).ToList();
+            return new Live(id, r.Kind, new { id, kind = r.Kind, due = Mlas.Date(x.Attr, "CLAIM_DUE_DATE"), status = Mlas.Str(x.Attr, "TENURE_STATUS_DESC"), right = Mlas.Str(x.Attr, "DISPOSITION_LEGAL_RIGHT_DESC"), holders },
+                outlines ? Mlas.PolygonFromRings(x.Rings) : null);
+        })).ToList();
     }
 
     static double[] Box(List<Block> blocks) => [blocks.Min(b => b.Lat), blocks.Min(b => b.Lon), blocks.Max(b => b.Lat), blocks.Max(b => b.Lon)];

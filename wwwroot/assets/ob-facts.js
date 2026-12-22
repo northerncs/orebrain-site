@@ -1,7 +1,7 @@
 // The property card on /map (Services/PropertyFacts.cs): click a property in the side list and what has been read from the public reports
 // on that ground opens under it. Every line links to its report at its page (data-report / data-page: kg-pdfview.js opens the PDF).
 (function () {
-  var side = document.querySelector('.ob-side'); if (!side) return;
+  window.OBFacts = { report: report, cite: cite };   // also used by Rank my property (ob-rank.js)
   var css = document.createElement('style');
   css.textContent = '.ob-facts{background:#fff;border:1px solid var(--line,#ddd);border-radius:4px;margin:-2px 0 10px;padding:10px 12px;font-size:13px;cursor:default}' +
     '.ob-facts h4{margin:0 0 4px;font-size:14px}.ob-facts .rep{border-top:1px solid var(--line,#ddd);margin-top:10px;padding-top:8px}' +
@@ -40,6 +40,7 @@
     return h + '</div>';
   }
   // Samples traced to the spot they were taken (empty except on a development PC)
+  var side = document.querySelector('.ob-side'); if (!side) return;
   var map = window.obMap;
   if (map && window.L) fetch('/api/facts/spots', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
     list.forEach(function (s) {

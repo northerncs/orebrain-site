@@ -212,6 +212,7 @@ OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (f
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)
 OreBrain.Services.GoldTestLayer.Map(app);                // /api/gold/test (/map layer "Gold results (test data)": AI-read gold, IsTest, Development only)
 OreBrain.Services.Targets.Map(app);                      // /api/targets (strong geology, no recorded drilling: blocks ranked for the set that is on)
+OreBrain.Services.RankProperty.Map(app);                 // /api/rank (Rank my property: claim numbers or a lat/long -> evaluation report from our tables; /map/rank)
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {

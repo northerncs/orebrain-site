@@ -318,6 +318,49 @@ public static class Grading
         return yes == 0 || no == 0 ? null : Math.Round(100 * win / yes / no);
     }
 
+    /// <summary>One place, one row: records of the same metal family within 500 m sit under the best of them (More counts them). Best first.
+    /// under (when given) is told which row each folded-in spot went under.</summary>
+    static List<(Spot S, double Sc, int[] More)> Rows(IEnumerable<(Spot S, double Sc)> scored, Dictionary<string, Spot>? under)
+    {
+        var grid = new Dictionary<(string, int, int), List<(Spot S, int[] More)>>(); var rows = new List<(Spot S, double Sc, int[] More)>();
+        foreach (var (s, sc) in scored.OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal))
+        {
+            int cx = (int)Math.Floor(s.Lon * 100), cy = (int)Math.Floor(s.Lat * 100);
+            var into = (from i in new[] { -1, 0, 1 } from j in new[] { -1, 0, 1 } from o in grid.GetValueOrDefault((s.Family, cx + i, cy + j)) ?? [] where Km(s.Lat, s.Lon, o.S.Lat, o.S.Lon) <= .5 select o).FirstOrDefault();
+            if (into.More is not null) { into.More[0]++; if (under is not null) under[s.Id] = into.S; continue; }
+            var more = new int[1]; rows.Add((s, sc, more));
+            if (!grid.TryGetValue((s.Family, cx, cy), out var cell)) grid[(s.Family, cx, cy)] = cell = [];
+            cell.Add((s, more));
+        }
+        return rows;
+    }
+
+    /// <summary>A spot's place on the whole graded list as the Admin page shows it with no filter (overall score, stopped spots left out). A spot folded in
+    /// under a better one nearby gets that one's place (Under = its id). For "Rank my property"; the weights themselves are never sent.</summary>
+    public sealed record Place(int Rank, int Of, double Score, string Grade, double Potential, double Practical, string? Under);
+    public static Dictionary<string, Place> Places(Book b, Table t)
+    {
+        var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
+        bool Pot(string k) => (t.Criteria.FirstOrDefault(c => c.Key == k)?.Score ?? "potential") != "practical";
+        double Part(Spot s, Func<string, bool> use)
+        {
+            double got = 0, of = 0;
+            for (int i = 0; i < s.V.Length; i++) if (s.V[i] >= 0 && use(b.Keys[i])) { got += s.V[i] * w[i]; of += w[i]; }
+            return of == 0 ? 0 : got / of * 100;
+        }
+        string Letter(double sc) => t.Grades.OrderByDescending(g => g.From).First(g => Math.Round(sc) >= g.From).Letter;
+        var under = new Dictionary<string, Spot>();
+        var rows = Rows(b.Spots.Where(s => s.Stop is null).Select(s => (S: s, Sc: Part(s, _ => true))), under);
+        var places = new Dictionary<string, Place>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var s = rows[i].S;
+            places[s.Id] = new(i + 1, rows.Count, Math.Round(rows[i].Sc), Letter(rows[i].Sc), Math.Round(Part(s, Pot)), Math.Round(Part(s, k => !Pot(k))), null);
+        }
+        foreach (var (id, top) in under) if (places.TryGetValue(top.Id, out var p)) places[id] = p with { Under = top.Id };
+        return places;
+    }
+
     public static object List(Book b, Table t, string? family, string? land, string? q, int take, string? by = null)
     {
         var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
@@ -334,19 +377,8 @@ public static class Grading
         string Letter(double s) => t.Grades.OrderByDescending(g => g.From).First(g => Math.Round(s) >= g.From).Letter;
         q = q?.Trim();
 
-        // one place, one row: records of the same metal family within 500 m sit under the best of them
-        var grid = new Dictionary<(string, int, int), List<(Spot S, int[] More)>>(); var rows = new List<(Spot S, double Sc, int[] More)>();
-        foreach (var (s, sc) in b.Spots.Where(s => (string.IsNullOrEmpty(family) || s.Family == family) && (land == "stopped") == (s.Stop is not null) && (land != "grades" || s.Report is not null)).Select(s => (S: s, Sc: Part(s, sortBy)))
-                     .OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal))
-        {
-            int cx = (int)Math.Floor(s.Lon * 100), cy = (int)Math.Floor(s.Lat * 100);
-            var into = (from i in new[] { -1, 0, 1 } from j in new[] { -1, 0, 1 } from o in grid.GetValueOrDefault((s.Family, cx + i, cy + j)) ?? [] where Km(s.Lat, s.Lon, o.S.Lat, o.S.Lon) <= .5 select o.More).FirstOrDefault();
-            if (into is not null) { into[0]++; continue; }
-            var more = new int[1]; rows.Add((s, sc, more));
-            if (!grid.TryGetValue((s.Family, cx, cy), out var cell)) grid[(s.Family, cx, cy)] = cell = [];
-            cell.Add((s, more));
-        }
-        var ranked = rows.Select((r, i) => (r.S, r.Sc, r.More, Rank: i + 1)).ToList();
+        var ranked = Rows(b.Spots.Where(s => (string.IsNullOrEmpty(family) || s.Family == family) && (land == "stopped") == (s.Stop is not null) && (land != "grades" || s.Report is not null)).Select(s => (S: s, Sc: Part(s, sortBy))), null)
+            .Select((r, i) => (r.S, r.Sc, r.More, Rank: i + 1)).ToList();
         var hit = ranked.Where(r => (land is not ("held" or "open" or "private" or "closed") || r.S.Land == land || land == "closed" && r.S.Land == "unchecked")
             && (string.IsNullOrEmpty(q) || new[] { r.S.Name, r.S.Township, r.S.District, r.S.Holder, r.S.Id }.Any(x => x?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
         // look-back: as of LookYear, did Potential put the later discoveries near the top?

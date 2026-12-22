@@ -1,0 +1,251 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
+using OreBrain.Data;
+
+namespace OreBrain.Services;
+
+/// <summary>
+/// "Rank my property" (FIRST DRAFT, 2026-12-22, Graham): type claim numbers (or LEA- / PAT- / MLO- numbers) or a lat/long, get an evaluation report of that
+/// ground from what is already in our tables, with every line's source. No AI and no cost per report. GET /api/rank?q=…&amp;r=km (page: /map/rank).
+/// - Ground: the pieces' outlines from MLAS (asked live), or a circle of r km (default 1) round the point. Who holds it is asked live too (people never named).
+/// - The rating is the best-graded mineral record on the ground (else within 1 km) on the grading table (Services/Grading.cs): its letter and its place
+///   among every graded record in Ontario. Only the result and its reasons in words go out, never the weights (the method is Admin only).
+/// - The heat map (Services/Prospect.cs) is added where the run reaches (today the Kirkland Lake–Larder Lake belt only).
+/// - Report facts come from PropertyFacts.ReportsAsync, so the property card's rules hold (test readings only in Development, held reports never).
+/// Public data only: a client's own documents are never used here, so the report is the same whichever highlight set is on.
+/// </summary>
+public static partial class RankProperty
+{
+    const double NearKm = 1, AroundKm = 5, HoleNearKm = 1, MaxKm = 5;
+    const int MaxPieces = 60;
+
+    [GeneratedRegex(@"^\s*(-?\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\s]\s*(-?\d{2,3}(?:\.\d+)?)\s*°?\s*([EW])?\s*$", RegexOptions.IgnoreCase)] private static partial Regex LatLon();
+    [GeneratedRegex(@"\b(?:(LEA|PAT|MLO)[\s\-]?)?(\d{3,8})\b", RegexOptions.IgnoreCase)] private static partial Regex Tenure();
+
+    /// <summary>"48.15, -80.03", "48.15 N 80.03 W" or "48.15 80.03" (Ontario is west, so a plain longitude is taken as west).</summary>
+    internal static (double Lat, double Lon)? ParsePoint(string q)
+    {
+        if (LatLon().Match(q) is not { Success: true } m) return null;
+        double a = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), o = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+        if (m.Groups[2].Value.Equals("S", StringComparison.OrdinalIgnoreCase)) a = -a;
+        if (m.Groups[4].Value.Equals("E", StringComparison.OrdinalIgnoreCase)) o = Math.Abs(o); else o = -Math.Abs(o);
+        return a is >= 41.5 and <= 57 && o is >= -95.5 and <= -74 ? (a, o) : null;
+    }
+
+    internal static List<string> ParseIds(string q) => Tenure().Matches(q)
+        .Select(m => m.Groups[1].Success ? $"{m.Groups[1].Value.ToUpperInvariant()}-{m.Groups[2].Value}" : m.Groups[2].Value)
+        .Distinct().Take(MaxPieces).ToList();
+
+    static readonly GeometryFactory Gf = NetTopologySuite.NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
+
+    static Geometry Circle(double lat, double lon, double km)
+    {
+        double dy = km / 111.2, dx = km / (111.32 * Math.Cos(lat * Math.PI / 180));
+        var pts = Enumerable.Range(0, 65).Select(i => i == 64 ? 0 : i).Select(i => new Coordinate(lon + dx * Math.Cos(i * Math.PI / 32), lat + dy * Math.Sin(i * Math.PI / 32))).ToArray();
+        return Mlas.Geographic(Gf.CreatePolygon(pts));
+    }
+
+    /// <summary>For Leaflet: each polygon a list of rings, each ring [lat, lon] pairs (5 decimals, about 1 m).</summary>
+    static double[][][][] Rings(Geometry g) => Enumerable.Range(0, g.NumGeometries).Select(i => g.GetGeometryN(i)).OfType<Polygon>()
+        .Select(p => new[] { p.Shell }.Concat(p.Holes).Select(r => r.Coordinates.Select(c => new[] { Math.Round(c.Y, 5), Math.Round(c.X, 5) }).ToArray()).ToArray()).ToArray();
+
+    static double Ha(Geometry g) => g.Area * 110.57 * 111.32 * Math.Cos(g.EnvelopeInternal.Centre.Y * Math.PI / 180) * 100;
+    static double Km(Geometry ground, double lat, double lon) { var p = Gf.CreatePoint(new Coordinate(lon, lat)); return ground.Contains(p) ? 0 : Mlas.Km(ground, p); }
+    static Envelope Grow(Envelope e, double km)
+    {
+        var c = e.Copy(); c.ExpandBy(km / (111.32 * Math.Cos(e.Centre.Y * Math.PI / 180)), km / 111.2); return c;
+    }
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/api/rank", async (string? q, double? r, AppDbContext db, IWebHostEnvironment env, HttpContext h, CancellationToken ct) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            q = (q ?? "").Trim();
+            if (q.Length is 0 or > 600) return Results.BadRequest(new { error = "Type one or more claim numbers, or a latitude and longitude." });
+            try { return Results.Json(await BuildAsync(q, Math.Clamp(r ?? 1, 0.25, MaxKm), db, env, app.Logger, ct)); }
+            catch (BadInput e) { return Results.BadRequest(new { error = e.Message }); }
+            catch (Exception e) when (e is HttpRequestException || e is InvalidOperationException && e.Message.StartsWith("MLAS")) { app.Logger.LogWarning(e, "Rank my property: MLAS"); return Results.Json(new { error = "The province's claims service (MLAS) didn't answer. Try again in a minute." }, statusCode: 502); }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { error = "The province's claims service (MLAS) took too long. Try again in a minute." }, statusCode: 504); }
+        }).RequireAuthorization("DataRoom");
+    }
+
+    sealed class BadInput(string m) : Exception(m);
+
+    static async Task<object> BuildAsync(string q, double radiusKm, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct)
+    {
+        // ---------- the ground ----------
+        Geometry ground; string asked; List<string> missing = []; List<Holders.Live> pieces;
+        if (ParsePoint(q) is { } pt)
+        {
+            ground = Circle(pt.Lat, pt.Lon, radiusKm);
+            asked = $"{radiusKm.ToString("0.##", CultureInfo.InvariantCulture)} km round {pt.Lat:0.00000}, {pt.Lon:0.00000}";
+            // what is held at the point itself, and how much of the circle is held at all
+            pieces = (await Holders.PiecesAsync("1=1", ground.EnvelopeInternal, true, ct, env)).Where(p => p.G is null || p.G.Intersects(ground)).ToList();
+        }
+        else
+        {
+            var ids = ParseIds(q);
+            if (ids.Count == 0) throw new BadInput("That isn't a claim number or a latitude and longitude. Examples: 123456, LEA-108929, or 48.15, -80.03.");
+            pieces = await Holders.PiecesAsync("TENURE_NUMBER_ID IN (" + string.Join(",", ids.Select(i => $"'{i}'")) + ")", null, true, ct, env);
+            missing = ids.Where(i => !pieces.Any(p => p.Id.Equals(i, StringComparison.OrdinalIgnoreCase))).ToList();
+            var shapes = pieces.Where(p => p.G is { IsEmpty: false }).Select(p => p.G!.IsValid ? p.G! : p.G!.Buffer(0)).ToList();
+            if (shapes.Count == 0) throw new BadInput(missing.Count == 1 ? $"MLAS has no claim, lease, patent or licence numbered {missing[0]} today. It may have lapsed or been typed wrong."
+                : $"MLAS has none of these numbers today: {string.Join(", ", missing)}.");
+            ground = Mlas.Geographic(NetTopologySuite.Operation.Union.UnaryUnionOp.Union(shapes));
+            asked = pieces.Count == 1 ? $"{pieces[0].Kind} {pieces[0].Id}" : $"{pieces.Count} pieces of tenure";
+            if (ground.EnvelopeInternal.Width > 0.6 || ground.EnvelopeInternal.Height > 0.4)
+                throw new BadInput("These pieces are too far apart for one report (more than about 40 km). Rank them in separate groups.");
+        }
+        var box = ground.EnvelopeInternal; var centre = box.Centre;
+        var ha = Ha(ground);
+
+        // ---------- place ----------
+        var town = (await Mlas.QueryAsync(14, "MNDM_NAME", "1=1", new Envelope(centre.X - 1e-5, centre.X + 1e-5, centre.Y - 1e-5, centre.Y + 1e-5), false, ct))
+            .Select(t => Mlas.Title(Mlas.Str(t.Attr, "MNDM_NAME"))).FirstOrDefault();
+
+        // ---------- mineral records (MDI) within 5 km, with their place on the grading table ----------
+        var around = Grow(box, AroundKm);
+        var mdi = (await db.MdiOccurrences.AsNoTracking().Where(m => m.Lat >= around.MinY && m.Lat <= around.MaxY && m.Lon >= around.MinX && m.Lon <= around.MaxX)
+                .Select(m => new { m.MdiId, m.Name, m.Status, m.Class, m.Primary, m.Secondary, m.District, m.Township, m.Lat, m.Lon, m.InfoLink }).ToListAsync(ct))
+            .Select(m => (M: m, Km: Km(ground, m.Lat, m.Lon))).Where(x => x.Km <= AroundKm).OrderBy(x => x.Km).ToList();
+        var book = await Grading.LoadAsync(env);
+        var places = book is null ? null : Grading.Places(book, Grading.Current(env).Table);
+        var spots = book?.Spots.ToDictionary(s => s.Id) ?? [];
+        object Rec((dynamic M, double Km) x)
+        {
+            string id = x.M.MdiId;
+            var p = places?.GetValueOrDefault(id); var s = spots.GetValueOrDefault(id);
+            return new
+            {
+                id, name = (string?)x.M.Name, status = (string?)x.M.Status, kind = (string?)x.M.Class, primary = (string?)x.M.Primary, secondary = (string?)x.M.Secondary,
+                lat = (double)x.M.Lat, lon = (double)x.M.Lon, link = (string?)x.M.InfoLink, km = Math.Round(x.Km, 2), on = x.Km == 0,
+                grade = p?.Grade, score = p?.Score, potential = p?.Potential, practical = p?.Practical, rank = p?.Rank, of = p?.Of, under = p?.Under,
+                stop = s?.Stop, family = s?.Family, why = s is null ? null : s.Why.Where((w, i) => s.V[i] >= 0 && !string.IsNullOrWhiteSpace(w)).ToArray(),
+                report = s?.Report, page = s?.Page,
+            };
+        }
+        var records = mdi.Select(x => Rec(x)).ToList();
+        var district = mdi.Select(x => x.M.District).FirstOrDefault(d => !string.IsNullOrEmpty(d));
+
+        // the rating: the best place among graded records on the ground, else within 1 km
+        var graded = mdi.Where(x => places?.ContainsKey(x.M.MdiId) == true).Select(x => (x, P: places![x.M.MdiId])).ToList();
+        var lead = graded.Where(g => g.x.Km == 0).OrderBy(g => g.P.Rank).FirstOrDefault();
+        var basis = "on";
+        if (lead.P is null) { lead = graded.Where(g => g.x.Km <= NearKm).OrderBy(g => g.P.Rank).FirstOrDefault(); basis = "near"; }
+        object? rating = lead.P is null ? null : new
+        {
+            basis, grade = lead.P.Grade, score = lead.P.Score, potential = lead.P.Potential, practical = lead.P.Practical, rank = lead.P.Rank, of = lead.P.Of,
+            top = Math.Max(0.1, Math.Round(100.0 * lead.P.Rank / lead.P.Of, 1)), record = Rec(lead.x), built = book!.BuiltUtc,
+        };
+
+        // ---------- bedrock and faults ----------
+        var rocks = (await db.OgsBedrocks.AsNoTracking().Where(b => b.Shape != null && b.Shape.Intersects(ground))
+                .Select(b => new { b.RockType, b.UnitName, b.Eon, b.Group, A = b.Shape!.Intersection(ground).Area }).ToListAsync(ct));
+        var rockArea = rocks.Sum(x => x.A);
+        var rockRows = rocks.GroupBy(x => (x.Group, Lead: (x.RockType ?? "").Split([',', ';', ':'])[0].Trim())).Select(g => new
+        {
+            group = g.Key.Group, name = Prospect.RockNames.GetValueOrDefault(g.Key.Group, g.Key.Group), rock = g.Key.Lead, eon = g.First().Eon,
+            pct = rockArea <= 0 ? 0 : Math.Round(100 * g.Sum(x => x.A) / rockArea, 1),
+        }).Where(x => x.pct >= 0.5).OrderByDescending(x => x.pct).Take(8).ToList();
+        var faults = await db.OgsFaults.AsNoTracking().Where(f => f.Shape != null && f.Shape.IsWithinDistance(ground, 5000))
+            .Select(f => new { f.Feature, f.Type, f.Label, M = f.Shape!.Distance(ground) }).ToListAsync(ct);
+        var nearestFault = faults.OrderBy(f => f.M).FirstOrDefault();
+
+        // ---------- drill holes on the ground and within 1 km ----------
+        var hb = Grow(box, HoleNearKm);
+        var holes = (await db.DrillHoles.AsNoTracking().Where(d => d.Lat >= hb.MinY && d.Lat <= hb.MaxY && d.Lon >= hb.MinX && d.Lon <= hb.MaxX)
+                .Select(d => new { d.Id, d.Lat, d.Lon, d.Year, d.LengthM, d.Company, d.Elements, d.TechId, d.CompanyHoleId }).ToListAsync(ct))
+            .Select(d => (D: d, Km: Km(ground, d.Lat, d.Lon))).Where(x => x.Km <= HoleNearKm).ToList();
+        object HoleSum(IEnumerable<dynamic> hs)
+        {
+            var l = hs.ToList();
+            return new
+            {
+                count = l.Count, first = l.Select(d => (int?)d.Year).Min(), last = l.Select(d => (int?)d.Year).Max(),
+                metres = Math.Round(l.Sum(d => (double?)d.LengthM ?? 0)), deepest = l.Select(d => (double?)d.LengthM).Max() is { } dd ? Math.Round(dd) : (double?)null,
+                since2000 = l.Count(d => (int?)d.Year >= 2000),
+                firms = l.Select(d => PublicGeo.Firms((string?)d.Company)).Where(f => f is not null).GroupBy(f => f!).OrderByDescending(g => g.Count()).Take(4).Select(g => new { name = g.Key, holes = g.Count() }),
+                metals = l.SelectMany(d => ((string?)d.Elements ?? "").Split([',', ';', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .GroupBy(e => e, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(6).Select(g => new { name = g.Key, holes = g.Count() }),
+            };
+        }
+        var onHoles = holes.Where(x => x.Km == 0).Select(x => (dynamic)x.D);
+        var nearHoles = holes.Where(x => x.Km > 0).Select(x => (dynamic)x.D);
+        var holeDots = holes.OrderBy(x => x.Km).Take(800).Select(x => new[] { Math.Round(x.D.Lat, 5), Math.Round(x.D.Lon, 5), x.Km == 0 ? 1 : 0 });
+
+        // ---------- assessment work filed on it ----------
+        var files = await db.AssessmentFiles.AsNoTracking().Where(a => a.Shape != null && a.Shape.Intersects(ground))
+            .Select(a => new { a.TechId, a.YearFrom, a.YearTo, a.WorkGroup, a.WorkType, a.PerformedFor, a.InfoLink, Read = db.SourceDocs.Any(d => d.TechId == a.TechId) }).ToListAsync(ct);
+        var decades = files.Select(f => f.YearTo ?? f.YearFrom).Where(y => y is not null).GroupBy(y => y!.Value / 10 * 10).OrderBy(g => g.Key).Select(g => new { decade = g.Key, files = g.Count() });
+        var work = files.SelectMany(f => (f.WorkGroup ?? "").Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .GroupBy(w => w, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(8).Select(g => new { name = g.Key, files = g.Count() });
+        var recent = files.OrderByDescending(f => f.YearTo ?? f.YearFrom ?? 0).Take(8)
+            .Select(f => new { id = f.TechId, year = f.YearTo ?? f.YearFrom, work = f.WorkGroup ?? f.WorkType, forWho = PublicGeo.Firms(f.PerformedFor), link = f.InfoLink, read = f.Read });
+
+        // ---------- what was read from those reports (the property card's rules) ----------
+        var read = await PropertyFacts.ReportsAsync(ground, db, env, log);
+
+        // ---------- heat map, where the current run reaches ----------
+        object? heat = null;
+        if (await db.ProspectRuns.AsNoTracking().Where(x => x.Current).OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct) is { } run
+            && box.MaxX >= run.West && box.MinX <= run.East && box.MaxY >= run.South && box.MinY <= run.North)
+        {
+            var half = run.CellM / 2000.0;   // a cell counts when its centre is on the ground, or within half a cell of it for small ground
+            var gb = Grow(box, half);
+            var cells = (await db.ProspectCells.AsNoTracking().Where(c => c.RunId == run.Id && c.Lat >= gb.MinY && c.Lat <= gb.MaxY && c.Lon >= gb.MinX && c.Lon <= gb.MaxX)
+                .Select(c => new { c.Lat, c.Lon, c.Pct, c.Why }).ToListAsync(ct)).Where(c => Km(ground, c.Lat, c.Lon) <= (ha < 50 ? half : 0)).ToList();
+            if (cells.Count > 0)
+            {
+                var best = cells.MaxBy(c => c.Pct)!;
+                heat = new
+                {
+                    area = run.Area, cellM = run.CellM, cells = cells.Count, best = Math.Round(best.Pct, 1), mean = Math.Round(cells.Average(c => c.Pct), 1),
+                    top10 = Math.Round(100.0 * cells.Count(c => c.Pct >= 90) / cells.Count), top1 = cells.Count(c => c.Pct >= 99),
+                    why = JsonDocument.Parse(best.Why).RootElement, deposits = run.Deposits, check = run.Check, built = run.CreatedUtc,
+                };
+            }
+            else heat = new { area = run.Area, cells = 0 };
+        }
+
+        // ---------- plain points for and against (facts only, each from a section below) ----------
+        var plus = new List<string>(); var minus = new List<string>();
+        var onRecs = mdi.Where(x => x.Km == 0).ToList();
+        var known = onRecs.Where(x => x.M.Status is "Past Producing Mine" or "Past Producing Mine With Reserves" or "Deposit" or "Developed Prospect" or "Developed Prospect With Reserves").ToList();
+        if (known.Count > 0) plus.Add($"{known.Count} past mine{(known.Count == 1 ? "" : "s")} or deposit{(known.Count == 1 ? "" : "s")} on the ground ({string.Join(", ", known.Take(3).Select(k => k.M.Name))})");
+        else if (onRecs.Count > 0) plus.Add($"{onRecs.Count} recorded mineral showing{(onRecs.Count == 1 ? "" : "s")} on the ground");
+        var campNear = mdi.Count(x => x.Km is > 0 and <= AroundKm && (x.M.Status ?? "").Contains("Producing"));
+        if (campNear > 0) plus.Add($"{campNear} past or present mine{(campNear == 1 ? "" : "s")} within {AroundKm:0} km");
+        if (mdi.Count(x => x.Km <= 2) == 0) minus.Add("No recorded mineral showing within 2 km");
+        if (nearestFault is not null && nearestFault.M <= 500) plus.Add(nearestFault.M == 0 ? "A mapped fault crosses the ground" : $"A mapped fault {nearestFault.M:0} m away");
+        else if (nearestFault is null) minus.Add("No mapped fault within 5 km");
+        var green = rockRows.Where(x => x.group is "maficvolc" or "ultramafic" or "ironfm" or "felsicvolc").Sum(x => x.pct);
+        if (green >= 25) plus.Add($"{green:0}% of the ground is volcanic or iron-formation rock (greenstone belt)");
+        if (rockRows.Where(x => x.group is "granitic" or "gneiss" or "paleozoic" or "cobalt").Sum(x => x.pct) >= 75) minus.Add("Mostly granite, gneiss or younger cover rock, which hosts less of Ontario's metal");
+        var hc = holes.Count(x => x.Km == 0);
+        if (hc == 0 && onRecs.Count > 0) plus.Add("Showings on the ground but no drill hole on the public record there");
+        else if (hc == 0) minus.Add("No drill hole on the public record on the ground");
+        if (hc > 0 && ha > 0 && hc / (ha / 100) > 40) minus.Add($"Heavily drilled already ({hc:N0} holes, about {hc / (ha / 100):0} per km²)");
+        if (heat is not null && CellCount(heat) > 0) { var b = (double)((dynamic)heat).best; if (b >= 90) plus.Add($"Heat map: best square in the top {Math.Max(0.1, 100 - b):0.#}% of its belt"); else if (b < 50) minus.Add("Heat map: below the middle of its belt"); }
+        static int CellCount(object o) => (int)((dynamic)o).cells;
+
+        return new
+        {
+            asked, query = q, radiusKm = ParsePoint(q) is null ? (double?)null : radiusKm, ha = Math.Round(ha, 1), lat = Math.Round(centre.Y, 5), lon = Math.Round(centre.X, 5),
+            bbox = new[] { box.MinX, box.MinY, box.MaxX, box.MaxY }, outline = Rings(ground),
+            township = town, district, missing, test = env.IsDevelopment(), made = DateTime.UtcNow,
+            tenure = new { read = DateTime.UtcNow, pieces = pieces.Take(400).Select(p => p.Row), count = pieces.Count, outlines = pieces.Where(p => p.G is not null).Take(400).Select(p => new { p.Id, g = Rings(p.G!) }) },
+            rating, plus, minus,
+            records = new { on = records.Count(r => ((dynamic)r).on), list = records.Take(60), count = records.Count, graded = book?.BuiltUtc },
+            geology = new { rocks = rockRows, fault = nearestFault is null ? null : new { m = Math.Round(nearestFault.M), feature = nearestFault.Feature, type = nearestFault.Type, label = nearestFault.Label }, faults = faults.Count(f => f.M == 0) },
+            drilling = new { on = HoleSum(onHoles), near = HoleSum(nearHoles), dots = holeDots },
+            work = new { files = files.Count, readCount = files.Count(f => f.Read), decades, kinds = work, recent },
+            read,
+            heat,
+            sources = await db.GeoSources.AsNoTracking().Select(s => new { s.Key, s.Name, s.Publisher, s.RetrievedUtc, s.Url }).ToListAsync(ct),
+        };
+    }
+}

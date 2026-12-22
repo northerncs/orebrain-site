@@ -1,0 +1,29 @@
+@page "/map/rank"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@{
+    // "Rank my property" (FIRST DRAFT, 2026-12-22): claim numbers or a lat/long in, an evaluation report out, from public data already in our tables.
+    // Data: Services/RankProperty.cs (/api/rank). Drawing: wwwroot/assets/ob-rank.js. ?q=…&r=km opens a report straight away, so a report is a link.
+    ViewData["Title"] = "Rank my property – Ore Brain";
+}
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
+}
+<div class="wrap rk">
+  <form id="rk-form" class="rk-ask" autocomplete="off">
+    <h1>Rank my property</h1>
+    <p class="muted">Type one or more claim numbers (leases as LEA-108929, patents as PAT-…) or a latitude and longitude. The report is built from Ontario's public records
+      already in Ore Brain, each line with its source. <span class="rk-draft">FIRST DRAFT</span></p>
+    <div class="rk-row">
+      <input id="rk-q" name="q" placeholder="e.g. 4281035, 4281036  or  48.1535, -79.9721" aria-label="Claim numbers or latitude, longitude" required>
+      <label class="rk-r">Around a point <select id="rk-r" name="r"><option value="0.5">0.5 km</option><option value="1" selected>1 km</option><option value="2">2 km</option><option value="5">5 km</option></select></label>
+      <button class="btn gold" type="submit">Make the report</button>
+    </div>
+  </form>
+  <div id="rk-out" aria-live="polite"></div>
+</div>
+@section Scripts {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-facts.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-rank.js" asp-append-version="true"></script>
+}
