@@ -97,7 +97,7 @@
     var roads = new THREE.Mesh(rgeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
     roads.visible = false; roads.renderOrder = 1; world.add(roads);
     (function () {
-      var box = $('l-roads');
+      var box = $('l-roads'); if (!box) return;   // a page built before the tick existed
       box.onchange = function () { roads.visible = box.checked && !!roads.material.map; draw(); };
       function unutm(E, N) {   // back from UTM to lat/lon: a few Newton steps on utm(), from the middle of the box
         var lat = (S.box[1] + S.box[3]) / 2, lon = (S.box[0] + S.box[2]) / 2, h = 1e-4;
