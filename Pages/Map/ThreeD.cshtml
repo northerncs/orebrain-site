@@ -83,6 +83,10 @@ else
       <h3>Height <span id="ob3-vex-n">×3</span></h3>
       <input type="range" id="ob3-vex" min="1" max="6" step="0.5" value="3" aria-label="Height exaggeration">
       <p class="fine">Heights and hole depths are stretched by this much so the shape shows. ×1 is true to life.</p>
+      <h3>Section</h3>
+      <div style="display:flex;gap:6px"><button type="button" id="ob3-cut" style="flex:1;font:inherit;padding:6px">Cut a section</button>
+      <select id="ob3-slab" aria-label="Slice width" style="width:auto"><option value="100">100 m wide</option><option value="250" selected>250 m wide</option><option value="500">500 m wide</option><option value="1000">1 km wide</option></select></div>
+      <p class="fine" id="ob3-cut-note">Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
       <p class="fine">Drag to turn, scroll to zoom, right-drag to move. Click a drill hole or a mine for its record.</p>
       <p class="fine" id="ob3-src"></p>
     </aside>

@@ -180,14 +180,14 @@
     $('ob3-holes-n').textContent = '(' + S.holesTotal.toLocaleString() + ')';
 
     // ---- mines and showings, names on the mines and deposits
-    var mdiG = new THREE.Group(), mdiPos = [], mdiRec = [], labels = []; world.add(mdiG);
+    var mdiG = new THREE.Group(), mdiPos = [], mdiRec = [], labels = [], cutLabels = []; world.add(mdiG);
     function label(text) {
       var cv = document.createElement('canvas'), x = cv.getContext('2d'), font = '600 26px system-ui,sans-serif'; x.font = font; cv.width = Math.ceil(x.measureText(text).width) + 18; cv.height = 38;
       x.font = font; x.fillStyle = 'rgba(22,35,47,.82)'; x.fillRect(0, 0, cv.width, 38); x.fillStyle = '#fff'; x.fillText(text, 9, 28);
       var t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter;
       var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false })); s.center.set(.5, -.35); s.userData.w = cv.width / 38; s.renderOrder = 12; return s;
     }
-    function sizeLabels() { labels.forEach(function (s) { s.scale.set(.024 * s.userData.w, .024 / VEX, 1); }); }   // (undo the height stretch)
+    function sizeLabels() { labels.concat(cutLabels).forEach(function (s) { s.scale.set(.024 * s.userData.w, .024 / VEX, 1); }); }   // (undo the height stretch)
 
     // ---- camera, drawing only when something moved
     var queued = false;
@@ -333,11 +333,11 @@
       var b = canvas.getBoundingClientRect(), mx = ev.clientX - b.left, my = ev.clientY - b.top, best = null, v = new THREE.Vector3();
       function px(a, n) { v.set(a[n], a[n + 1] * VEX, a[n + 2]).project(camera); return v.z > 1 ? null : [(v.x + 1) / 2 * b.width, (1 - v.y) / 2 * b.height]; }
       function offer(dd, reach, what) { if (dd <= reach && (!best || dd < best.dd)) best = { dd: dd, what: what }; }
-      if (mdiG.visible) mdiRec.forEach(function (m, n) { var s = px(mdiPos, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 9, { mdi: m }); });
+      if (mdiG.visible) mdiRec.forEach(function (m, n) { if (!kept(mdiPos, n * 3)) return; var s = px(mdiPos, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 9, { mdi: m }); });
       if (holesG.visible) {
-        colHole.forEach(function (h, n) { var s = px(col, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 7, { hole: h }); });
+        colHole.forEach(function (h, n) { if (!kept(col, n * 3)) return; var s = px(col, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 7, { hole: h }); });
         segHole.forEach(function (h, n) {   // the nearest place on the hole's line
-          var s = px(seg, n * 6), e = px(seg, n * 6 + 3); if (!s || !e) return;
+          if (!kept(seg, n * 6) && !kept(seg, n * 6 + 3)) return; var s = px(seg, n * 6), e = px(seg, n * 6 + 3); if (!s || !e) return;
           var bx = e[0] - s[0], by = e[1] - s[1], t = Math.max(0, Math.min(1, ((mx - s[0]) * bx + (my - s[1]) * by) / (bx * bx + by * by || 1))); offer(Math.hypot(s[0] + bx * t - mx, s[1] + by * t - my) + 1, 5, { hole: h });
         });
       }
@@ -348,6 +348,7 @@
     canvas.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', function (e) {
       if (!downAt || e.button || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+      if (cut.pick) { pickCut(e); return; }
       var w = hit(e); card.sc = null; if (!w) { heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
       if (heat && heat.at) { heat.at = null; paint(); }
       if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h); }); return; }   // the card: wwwroot/assets/ob-showing.js
@@ -360,8 +361,89 @@
           '<p>' + [d.techId ? '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(d.techId) + '.html" data-report="' + esc(d.techId) + '" target="_blank" rel="noopener">Read report ' + esc(d.techId) + '</a>' : '', link(d.infoLink, 'Drill-hole record')].filter(Boolean).join(' · ') + '</p>');
       }).catch(function () { show('That record didn\'t load. Click the hole to try again.'); });
     });
+    // ---- a vertical section: two clicks on the ground; then only a slice that wide is kept, seen from the side, with the ground line and a height grid
+    var cut = { pick: null, ab: null }, cutG = new THREE.Group(); world.add(cutG);
+    function kept(a, n) {   // is this point inside the slice (always, when there is none)
+      if (!cut.ab) return true; var x = a[n] - cut.a[0], z = a[n + 2] - cut.a[1], along = x * cut.u[0] + z * cut.u[1], off = x * cut.n[0] + z * cut.n[1];
+      return along >= -1 && along <= cut.L + 1 && Math.abs(off) <= cut.half + 1;
+    }
+    function groundHit(ev) {
+      var b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), camera);
+      var h = ray.intersectObject(ground)[0]; return h ? [h.point.x, h.point.z] : null;
+    }
+    function clearG() { while (cutG.children.length) { var o = cutG.children.pop(); if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } cutLabels = []; }
+    function cutNote(t) { $('ob3-cut-note').innerHTML = t; }
+    function pickCut(ev) {
+      var q = groundHit(ev); if (!q) return;
+      cut.pick.push(q);
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([q[0], (at(q[0], q[1]) || 0) + 1, q[1]], 3));
+      var m = new THREE.Points(g, new THREE.PointsMaterial(dot(11, '#fff', true, '#00b7ff'))); m.renderOrder = 14; cutG.add(m); draw();
+      if (cut.pick.length < 2) { cutNote('Now click the other end.'); return; }
+      var a = cut.pick[0], b = cut.pick[1]; cut.pick = null; canvas.style.cursor = '';
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 100) { clearG(); cutNote('The two points were less than 100 m apart. Press <b>Cut a section</b> to try again.'); $('ob3-cut').textContent = 'Cut a section'; draw(); return; }
+      makeCut(a, b, true);
+    }
+    var COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+    function makeCut(a, b, aim) {
+      clearG();
+      if (aim && VEX !== 1) { $('ob3-vex').value = 1; VEX = 1; world.scale.y = 1; $('ob3-vex-n').textContent = '×1'; sizeLabels(); }   // a section opens true to scale
+      var L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]], half = +$('ob3-slab').value / 2;
+      var cp = camera.position, s = (cp.x - a[0]) * n[0] + (cp.z - a[1]) * n[1] >= 0 ? 1 : -1;   // look from the side the camera is on
+      cut.ab = [a, b]; cut.a = a; cut.u = u; cut.n = n; cut.L = L; cut.half = half;
+      function P(nx, nz, c) { return new THREE.Plane(new THREE.Vector3(nx, 0, nz), c); }
+      var na = n[0] * a[0] + n[1] * a[1], ua = u[0] * a[0] + u[1] * a[1];
+      renderer.clippingPlanes = [P(n[0], n[1], half - na), P(-n[0], -n[1], half + na), P(u[0], u[1], 5 - ua), P(-u[0], -u[1], ua + L + 5)];
+      // the ground along the line, and how deep the holes in the slice go
+      var steps = Math.max(2, Math.ceil(L / Math.max(CELL, L / 600))), prof = [], top = -1e9, low = 1e9, j;
+      for (j = 0; j <= steps; j++) { var x = a[0] + u[0] * L * j / steps, z = a[1] + u[1] * L * j / steps, y = at(x, z); if (y == null) y = 0; prof.push([L * j / steps, x, z, y]); top = Math.max(top, y); low = Math.min(low, y); }
+      var deep = low - Math.max(100, L * .15);   // some earth under the ground even with no holes
+      for (j = 0; j < seg.length; j += 3) if (kept(seg, j)) deep = Math.min(deep, seg[j + 1]);
+      var span = Math.max(top - deep, 50), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].filter(function (v) { return span / v <= 8; })[0] || 1000;
+      var bottom = Math.floor((deep + base - step * .3) / step) * step - base;   // grid lines sit on round heights above sea level
+      var back = -s * half * .96;   // the earth fill sits at the far edge of the slice, so holes are in front of it
+      function at3(d, off) { return [a[0] + u[0] * d + n[0] * off, a[1] + u[1] * d + n[1] * off]; }
+      var fill = [], line = [], grid = [];
+      for (j = 0; j < steps; j++) {
+        var p0 = prof[j], p1 = prof[j + 1], q0 = at3(p0[0], back), q1 = at3(p1[0], back);
+        fill.push(q0[0], bottom, q0[1], q1[0], bottom, q1[1], q1[0], p1[3], q1[1], q0[0], bottom, q0[1], q1[0], p1[3], q1[1], q0[0], p0[3], q0[1]);
+        line.push(p0[1], p0[3] + 1, p0[2], p1[1], p1[3] + 1, p1[2]);
+      }
+      var g1 = new THREE.BufferGeometry(); g1.setAttribute('position', new THREE.Float32BufferAttribute(fill, 3));
+      cutG.add(new THREE.Mesh(g1, new THREE.MeshBasicMaterial({ color: 0x5a4632, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false })));
+      var g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+      var gl = new THREE.LineSegments(g2, new THREE.LineBasicMaterial({ color: 0xffffff })); gl.renderOrder = 8; cutG.add(gl);
+      function lab(t, x, y, z) { var sp = label(t); sp.position.set(x, y, z); sp.center.set(-.08, .5); cutLabels.push(sp); cutG.add(sp); return sp; }
+      for (var e = bottom; e <= top + step * .01; e += step) {   // a line every step, only under the ground
+        for (j = 0; j < steps; j++) if (prof[j][3] > e && prof[j + 1][3] > e) { var r0 = at3(prof[j][0], back * .99), r1 = at3(prof[j + 1][0], back * .99); grid.push(r0[0], e, r0[1], r1[0], e, r1[1]); }
+        var la = at3(0, back); lab(Math.round(e + base) + ' m', la[0], e, la[1]);
+      }
+      for (var d = 0; d <= L + 1; d += step * (L / step > 12 ? Math.ceil(L / step / 12) : 1)) { var pg = prof[Math.round(d / L * steps)], r = at3(d, back * .99); grid.push(r[0], bottom, r[1], r[0], pg[3], r[1]); }
+      var g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
+      cutG.add(new THREE.LineSegments(g3, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, depthWrite: false })));
+      var ea = lab('A', a[0], prof[0][3], a[1]), eb = lab('B', b[0], prof[steps][3], b[1]); ea.center.set(0, -.35); eb.center.set(1, -.35);
+      sizeLabels();
+      var look = Math.atan2(-s * n[0], s * n[1]) * 180 / Math.PI;   // the way the camera faces, as a bearing (scene x = east, z = south)
+      var face = COMPASS[Math.round(((look % 360) + 360) % 360 / 45) % 8];
+      cutNote('<b>Section A–B</b>, ' + (L >= 1000 ? (L / 1000).toFixed(1) + ' km' : Math.round(L) + ' m') + ' long, looking ' + face + '. Holes, mines and ground within ' + Math.round(half) + ' m of the line. Heights are metres above sea level' + (VEX > 1 ? ', stretched ×' + VEX + ' (the slider)' : ', true to scale') + '.');
+      $('ob3-cut').textContent = 'Turn the section off';
+      if (aim) {
+        var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], my = (top + bottom) / 2 * VEX, t = Math.tan(camera.fov * Math.PI / 360);
+        var far = Math.max(L * 1.15 / 2 / (t * camera.aspect), (top - bottom) * VEX * 1.25 / 2 / t);
+        controls.target.set(mid[0], my, mid[1]); camera.position.set(mid[0] + s * n[0] * far, my, mid[1] + s * n[1] * far); controls.update();
+      }
+      card.hidden = true; draw();
+    }
+    function offCut() { cut.pick = null; cut.ab = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); draw(); }
+    $('ob3-cut').onclick = function () {
+      if (cut.pick || cut.ab) { offCut(); return; }
+      clearG(); cut.pick = []; canvas.style.cursor = 'crosshair'; $('ob3-cut').textContent = 'Cancel'; cutNote('Click the first end of the line on the ground. Tip: <b>From above</b> makes it easier.'); draw();
+    };
+    $('ob3-slab').onchange = function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); };
+    $('ob3-vex').addEventListener('input', function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); });
+
     // for screenshots and checks: where a hole sits on the screen, in page pixels
-    window.ob3 = { heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
+    window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
       screen: function (n) { var b = canvas.getBoundingClientRect(), v = new THREE.Vector3(col[n * 3], col[n * 3 + 1] * VEX, col[n * 3 + 2]).project(camera); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; } };
     resize(); home(false); paint(); msg('');
   }
