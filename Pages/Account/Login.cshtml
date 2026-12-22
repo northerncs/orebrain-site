@@ -9,7 +9,7 @@
   @* "Sign in", not "Investor sign-in": owners and Doug Robinson use this page too (audit 2026-11-04 E2) *@
   <h2>Sign in</h2>
   <p class="muted">Ore Brain is a private demo. Sign in with the email and password we gave you.
-  Access is by approval. To ask for it, <a href="/partners/apply">apply to be an investor</a>.</p>
+  Access is by invitation. To ask for it, <a href="/contact">contact us</a>.</p>
   @if (Request.Query["set"] == "1") { <p class="ok" role="status">Your password is saved. Sign in below.</p> }
   <form method="post" class="form">
     @if (Model.Error is not null) { <p class="err" role="alert">@Model.Error</p> }
@@ -20,10 +20,8 @@
     @* side by side; Apply in a yellow border with its own icon (owner 2026-10-24) *@
     <div class="li-acts">
     <button class="btn gold" type="submit"><i class="fa fa-sign-in" aria-hidden="true"></i> Sign in</button>
-    @* no login yet? (owner 2026-10-24: "add an apply to be a partner … forward the email … to the sign up form"); the email goes over
-       in this tab's sessionStorage, never in the address. The password stays here: the apply form has none (partners set theirs
-       from the email sent when they're enabled) *@
-    <a class="btn line li-apply" id="toapply" href="/partners/apply"><i class="fa fa-handshake-o" aria-hidden="true"></i> Apply to be an investor</a>
+    @* no login yet? KG's "Apply to be an investor" (to /partners/apply, which Ore Brain doesn't have) became "Ask for access" to /contact (2026-12-22, Graham) *@
+    <a class="btn line li-apply" href="/contact"><i class="fa fa-envelope-o" aria-hidden="true"></i> Ask for access</a>
     </div>
   </form>
   @{ var ss = OreBrain.Services.SiteSettings.Now; }
@@ -35,11 +33,3 @@
   .li-acts .li-apply { border:3px solid var(--gold); color:var(--gold); }
   .li-acts .li-apply:hover { background:var(--gold); color:var(--ink); }
 </style>
-@section Scripts {
-<script>
-  document.getElementById("toapply").addEventListener("click", () => {
-    const e = document.getElementById("Email").value.trim();
-    try { if (e) sessionStorage.setItem("kg-apply-email", e); else sessionStorage.removeItem("kg-apply-email"); } catch (_) { }
-  });
-</script>
-}

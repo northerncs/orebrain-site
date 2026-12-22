@@ -65,7 +65,7 @@ else
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/Account/Login";
-    o.AccessDeniedPath = "/Account/Login";
+    o.AccessDeniedPath = "/Account/AccessDenied";   // a plain "not open to your login" page, not the sign-in form (2026-12-22)
     o.Cookie.Name = "ob.auth";
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     o.ExpireTimeSpan = TimeSpan.FromHours(12);

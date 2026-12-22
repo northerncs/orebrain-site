@@ -1,0 +1,16 @@
+@page
+@{
+    // a signed-in login that opens a page it can't use (Admin, another client's set) lands here, not on the sign-in page (2026-12-22, Graham)
+    ViewData["Title"] = "Not open to this login – Ore Brain";
+    ViewData["NoIndex"] = true;
+    ViewData["HideCta"] = true;
+    Response.StatusCode = 403;
+}
+<section class="wrap narrow">
+  <h2>This page isn't open to your login</h2>
+  <p class="muted">You're signed in as <b>@User.Identity?.Name</b>, but this page is for the Ore Brain team.
+  Everything shared with you is on the map.</p>
+  <p><a class="btn gold" href="/map">Go to the map</a></p>
+  <p class="muted">Think you should see it? <a href="/contact">Contact us</a>. Signed in with the wrong email?
+  <a href="/Account/Login?manual=1">Sign in as someone else</a>.</p>
+</section>
