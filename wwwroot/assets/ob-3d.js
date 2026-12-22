@@ -89,6 +89,54 @@
     var ctx = pic.getContext('2d'), tex = new THREE.CanvasTexture(pic); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     var ground = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); world.add(ground);
 
+    // ---- roads, rail and place names (2026-12-22, Graham: "so we know where we are looking"): Esri's see-through reference tiles (web map squares, the
+    // same provider as /map's satellite) stitched into one picture and pinned to the ground point by point, so they sit on the right spot in this UTM box.
+    // Drawn on a copy of the ground a hair above it; "Roads and places" in Show turns it off.
+    var rgeo = new THREE.BufferGeometry(), ruv = new Float32Array(mc * mr * 2);
+    rgeo.setAttribute('position', geo.getAttribute('position')); rgeo.setIndex(geo.getIndex()); rgeo.setAttribute('uv', new THREE.BufferAttribute(ruv, 2));
+    var roads = new THREE.Mesh(rgeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
+    roads.visible = false; roads.renderOrder = 1; world.add(roads);
+    (function () {
+      var box = $('l-roads');
+      box.onchange = function () { roads.visible = box.checked && !!roads.material.map; draw(); };
+      function unutm(E, N) {   // back from UTM to lat/lon: a few Newton steps on utm(), from the middle of the box
+        var lat = (S.box[1] + S.box[3]) / 2, lon = (S.box[0] + S.box[2]) / 2, h = 1e-4;
+        for (var it = 0; it < 4; it++) {
+          var q = utm(lat, lon, S.zone), a = utm(lat + h, lon, S.zone), b = utm(lat, lon + h, S.zone), j11 = (a[0] - q[0]) / h, j21 = (a[1] - q[1]) / h, j12 = (b[0] - q[0]) / h, j22 = (b[1] - q[1]) / h, det = j11 * j22 - j12 * j21;
+          lat += (j22 * (E - q[0]) - j12 * (N - q[1])) / det; lon += (j11 * (N - q[1]) - j21 * (E - q[0])) / det;
+        }
+        return [lat, lon];
+      }
+      function merc(ll) { var r = ll[0] * Math.PI / 180; return [(ll[1] + 180) / 360, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2]; }   // 0-1 across the world
+      var G = 24, node = [], gx, gy, x0 = 1, y0 = 1, x1 = 0, y1 = 0;   // a coarse grid worked out exactly, the rest in between by straight lines
+      for (gy = 0; gy <= G; gy++) for (gx = 0; gx <= G; gx++) {
+        var m = merc(unutm(S.e0 + gx / G * W, S.n0 + D - gy / G * D)); node.push(m);
+        x0 = Math.min(x0, m[0]); x1 = Math.max(x1, m[0]); y0 = Math.min(y0, m[1]); y1 = Math.max(y1, m[1]);
+      }
+      var lim = window.innerWidth < 760 ? 1536 : 3072, z = 15; while (z > 8 && Math.max(x1 - x0, y1 - y0) * 256 * Math.pow(2, z) > lim) z--;
+      var n2 = Math.pow(2, z), tx0 = Math.floor(x0 * n2), ty0 = Math.floor(y0 * n2), tx1 = Math.floor(x1 * n2), ty1 = Math.floor(y1 * n2);
+      var cw = (tx1 - tx0 + 1) * 256, ch = (ty1 - ty0 + 1) * 256;
+      for (var vr = 0; vr < mr; vr++) for (var vc = 0; vc < mc; vc++) {
+        var fx = Math.min(COLS - 1, vc * k) / (COLS - 1) * G, fy = Math.min(ROWS - 1, vr * k) / (ROWS - 1) * G, ix = Math.min(G - 1, fx | 0), iy = Math.min(G - 1, fy | 0), ax = fx - ix, ay = fy - iy;
+        var p00 = node[iy * (G + 1) + ix], p01 = node[iy * (G + 1) + ix + 1], p10 = node[(iy + 1) * (G + 1) + ix], p11 = node[(iy + 1) * (G + 1) + ix + 1], j = (vr * mc + vc) * 2;
+        var mx = (p00[0] * (1 - ax) + p01[0] * ax) * (1 - ay) + (p10[0] * (1 - ax) + p11[0] * ax) * ay, my = (p00[1] * (1 - ax) + p01[1] * ax) * (1 - ay) + (p10[1] * (1 - ax) + p11[1] * ax) * ay;
+        ruv[j] = (mx * n2 - tx0) * 256 / cw; ruv[j + 1] = 1 - (my * n2 - ty0) * 256 / ch;
+      }
+      var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; var cx = cv.getContext('2d'), jobs = [];
+      ['World_Transportation', 'World_Boundaries_and_Places'].forEach(function (s, li) {   // roads first, names on top
+        for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) jobs.push(new Promise(function (ok) {
+          var im = new Image(), px = (tx - tx0) * 256, py = (ty - ty0) * 256; im.crossOrigin = 'anonymous';
+          im.onload = function () { ok([li, im, px, py]); }; im.onerror = function () { ok(null); };
+          im.src = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/' + s + '/MapServer/tile/' + z + '/' + ty + '/' + tx;
+        }));
+      });
+      Promise.all(jobs).then(function (got) {
+        got = got.filter(Boolean); if (!got.length) { box.disabled = true; box.parentNode.classList.add('off'); box.parentNode.title = 'The road map did not load'; return; }
+        got.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (g) { cx.drawImage(g[1], g[2], g[3]); });
+        var t = new THREE.CanvasTexture(cv); t.anisotropy = tex.anisotropy; roads.material.map = t; roads.material.needsUpdate = true; roads.visible = box.checked; draw();
+      });
+    })();
+
     // ---- the shading (light from the north-west) and the height colours, one pixel per height
     function image(fill) { var cv = document.createElement('canvas'); cv.width = COLS; cv.height = ROWS; var x = cv.getContext('2d'), im = x.createImageData(COLS, ROWS); fill(im.data); x.putImageData(im, 0, 0); return cv; }
     var shade = flat ? null : image(function (d) {
@@ -720,7 +768,7 @@
     // ---- KG's smaller extras (2026-12-22): Labels on / off, ground see-through, a keyboard-shortcuts box
     function groundLook() {   // the ground's own see-through (the slider) and the depth bar's (the ground goes see-through over a depth sheet)
       var gm = ground.material, op = Math.min(1 - +$('ob3-gop').value, depth.m > 0 ? .35 : 1), see = op < 1;
-      gm.transparent = see; gm.opacity = op; gm.depthWrite = !see; gm.needsUpdate = true; draw();
+      gm.transparent = see; gm.opacity = op; gm.depthWrite = !see; gm.needsUpdate = true; roads.material.opacity = op; draw();
     }
     $('ob3-gop').oninput = groundLook;
     function setLabels(on) { labelsOn = on; var b = $('ob3-labels'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); draw(); }
