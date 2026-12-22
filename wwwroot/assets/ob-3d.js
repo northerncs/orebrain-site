@@ -66,7 +66,12 @@
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     var scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430);
     var camera = new THREE.PerspectiveCamera(45, 1, SIZE / 2000, SIZE * 8), controls = new THREE.OrbitControls(camera, canvas);
-    controls.enableDamping = true; controls.dampingFactor = .12; controls.minDistance = SIZE / 150; controls.maxDistance = SIZE * 4;
+    controls.enableDamping = true; controls.minDistance = SIZE / 150; controls.maxDistance = SIZE * 4;
+    // handled as on Kirkland Gold's 3D view: calm turning, little coasting, a left drag on the ground moves it (slides over the ground),
+    // a right drag (or Ctrl / Shift + left, or a left drag on the space around the ground) turns and tilts; never below the ground
+    controls.dampingFactor = .25; controls.rotateSpeed = .4; controls.panSpeed = .9; controls.screenSpacePanning = false; controls.maxPolarAngle = Math.PI / 2;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     var world = new THREE.Group(); world.scale.y = VEX; scene.add(world);   // everything in true metres; the height slider only stretches this
 
     // ---- the ground mesh: every k-th height, at most ~480 a side; the picture on it carries the finer detail
@@ -190,23 +195,207 @@
     function sizeLabels() { labels.concat(cutLabels).forEach(function (s) { s.scale.set(.024 * s.userData.w, .024 / VEX, 1); }); }   // (undo the height stretch)
 
     // ---- camera, drawing only when something moved
-    var queued = false;
-    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); tidy(); renderer.render(scene, camera); }); }
+    var labelsOn = true, queued = false, urlSoon = function () { };   // (urlSoon: the link follows the view, set near the end)
+    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); tidy(); renderer.render(scene, camera); compass(); urlSoon(); }); }
     function tidy() {   // names that would cover one already shown wait until you zoom in; mines before deposits
       var h = canvas.clientHeight, w = canvas.clientWidth, used = [], v = new THREE.Vector3(), f = .024 * h / 2 / Math.tan(camera.fov * Math.PI / 360);
+      // a section's labels first (2026-12-22: zoomed out, the "N m" height labels ran into each other): A, B and Target always, then the
+      // heights from the bottom up, each only if it clears those already shown, so a crowded scale shows every 2nd or 5th line
+      cutLabels.slice().sort(function (a, b) { return (a.userData.pri === 0 ? 0 : 1) - (b.userData.pri === 0 ? 0 : 1); }).forEach(function (s) {
+        v.copy(s.position); v.y *= VEX; v.project(camera); var hw = f * s.userData.w / 2;
+        var x = (v.x + 1) / 2 * w + (.5 - s.center.x) * 2 * hw, y = (1 - v.y) / 2 * h - (.5 - s.center.y) * f;   // (the label's middle, from its anchor)
+        s.visible = v.z < 1 && (s.userData.pri === 0 || !used.some(function (u) { return Math.abs(u[0] - x) < u[2] + hw + 2 && Math.abs(u[1] - y) < f + 2; })); if (s.visible) used.push([x, y, hw]);
+      });
       labels.forEach(function (s) {
         v.copy(s.position); v.y *= VEX; v.project(camera); var x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h, hw = f * s.userData.w / 2;
-        s.visible = v.z < 1 && !used.some(function (u) { return Math.abs(u[0] - x) < u[2] + hw && Math.abs(u[1] - y) < f + 2; }); if (s.visible) used.push([x, y, hw]);
+        s.visible = labelsOn && v.z < 1 && !used.some(function (u) { return Math.abs(u[0] - x) < u[2] + hw && Math.abs(u[1] - y) < f + 2; }); if (s.visible) used.push([x, y, hw]);
       });
     }
     controls.addEventListener('change', draw);
-    function resize() { var b = canvas.parentElement.getBoundingClientRect(); if (!b.width) return; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); draw(); }
+    function resize() { var b = canvas.getBoundingClientRect(); if (!b.width) return; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); draw(); }
     new ResizeObserver(resize).observe(canvas.parentElement);
     function home(top) {
       var mid = (at(0, 0) || 0) * VEX, far = SIZE * (camera.aspect < 1 ? 1.5 : 1); controls.target.set(0, mid, 0);
       camera.position.set(0, mid + (top ? far * 1.15 : far * .55), top ? .01 : far * .85); controls.update(); draw();
     }
-    $('ob3-home').onclick = function () { home(false); }; $('ob3-top').onclick = function () { home(true); };
+    $('ob3-home').onclick = function () { spin(false); home(false); }; $('ob3-top').onclick = function () { spin(false); home(true); };
+
+    // ---- turn, tilt, zoom and fly around, as on Kirkland Gold's 3D view (2026-12-21). Bearing = the way the camera faces, from north;
+    // tilt = 0 from above, 90 level from the side; r = distance to the point it looks at.
+    var D2R = Math.PI / 180, anim = 0;
+    function state() {
+      var o = camera.position.clone().sub(controls.target), r = o.length();
+      return { b: (Math.atan2(-o.x, o.z) / D2R + 360) % 360, t: Math.acos(Math.max(-1, Math.min(1, o.y / r))) / D2R, r: r };
+    }
+    function put(b, t, r) {
+      t = Math.max(.2, Math.min(90, t)) * D2R; b *= D2R; r = Math.max(controls.minDistance, Math.min(controls.maxDistance, r));
+      var s = Math.sin(t) * r; camera.position.set(controls.target.x - Math.sin(b) * s, controls.target.y + Math.cos(t) * r, controls.target.z + Math.cos(b) * s);
+      camera.lookAt(controls.target); draw();
+    }
+    function go(b, t, r, ms, whole) {   // glide there; the turn goes the short way round (whole: exactly b - now, e.g. 270° the long way)
+      var s = state(), db = ((b - s.b) % 360 + 540) % 360 - 180, t0 = performance.now(), me = ++anim; ms = ms || 600;
+      if (whole || Math.abs(b - s.b) >= 359) db = b - s.b;   // (a full circle asked for)
+      (function step() {
+        if (me !== anim) return; var k = Math.min(1, (performance.now() - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        put(s.b + db * e, s.t + (t - s.t) * e, s.r * Math.pow(r / s.r, e)); if (k < 1) requestAnimationFrame(step);
+      })();
+    }
+    function spin(on) { controls.autoRotate = on; controls.autoRotateSpeed = 1.5; $('ob3-spin').textContent = on ? 'Stop' : 'Fly around'; if (on) { anim++; draw(); } }
+    $('ob3-spin').onclick = function () { spin(!controls.autoRotate); };
+    function sideView() { spin(false); var s = state(); go(s.b, 86, s.r, 800); }
+    // the side panel's View buttons, as on Kirkland Gold: turn by 90, 180, 270 or a full 360°, and side view
+    document.querySelectorAll('.ob3-turns [data-turn]').forEach(function (bt) { bt.onclick = function () { spin(false); var s = state(), d = +bt.dataset.turn; go(s.b + d, s.t, s.r, 450 + d * 2.5, true); }; });
+    document.querySelector('.ob3-turns [data-side]').onclick = sideView;
+    $('ob3-zin').onclick = function () { reanchor(); var s = state(); go(s.b, s.t, s.r * .75, 300); };
+    $('ob3-zout').onclick = function () { reanchor(); var s = state(); go(s.b, s.t, s.r / .75, 300); };
+
+    // ---- where a line of sight meets the ground: stepped along the height grid (no need to test every triangle), then narrowed down
+    function groundRay(ray) {
+      var o = ray.origin, d = ray.direction, step = Math.max(SIZE / 1500, CELL / 2), tMax = SIZE * 10, ph = null, pt = 0, t, h;
+      function above(t) { var g = at(o.x + d.x * t, o.z + d.z * t); return g == null ? null : o.y + d.y * t - g * VEX; }
+      if (d.y >= 0 && o.y > (hi - lo) / 10 * VEX + 1) return null;
+      for (t = 0; t <= tMax; t += step) {
+        h = above(t);
+        if (h != null && h <= 0) {
+          if (ph == null) return t ? { distance: t, point: ray.at(t, new THREE.Vector3()) } : null;   // (came in through the edge of the ground, or starts under it)
+          var a = pt, b = t; for (var j = 0; j < 24; j++) { var m = (a + b) / 2, hm = above(m); if (hm != null && hm > 0) a = m; else b = m; }
+          return { distance: b, point: ray.at(b, new THREE.Vector3()) };
+        }
+        ph = h; pt = t;
+        if (d.y >= 0 && h == null && t > SIZE * 3) break;
+      }
+      return null;
+    }
+    var zray = new THREE.Raycaster();
+    function rayAt(cx, cy) {
+      camera.updateMatrixWorld(); var b = canvas.getBoundingClientRect(); zray.setFromCamera(cx == null ? new THREE.Vector2(0, 0) : new THREE.Vector2((cx - b.left) / b.width * 2 - 1, 1 - (cy - b.top) / b.height * 2), camera); return zray.ray;
+    }
+    // the point the view turns and zooms about is kept on the ground in the middle of the screen (the camera doesn't move), so a
+    // turn, a drag or a zoom is never too quick or too slow after moving about. With no ground there, it keeps its distance.
+    function reanchor() {
+      var ray = rayAt(), h = groundRay(ray), cur = camera.position.distanceTo(controls.target);
+      if (cut.ab && h) {   // a section on: only ground inside the slice counts (the rest is cut away), else the section's middle plane
+        var hx = h.point.x - cut.a[0], hz = h.point.z - cut.a[1], al = hx * cut.u[0] + hz * cut.u[1];
+        if (Math.abs(hx * cut.n[0] + hz * cut.n[1]) > cut.half || al < -5 || al > cut.L + 5) h = null;
+      }
+      if (cut.ab && !h) { var dn = ray.direction.x * cut.n[0] + ray.direction.z * cut.n[1], tp = Math.abs(dn) > 1e-6 ? ((cut.a[0] - ray.origin.x) * cut.n[0] + (cut.a[1] - ray.origin.z) * cut.n[1]) / dn : -1; if (tp > 0) h = { distance: tp }; }
+      var dd = h && h.distance < cur * 4 + SIZE ? h.distance : Math.min(cur, SIZE * 1.5);
+      dd = Math.max(controls.minDistance, Math.min(controls.maxDistance, dd));
+      controls.target.copy(camera.position).addScaledVector(ray.direction, dd);
+    }
+    controls.addEventListener('start', reanchor);
+    // zoom toward what is under the pointer (in), straight back from the middle (out), smoothly, instead of the controls' own jumpy steps
+    function zoomAt(factor, cx, cy) {
+      anim++; reanchor();
+      var dist = camera.position.distanceTo(controls.target), f = Math.max(controls.minDistance, Math.min(controls.maxDistance, dist * factor)) / dist, p = controls.target.clone();
+      if (Math.abs(f - 1) < 1e-4) {   // closest already: carry on a little toward the ground under the pointer
+        if (factor >= 1) return; var hh = groundRay(rayAt(cx, cy)); if (!hh || hh.distance < controls.minDistance * .6) return;
+        var mv = rayAt(cx, cy).direction.clone().multiplyScalar(Math.min(hh.distance - controls.minDistance * .5, SIZE / 20) * (1 - factor));
+        camera.position.add(mv); controls.target.add(mv); draw(); return;
+      }
+      if (cx != null && f < 1) { var h = groundRay(rayAt(cx, cy)); if (h) p = h.point; }
+      camera.position.sub(p).multiplyScalar(f).add(p); controls.target.sub(p).multiplyScalar(f).add(p); draw();
+    }
+    canvas.parentElement.addEventListener('wheel', function (e) {
+      if (e.target !== canvas) return; e.preventDefault(); e.stopPropagation();   // (capture: the controls' own wheel zoom never sees it)
+      tourPause(); var d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      spin(false); zoomAt(Math.exp(Math.max(-200, Math.min(200, d)) * .00075), e.clientX, e.clientY);
+    }, { capture: true, passive: false });
+    // a left drag on the dark space around the ground turns (sideways) and tilts (up and down), level, never upside down
+    var tumble = null;
+    canvas.parentElement.addEventListener('pointerdown', function (e) {
+      if (e.target !== canvas || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.pointerType === 'touch' || cut.pick) return;
+      if (groundRay(rayAt(e.clientX, e.clientY))) return;   // on the ground: the controls move it
+      e.stopPropagation(); e.preventDefault(); tourPause(); spin(false); anim++; downAt = null; reanchor();
+      tumble = { x: e.clientX, y: e.clientY, id: e.pointerId }; try { canvas.setPointerCapture(e.pointerId); } catch (x) { } canvas.style.cursor = 'grabbing';
+    }, { capture: true });
+    window.addEventListener('pointermove', function (e) {
+      if (!tumble || e.pointerId !== tumble.id) return;
+      var s = state(), dx = e.clientX - tumble.x, dy = e.clientY - tumble.y; tumble.x = e.clientX; tumble.y = e.clientY;
+      put(s.b - dx * .34, s.t - dy * .34, s.r);
+    });
+    function endTumble(e) { if (tumble && e.pointerId === tumble.id) { tumble = null; canvas.style.cursor = ''; } }
+    window.addEventListener('pointerup', endTumble); window.addEventListener('pointercancel', endTumble);
+    // the cursor: a hand over a hole or a mine a click opens, a move cross over the ground, a grab hand over the space around it
+    var curT = 0, curW = 0, curE = null;
+    function curSet() {
+      curW = 0; if (!curE || tumble || cut.pick) return; curT = performance.now();
+      var w = hit(curE); canvas.style.cursor = w ? 'pointer' : groundRay(rayAt(curE.clientX, curE.clientY)) ? 'move' : 'grab'; tipShow(w, curE);
+    }
+    // the hover label: a hole's name, year, company and path, or a mine's name, status and metals; a click still opens the full record
+    var tip = $('ob3-tip');
+    function tipShow(w, e) {
+      if (!w) { tip.hidden = true; return; }
+      var t;
+      if (w.hole) {
+        var h = w.hole;
+        t = '<b>Drill hole ' + esc(h[7] || h[0]) + '</b>' + (h[8] ? ' (' + h[8] + ')' : '') + (h[9] ? '<br>' + esc(h[9]) : '') +
+          '<br><small>' + (h[3] != null ? Math.round(h[3]) + ' m · dip -' + Math.round(h[5]) + '°' + (h[5] < 89.5 ? ' · az ' + Math.round(h[4]) + '°' : '') : h[6] ? 'drilled from underground' : 'no recorded path') +
+          (w.dep ? ' · crosses ' + w.dep + ' m deep here' : '') + ' · click for the record</small>';
+      } else {
+        var m = w.mdi; t = '<b>' + esc(m.n || 'Named after a person') + '</b>' + (m.s ? '<br>' + esc(m.s) : '') + (m.c ? ' · ' + esc(m.c) : '') + '<br><small>Ontario MDI · click for the record</small>';
+      }
+      tip.innerHTML = t; tip.hidden = false;
+      var b = canvas.getBoundingClientRect(), x = e.clientX - b.left + 14, y = e.clientY - b.top + 16;
+      if (x + tip.offsetWidth > b.width - 6) x = e.clientX - b.left - tip.offsetWidth - 10;
+      if (y + tip.offsetHeight > b.height - 6) y = e.clientY - b.top - tip.offsetHeight - 10;
+      tip.style.left = Math.max(4, x) + 'px'; tip.style.top = Math.max(4, y) + 'px';
+    }
+    canvas.addEventListener('pointermove', function (e) {
+      if (tumble || e.buttons || cut.pick) { clearTimeout(curW); curW = 0; tip.hidden = true; return; }
+      curE = { clientX: e.clientX, clientY: e.clientY }; var wait = 120 - (performance.now() - curT);
+      if (wait <= 0) { clearTimeout(curW); curSet(); } else if (!curW) curW = setTimeout(curSet, wait);
+    });
+    canvas.addEventListener('pointerleave', function () { clearTimeout(curW); curW = 0; curE = null; tip.hidden = true; });
+    canvas.addEventListener('pointerdown', function () { tip.hidden = true; });
+    canvas.addEventListener('pointerdown', function () { anim++; spin(false); });
+    canvas.addEventListener('wheel', function () { anim++; }, { passive: true });
+    // Ctrl or Shift + arrows: turn and tilt 5° (Alt: 0.5°); + and -: zoom
+    document.addEventListener('keydown', function (e) {
+      var tg = e.target, tn = tg && tg.tagName; if (tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !/^(checkbox|radio|button)$/.test(tg.type)) || (tg && tg.isContentEditable)) return;
+      var s = state(), st = e.altKey ? .5 : 5, k = e.key;
+      if ((e.ctrlKey || e.shiftKey || e.altKey) && /^Arrow/.test(k)) {
+        e.preventDefault(); spin(false); anim++;
+        if (k === 'ArrowLeft') put(s.b - st, s.t, s.r); if (k === 'ArrowRight') put(s.b + st, s.t, s.r);
+        if (k === 'ArrowUp') put(s.b, s.t + st, s.r); if (k === 'ArrowDown') put(s.b, s.t - st, s.r);
+      } else if (!e.ctrlKey && (k === '+' || k === '=' || k === '-' || k === '_')) {
+        e.preventDefault(); var down = k === '+' || k === '=';
+        if (e.altKey) depthStep(down ? 1 : -1); else { reanchor(); s = state(); go(s.b, s.t, down ? s.r * .75 : s.r / .75, 300); }   // Alt: the depth bar
+      }
+    });
+    // the compass: north and the rest where they lie on the screen. Drag it to turn (sideways) and tilt (up and down); click a letter to
+    // look that way; click the middle to put north at the top.
+    var gz = $('ob3-compass'), gx = gz.getContext('2d'), gzHit = [], gzDown = null;
+    function compass() {
+      var px = gz.clientWidth; if (!px) return; var dpr = window.devicePixelRatio || 1; if (gz.width !== Math.round(px * dpr)) { gz.width = gz.height = Math.round(px * dpr); }
+      var s = state(), R = px / 2, x = gx; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, px, px);
+      x.beginPath(); x.arc(R, R, R - 1, 0, 7); x.fillStyle = 'rgba(255,255,255,.92)'; x.fill();
+      x.beginPath(); x.arc(R, R, R * .62, 0, 7); x.strokeStyle = 'rgba(0,0,0,.15)'; x.lineWidth = 1; x.stroke();
+      gzHit = [];
+      [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]].forEach(function (d) {
+        var a = (d[1] - s.b) * D2R, big = d[0].length === 1, rr = big ? R * .78 : R * .8, cx = R + Math.sin(a) * rr, cy = R - Math.cos(a) * rr;
+        x.font = (big ? '700 ' + Math.round(R * .26) : '500 ' + Math.round(R * .16)) + 'px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillStyle = d[0] === 'N' ? '#c62828' : big ? '#222' : '#777'; x.fillText(d[0], cx, cy); gzHit.push([cx, cy, d[1], big ? R * .2 : R * .14]);
+      });
+      var a = -s.b * D2R, w = R * .13, L = R * .5;   // the needle: red half to north
+      x.save(); x.translate(R, R); x.rotate(a);
+      x.beginPath(); x.moveTo(0, -L); x.lineTo(w, 0); x.lineTo(-w, 0); x.closePath(); x.fillStyle = '#c62828'; x.fill();
+      x.beginPath(); x.moveTo(0, L); x.lineTo(w, 0); x.lineTo(-w, 0); x.closePath(); x.fillStyle = '#9aa3ad'; x.fill(); x.restore();
+      x.beginPath(); x.arc(R, R, R * .07, 0, 7); x.fillStyle = '#222'; x.fill();
+      $('ob3-tilt').textContent = s.t > 80 ? 'side on' : s.t < 3 ? 'from above' : 'tilt ' + Math.round(s.t) + '°';
+    }
+    gz.addEventListener('pointerdown', function (e) { e.preventDefault(); gz.setPointerCapture(e.pointerId); spin(false); anim++; gzDown = { x: e.clientX, y: e.clientY, s: state(), moved: false }; gz.style.cursor = 'grabbing'; });
+    gz.addEventListener('pointermove', function (e) {
+      var b = gz.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+      if (!gzDown) { gz.style.cursor = gzHit.some(function (h) { return Math.hypot(h[0] - mx, h[1] - my) < h[3]; }) ? 'pointer' : 'grab'; return; }
+      var dx = e.clientX - gzDown.x, dy = e.clientY - gzDown.y; if (Math.hypot(dx, dy) > 3) gzDown.moved = true;
+      if (gzDown.moved) put(gzDown.s.b - dx * .6, gzDown.s.t - dy * .4, gzDown.s.r);
+    });
+    gz.addEventListener('pointerup', function (e) {
+      var d = gzDown; gzDown = null; gz.style.cursor = 'grab'; if (!d || d.moved) return;
+      var b = gz.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top, h = gzHit.filter(function (h) { return Math.hypot(h[0] - mx, h[1] - my) < h[3]; })[0];
+      go(h ? h[2] : 0, d.s.t, d.s.r, 700);
+    });
 
     // ---- the side panel
     ['l-ground', 'l-faults'].forEach(function (id) { $(id).onchange = function () { walls.visible = $('l-ground').checked; paint(); }; });
@@ -233,7 +422,8 @@
       g.features.forEach(function (f) {
         var m = xz(f.geometry.coordinates), y = at(m[0], m[1]); if (y == null) return;
         var cc = new THREE.Color(MDI[f.properties.s] || '#555'); mdiPos.push(m[0], y + 2, m[1]); cs.push(cc.r, cc.g, cc.b); mdiRec.push(Object.assign({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] }, f.properties));
-        if (/Mine|^Deposit/.test(f.properties.s || '') ) { var s = label(String(f.properties.n || f.properties.id).split(',')[0].slice(0, 26)); s.position.set(m[0], y + 2, m[1]); s.userData.rank = ['Producing Mine', 'Past Producing Mine', 'Deposit'].indexOf(f.properties.s); if (s.userData.rank < 0) s.userData.rank = 9; labels.push(s); mdiG.add(s); }
+        if (/Mine|^Deposit/.test(f.properties.s || '') && f.properties.n) {   // (no name = a person's name, left out: no label)
+          var s = label(String(f.properties.n || f.properties.id).split(',')[0].slice(0, 26)); s.position.set(m[0], y + 2, m[1]); s.userData.rank = ['Producing Mine', 'Past Producing Mine', 'Deposit'].indexOf(f.properties.s); if (s.userData.rank < 0) s.userData.rank = 9; labels.push(s); mdiG.add(s); }
       });
       var mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mdiPos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
       mdiG.add.apply(mdiG, dots(mg, 10, '#fff', { vertexColors: true }, 8));
@@ -251,7 +441,7 @@
         var lon = (S.box[0] + S.box[2]) / 2, lat = (S.box[1] + S.box[3]) / 2, cw = (e - w) / im.width, ch = (n - s) / im.height;
         function pt(x, y) { var m = xz([x, y]); return [(m[0] + W / 2) * PX, (m[1] + D / 2) * PX]; }
         var o = pt(lon, lat), a = pt(lon + cw * 20, lat), b = pt(lon, lat - ch * 20), ax = (a[0] - o[0]) / 20, ay = (a[1] - o[1]) / 20, bx = (b[0] - o[0]) / 20, by = (b[1] - o[1]) / 20, c0 = (lon - w) / cw, r0 = (n - lat) / ch;
-        heat = { im: cut(im), base: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, view: 'all', all: { all: im }, png: { geo: d.geoPng, gap: d.gapPng } };
+        heat = { im: unticked(im), base: im, t: [ax, ay, bx, by, o[0] - ax * c0 - bx * r0, o[1] - ay * c0 - by * r0], w: w, n: n, cw: cw, ch: ch, at: null, view: 'all', all: { all: im }, png: { geo: d.geoPng, geos: d.geosPng, gap: d.gapPng } };
         hb.disabled = false; hb.parentElement.classList.remove('off'); if (hb.checked) paint(); if (wanted() !== 'all') swap();
       });
     }).catch(function () { $('ob3-heat-note').textContent = '(not available)'; });
@@ -260,7 +450,7 @@
       if (!heat) return;
       var want = wanted(), im = heat.all[want]; $('ob3-geo-note').textContent = im ? '' : 'loading…';
       if (im) {
-        heat.base = im; heat.im = cut(im); heat.view = want; $('ob3-key-rank').hidden = want === 'gap'; $('ob3-key-gap').hidden = want !== 'gap'; $('ob3-key-geo').hidden = want !== 'geo';
+        heat.base = im; heat.im = unticked(im); heat.view = want; $('ob3-key-rank').hidden = want === 'gap'; $('ob3-key-gap').hidden = want !== 'gap'; $('ob3-key-geo').hidden = want !== 'geo'; $('ob3-key-geos').hidden = want !== 'geos';
         if (heat.at) { heat.at = null; card.hidden = true; } paint(); return;
       }
       get(heat.png[want], 'blob').then(createImageBitmap).then(function (p) { heat.all[want] = p; swap(); })
@@ -268,7 +458,7 @@
     }
     views.forEach(function (v) { v.onchange = swap; });
     // each colour row is a tick box (as on /map): an unticked colour's squares are taken out of the picture here, and a click on one says so
-    function cut(im) {
+    function unticked(im) {
       var off = [].slice.call(document.querySelectorAll('input.heat-c')).filter(function (b) { return !b.checked; }).map(function (b) { var n = parseInt(b.getAttribute('data-c').slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
       if (!off.length) return im;
       var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var g = c.getContext('2d'); g.drawImage(im, 0, 0);
@@ -279,7 +469,13 @@
     // the ticks are remembered, shared with /map (localStorage 'ob-heat-off' = the unticked colours)
     try { var offSaved = JSON.parse(localStorage.getItem('ob-heat-off') || '[]'); [].slice.call(document.querySelectorAll('input.heat-c')).forEach(function (b) { b.checked = offSaved.indexOf(b.getAttribute('data-c')) < 0; }); } catch (e) { }
     function saveOff() { try { var o = []; [].slice.call(document.querySelectorAll('input.heat-c')).forEach(function (b) { if (!b.checked) o.push(b.getAttribute('data-c')); }); localStorage.setItem('ob-heat-off', JSON.stringify(o)); } catch (e) { } }
-    [].slice.call(document.querySelectorAll('input.heat-c')).forEach(function (b) { b.onchange = function () { saveOff(); if (!heat) return; heat.im = cut(heat.base); if (heat.at) { heat.at = null; card.hidden = true; } paint(); }; });
+    // click a band's name: show only that band (in the shown key); click it again when it is the only one on: show all
+    [].slice.call(document.querySelectorAll('[data-only]')).forEach(function (sp) { sp.onclick = function (e) {
+      e.preventDefault(); var mine = sp.parentNode.querySelector('input.heat-c'), box = sp.closest('#ob3-key-gap') || sp.closest('#ob3-key-rank');
+      var all = [].slice.call(box.querySelectorAll('input.heat-c')), alone = mine.checked && all.every(function (b) { return b === mine || !b.checked; });
+      all.forEach(function (b) { b.checked = alone || b === mine; }); mine.onchange();
+    }; });
+    [].slice.call(document.querySelectorAll('input.heat-c')).forEach(function (b) { b.onchange = function () { saveOff(); if (!heat) return; heat.im = unticked(heat.base); if (heat.at) { heat.at = null; card.hidden = true; } paint(); }; });
     function lonlat(x, z) {   // scene metres back to longitude / latitude, by closing in on it
       var q = [(S.box[0] + S.box[2]) / 2, (S.box[1] + S.box[3]) / 2];
       for (var j = 0; j < 8; j++) { var m = xz(q); q = [q[0] + (x - m[0]) / (111320 * Math.cos(q[1] * Math.PI / 180)), q[1] - (z - m[1]) / 111200]; }
@@ -298,11 +494,11 @@
         if (heat.at !== mine) return; if (!d) { show('<p>Outside the heat-map area.</p>'); return; }
         var top = Math.max(.1, 100 - d.pct);
         var rank = d.pct >= 60 ? 'top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the belt' : 'not in the top 40% of the belt', inGap = d.gap != null;
-        show('<b>' + (inGap ? (d.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (d.geo ? ', geology only' : '')) + '</b> <span class="ob3-draft">FIRST DRAFT</span>' + (inGap ? '<p>Geology: ' + rank + '<br>' + esc(d.drill) + ' (public records)</p>' : '') +
+        show('<b>' + (inGap ? (d.gap ? 'Strong geology, little drilling' : 'Not in this view') : 'Where to look: ' + rank + (d.geo ? ', geology only' : d.geos ? ', geology + showings' : '')) + '</b> <span class="ob3-draft">FIRST DRAFT</span>' + (inGap ? '<p>Geology: ' + rank + '<br>' + esc(d.drill) + ' (public records)</p>' : '') +
           '<p>This ' + Math.round(d.cellM) + ' m square scores ' + d.score.toFixed(2) + '. Each line is one piece of public evidence: plus = more common around known gold deposits than in the rest of this belt.</p>' +
           '<table style="width:100%;font-size:12px">' + d.why.map(function (x) { return '<tr><td>' + esc(x.c) + '</td><td style="text-align:right;color:' + (x.w > 0 ? '#1a7f37' : '#b3261e') + '">' + (x.w > 0 ? '+' : '') + x.w.toFixed(2) + '</td></tr>'; }).join('') + '</table>' +
-          '<p style="font-size:11px;color:#666">Learned from ' + d.deposits + ' known gold mines and deposits (MDI) using ' + (d.geo ? 'only the bedrock, faults and rock contacts. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(d.check) +
-          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : d.geo ? ' Drilling, showings and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</p>');
+          '<p style="font-size:11px;color:#666">Learned from ' + d.deposits + ' known gold mines and deposits (MDI) using ' + (d.geo ? 'only the bedrock, faults and rock contacts. ' : d.geos ? 'only the bedrock, faults, rock contacts and other showings. ' : 'the bedrock, faults, showings, drill holes and assessment-work layers. ') + esc(d.check) +
+          (inGap ? ' Drilling only picks which squares show; it does not change the rank. Holes that were never reported to the province are not counted, and the ground may be held or closed to staking.' : d.geo ? ' Drilling, showings and past work are left out.' : d.geos ? ' Drilling and past work are left out.' : ' Drilling and assessment work follow known mines, so they partly measure "already explored".') + ' A first draft to show the idea, not advice.</p>');
       }).catch(function () { show('That didn\'t load. Click the square to try again.'); });
     }
 
@@ -334,6 +530,7 @@
       function px(a, n) { v.set(a[n], a[n + 1] * VEX, a[n + 2]).project(camera); return v.z > 1 ? null : [(v.x + 1) / 2 * b.width, (1 - v.y) / 2 * b.height]; }
       function offer(dd, reach, what) { if (dd <= reach && (!best || dd < best.dd)) best = { dd: dd, what: what }; }
       if (mdiG.visible) mdiRec.forEach(function (m, n) { if (!kept(mdiPos, n * 3)) return; var s = px(mdiPos, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 9, { mdi: m }); });
+      if (holesG.visible && depth.m > 0) depth.hole.forEach(function (h, n) { var s = px(depth.pos, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 8, { hole: h, dep: depth.m }); });
       if (holesG.visible) {
         colHole.forEach(function (h, n) { if (!kept(col, n * 3)) return; var s = px(col, n * 3); if (s) offer(Math.hypot(s[0] - mx, s[1] - my), 7, { hole: h }); });
         segHole.forEach(function (h, n) {   // the nearest place on the hole's line
@@ -343,7 +540,7 @@
       }
       return best && best.what;
     }
-    function show(html) { card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; card.querySelector('.x').onclick = function () { card.hidden = true; if (heat && heat.at) { heat.at = null; paint(); } }; }
+    function show(html) { var cb = $('ob3-cuts'), cy = cb.offsetTop < 100 ? cb.offsetTop + cb.offsetHeight : 0; card.style.top = (cy + 10) + 'px'; card.style.maxHeight = 'calc(100% - ' + (cy + 20) + 'px)'; card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; card.querySelector('.x').onclick = function () { card.hidden = true; if (heat && heat.at) { heat.at = null; paint(); } }; }
     function link(u, t) { return /^https?:/.test(u || '') ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + '</a>' : ''; }
     canvas.addEventListener('pointerdown', function (e) { downAt = [e.clientX, e.clientY]; });
     canvas.addEventListener('pointerup', function (e) {
@@ -374,6 +571,7 @@
     }
     function clearG() { while (cutG.children.length) { var o = cutG.children.pop(); if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } cutLabels = []; }
     function cutNote(t) { $('ob3-cut-note').innerHTML = t; }
+    function cutUI() { $('ob3-cuts').classList.toggle('cutting', !!cut.ab); $('ob3-cut-note').hidden = !cut.pick && !cut.ab && !/less than/.test($('ob3-cut-note').textContent); }
     function pickCut(ev) {
       var q = groundHit(ev); if (!q) return;
       cut.pick.push(q);
@@ -381,7 +579,7 @@
       var m = new THREE.Points(g, new THREE.PointsMaterial(dot(11, '#fff', true, '#00b7ff'))); m.renderOrder = 14; cutG.add(m); draw();
       if (cut.pick.length < 2) { cutNote('Now click the other end.'); return; }
       var a = cut.pick[0], b = cut.pick[1]; cut.pick = null; canvas.style.cursor = '';
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 100) { clearG(); cutNote('The two points were less than 100 m apart. Press <b>Cut a section</b> to try again.'); $('ob3-cut').textContent = 'Cut a section'; draw(); return; }
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 100) { clearG(); cutNote('The two points were less than 100 m apart. Press <b>Cut a section</b> to try again.'); $('ob3-cut').textContent = 'Cut a section'; cutUI(); draw(); return; }
       makeCut(a, b, true);
     }
     var COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -430,15 +628,15 @@
         if (band.length) {
           var g4 = new THREE.BufferGeometry(); g4.setAttribute('position', new THREE.Float32BufferAttribute(band, 3));
           var bl = new THREE.Mesh(g4, new THREE.MeshBasicMaterial({ color: 0xb04ef0, side: THREE.DoubleSide, depthTest: false })); bl.renderOrder = 9; cutG.add(bl);
-          var mid = prof[Math.round((d0 + d1) / 2 / L * steps)], tl = label('Target'); tl.position.set(mid[1], mid[3] + bh, mid[2]); tl.center.set(.5, -.9); tl.material.color.set(0xe6c4ff); cutLabels.push(tl); cutG.add(tl);
+          var mid = prof[Math.round((d0 + d1) / 2 / L * steps)], tl = label('Target'); tl.position.set(mid[1], mid[3] + bh, mid[2]); tl.center.set(.5, -.9); tl.material.color.set(0xe6c4ff); tl.userData.pri = 0; cutLabels.push(tl); cutG.add(tl);
         }
       }
-      var ea = lab('A', a[0], prof[0][3], a[1]), eb = lab('B', b[0], prof[steps][3], b[1]); ea.center.set(0, -.35); eb.center.set(1, -.35);
+      var ea = lab('A', a[0], prof[0][3], a[1]), eb = lab('B', b[0], prof[steps][3], b[1]); ea.center.set(0, -.35); eb.center.set(1, -.35); ea.userData.pri = eb.userData.pri = 0;
       sizeLabels();
       var look = Math.atan2(-s * n[0], s * n[1]) * 180 / Math.PI;   // the way the camera faces, as a bearing (scene x = east, z = south)
       var face = COMPASS[Math.round(((look % 360) + 360) % 360 / 45) % 8];
       cutNote('<b>Section A–B</b>, ' + (L >= 1000 ? (L / 1000).toFixed(1) + ' km' : Math.round(L) + ' m') + ' long, looking ' + face + '. Holes, mines and ground within ' + Math.round(half) + ' m of the line. Heights are metres above sea level' + (VEX > 1 ? ', stretched ×' + VEX + ' (the slider)' : ', true to scale') + '.' + (cut.mark ? ' The purple stretch is the target block.' : ''));
-      $('ob3-cut').textContent = 'Turn the section off';
+      $('ob3-cut').textContent = 'New section'; cutUI();
       if (aim) {
         var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], my = (top + bottom) / 2 * VEX, t = Math.tan(camera.fov * Math.PI / 360);
         var far = Math.max(L * 1.15 / 2 / (t * camera.aspect), (top - bottom) * VEX * 1.25 / 2 / t);
@@ -446,16 +644,67 @@
       }
       card.hidden = true; draw();
     }
-    function offCut() { cut.pick = null; cut.ab = null; cut.mark = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); draw(); }
+    function offCut() { cut.pick = null; cut.ab = null; cut.mark = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); cutUI(); draw(); }
     $('ob3-cut').onclick = function () {
-      if (cut.pick || cut.ab) { offCut(); return; }
-      clearG(); cut.pick = []; cut.mark = null; canvas.style.cursor = 'crosshair'; $('ob3-cut').textContent = 'Cancel'; cutNote('Click the first end of the line on the ground. Tip: <b>From above</b> makes it easier.'); draw();
+      if (cut.pick) { offCut(); return; }
+      if (cut.ab) offCut();   // (a section on: "New section" starts another)
+      clearG(); cut.pick = []; cut.mark = null; canvas.style.cursor = 'crosshair'; $('ob3-cut').textContent = 'Cancel'; cutNote('Click the first end of the line on the ground. Tip: <b>From above</b> makes it easier.'); cutUI(); draw();
     };
+    $('ob3-cclear').onclick = offCut;
+    // Flip side: the camera goes to the mirror place on the other side of the line, and the section is drawn again from there
+    $('ob3-flip').onclick = function () {
+      if (!cut.ab) return; var a = cut.a, n = cut.n, cp = camera.position, o = (cp.x - a[0]) * n[0] + (cp.z - a[1]) * n[1], tg = controls.target, ot = (tg.x - a[0]) * n[0] + (tg.z - a[1]) * n[1];
+      cp.x -= 2 * o * n[0]; cp.z -= 2 * o * n[1]; tg.x -= 2 * ot * n[0]; tg.z -= 2 * ot * n[1]; camera.lookAt(tg);
+      makeCut(cut.ab[0], cut.ab[1], false); controls.update(); draw();
+    };
+    // ‹ ›: move the section sideways by its own width; the camera moves with it, so the view stays the same
+    document.querySelectorAll('.ob3-cuts [data-cstep]').forEach(function (bt) { bt.onclick = function () {
+      if (!cut.ab) return; var k = +bt.dataset.cstep * cut.half * 2, dx = cut.n[0] * k, dz = cut.n[1] * k, a = cut.ab[0], b = cut.ab[1], mid = [(a[0] + b[0]) / 2 + dx, (a[1] + b[1]) / 2 + dz];
+      if (at(mid[0], mid[1]) == null) return;   // (off the ground)
+      camera.position.x += dx; camera.position.z += dz; controls.target.x += dx; controls.target.z += dz;
+      makeCut([a[0] + dx, a[1] + dz], [b[0] + dx, b[1] + dz], false); controls.update(); draw();
+    }; });
     $('ob3-slab').onchange = function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); };
     $('ob3-vex').addEventListener('input', function () { if (cut.ab) makeCut(cut.ab[0], cut.ab[1], false); });
 
+    // ---- the depth bar, as on Kirkland Gold (2026-12-21): a depth below the ground, 0 = off. The ground picture (photo, relief, geology,
+    // heat map) drops to that depth as a sheet that follows the ground's shape, the real ground goes see-through, and a bright dot marks
+    // where each drawn hole crosses that depth. It only shows where things are: the rock down there is not measured, the picture is the
+    // surface one moved down. Depths are true metres below each hole's collar, stretched by the height slider like everything else.
+    var depth = { m: 0, pos: [], hole: [], play: 0 }, dz = $('ob3-dz'), deepest = 0;
+    for (i = 0; i + 5 < seg.length; i += 6) deepest = Math.max(deepest, seg[i + 1] - seg[i + 4]);
+    dz.max = Math.min(3000, Math.max(500, Math.ceil(deepest / 100) * 100));
+    $('ob3-dband').style.height = 'calc((100% - 16px) * ' + Math.min(1, deepest / +dz.max).toFixed(3) + ')'; $('ob3-dband').hidden = !deepest;
+    var sheet = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, opacity: .9 })); sheet.visible = false; world.add(sheet);
+    var crossG = new THREE.BufferGeometry(), cross = new THREE.Points(crossG, new THREE.PointsMaterial(dot(11, '#111', true, '#00e5ff'))); cross.renderOrder = 7; cross.visible = false; holesG.add(cross);
+    function setDepth(m) {
+      m = Math.max(0, Math.min(+dz.max, Math.round(m / 10) * 10)); depth.m = m; dz.value = m;
+      var on = m > 0, gm = ground.material;
+      sheet.visible = on; sheet.position.y = -m; cross.visible = on; sheet.material.opacity = $('ob3-fade').checked ? .92 : .55;
+      $('ob3-cdep').hidden = !on; $('ob3-cdepv').textContent = m + ' m';
+      groundLook();
+      depth.pos = []; depth.hole = [];
+      if (on) for (var j = 0; j + 5 < seg.length; j += 6) {
+        var drop = seg[j + 1] - seg[j + 4]; if (drop < m) continue; var t = m / drop;
+        depth.pos.push(seg[j] + (seg[j + 3] - seg[j]) * t, seg[j + 1] - m, seg[j + 2] + (seg[j + 5] - seg[j + 2]) * t); depth.hole.push(segHole[j / 6]);
+      }
+      crossG.setAttribute('position', new THREE.Float32BufferAttribute(depth.pos, 3)); crossG.computeBoundingSphere();
+      $('ob3-dlab').innerHTML = on ? m + ' m<small>' + depth.hole.length.toLocaleString() + (depth.hole.length === 1 ? ' hole reaches' : ' holes reach') + ' it</small>' : '<small>Drag down to look below the ground</small>';
+      draw();
+    }
+    function depthStep(n) { stopPlay(); setDepth(depth.m + n * +dz.step); }
+    function stopPlay() { if (depth.play) { clearInterval(depth.play); depth.play = 0; $('ob3-dplay').textContent = '▶'; } }
+    dz.oninput = function () { stopPlay(); setDepth(+dz.value); };
+    $('ob3-fade').onchange = function () { setDepth(depth.m); }; $('ob3-dclear').onclick = function () { stopPlay(); setDepth(0); };
+    $('ob3-dplay').onclick = function () {
+      if (depth.play) { stopPlay(); return; }
+      var end = Math.min(+dz.max, Math.max(100, Math.ceil(deepest / 10) * 10)); if (depth.m >= end) setDepth(0);
+      $('ob3-dplay').textContent = '■'; depth.play = setInterval(function () { if (depth.m >= end) { stopPlay(); return; } setDepth(depth.m + 10); }, 150);
+    };
+    setDepth(0);
+
     // for screenshots and checks: where a hole sits on the screen, in page pixels
-    window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
+    window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, groundRay: groundRay, rayAt: rayAt, reanchor: reanchor, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
       screen: function (n) { var b = canvas.getBoundingClientRect(), v = new THREE.Vector3(col[n * 3], col[n * 3 + 1] * VEX, col[n * 3 + 2]).project(camera); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; } };
     resize(); home(false); paint(); msg('');
     (function () {   // ?cut=lon,lat,lon,lat (&cw= width in m): open with that section, e.g. from a best target's "Section" link (ob-targets.js)
@@ -467,5 +716,135 @@
       var mk = (qs.get('mark') || '').split(',').map(Number);
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 100) makeCut(a, b, true, mk.length === 4 && !mk.some(isNaN) ? [xz([mk[0], mk[1]]), xz([mk[2], mk[3]])] : null);
     })();
+
+    // ---- KG's smaller extras (2026-12-22): Labels on / off, ground see-through, a keyboard-shortcuts box
+    function groundLook() {   // the ground's own see-through (the slider) and the depth bar's (the ground goes see-through over a depth sheet)
+      var gm = ground.material, op = Math.min(1 - +$('ob3-gop').value, depth.m > 0 ? .35 : 1), see = op < 1;
+      gm.transparent = see; gm.opacity = op; gm.depthWrite = !see; gm.needsUpdate = true; draw();
+    }
+    $('ob3-gop').oninput = groundLook;
+    function setLabels(on) { labelsOn = on; var b = $('ob3-labels'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); draw(); }
+    $('ob3-labels').onclick = function () { setLabels(!labelsOn); };
+    var KEYS = [['Drag the ground', 'move it'], ['Right-drag, or drag the dark space', 'turn and tilt'], ['Scroll', 'zoom toward the pointer'], ['+ / −', 'zoom in / out'],
+      ['Ctrl or Shift + ← →', 'turn 5°'], ['Ctrl or Shift + ↑ ↓', 'tilt 5°'], ['Alt + arrows', 'turn / tilt 0.5°'], ['Alt + / Alt −', 'depth bar: deeper / shallower'],
+      ['L', 'mine names on / off'], ['T', 'start or end the tour'], ['Esc', 'close the card, end the tour or cancel a section'], ['?', 'this list']];
+    function keysHelp() { show('<b>Keyboard shortcuts</b><table style="width:100%;font-size:12px;margin-top:6px">' + KEYS.map(function (k) { return '<tr><td style="padding:2px 8px 2px 0;white-space:nowrap"><kbd>' + esc(k[0]) + '</kbd></td><td>' + esc(k[1]) + '</td></tr>'; }).join('') + '</table>'); }
+    $('ob3-keys').onclick = function (e) { e.preventDefault(); keysHelp(); };
+    document.addEventListener('keydown', function (e) {
+      var tg = e.target, tn = tg && tg.tagName; if (e.ctrlKey || e.metaKey || e.altKey || tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !/^(checkbox|radio|button|range)$/.test(tg.type))) return;
+      if (e.key === '?') { e.preventDefault(); if (card.hidden) keysHelp(); else card.hidden = true; }
+      else if (e.key === 'l' || e.key === 'L') setLabels(!labelsOn);
+      else if (e.key === 't' || e.key === 'T') { if (tour.on) endTour(); else startTour(); }
+      else if (e.key === 'Escape') { if (tour.on) endTour(); else if (!card.hidden) card.hidden = true; else if (cut.pick) offCut(); }
+    });
+
+    // ---- the guided tour (2026-12-22, as KG's "Guided tour", but made for any ground from what is on the record): the whole area from above,
+    // tilted, the named mines and deposits closest first by rank, the deepest drawn hole, a turn round, and home. Each stop says where its
+    // facts come from. Moves glide; after each one the tour waits 7 s and goes on. A drag, a scroll or a key stops the waiting.
+    var tour = { on: false, i: 0, steps: [], t: 0 }, capEl = $('ob3-cap');
+    function glide(to, b, t, r, ms, done) {   // like go(), and the point looked at moves too
+      var s = state(), from = controls.target.clone(), db = ((b - s.b) % 360 + 540) % 360 - 180, t0 = performance.now(), me = ++anim; spin(false);
+      (function step() {
+        if (me !== anim) return; var k = Math.min(1, (performance.now() - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        controls.target.lerpVectors(from, to, e); put(s.b + db * e, s.t + (t - s.t) * e, s.r * Math.pow(r / s.r, e));
+        if (k < 1) requestAnimationFrame(step); else if (done) done();
+      })();
+    }
+    function tourSteps() {
+      var st = [], mid = (at(0, 0) || 0) * VEX, far = SIZE * (camera.aspect < 1 ? 1.5 : 1), src = $('ob3-src').textContent.split('. ')[0];
+      st.push({ to: new THREE.Vector3(0, mid, 0), b: 0, t: 1, r: far * 1.15, h: NAME, p: 'The whole area from above, north at the top. ' + src + '.',
+        s: 'Outlines: Ontario MLAS (mining lands). Photos and ground: Ontario.' });
+      st.push({ to: new THREE.Vector3(0, mid, 0), b: 20, t: 58, r: far * 1.05, h: 'The lie of the land', p: 'Heights are stretched ×' + VEX + ' so the shape shows. ' + colHole.length.toLocaleString() + ' drill holes are on the public record here; the pink lines are their paths underground.',
+        s: 'Drill holes: Ontario Geological Survey, Ontario Drill Hole Database.' });
+      // named mines and deposits first (up to 4); ground with none gets its 2 best showings instead (prospects, then occurrences)
+      var RK = function (t) { t = t || ''; var i = ['Producing Mine', 'Past Producing Mine', 'Deposit'].indexOf(t); return i >= 0 ? i : /Developed Prospect/.test(t) ? 3 : /Prospect/.test(t) ? 4 : /Discretionary/.test(t) ? 5.5 : /Occurrence/.test(t) ? 5 : 6; };
+      var recs = mdiRec.map(function (m, q) { return { m: m, q: q, k: RK(m.s) }; }).sort(function (a, b) { return a.k - b.k; });
+      var pick = recs.filter(function (r) { return r.k < 3; }).slice(0, 4); if (!pick.length) pick = recs.filter(function (r) { return r.k < 6; }).slice(0, 2);   // showings are often named after a person ("Angus Johnson", "M. Fishkin"): never name them, see h below
+      pick.forEach(function (r, n) {
+        var m = r.m, q = r.q;
+        st.push({ to: new THREE.Vector3(mdiPos[q * 3], mdiPos[q * 3 + 1] * VEX, mdiPos[q * 3 + 2]), b: 30 + n * 70, t: 55, r: SIZE / 5, h: r.k < 3 ? String(m.n || 'Named after a person').split(',')[0] : 'A recorded ' + (m.c ? String(m.c).split(',')[0].toLowerCase() + ' ' : '') + 'showing',
+          p: [m.s ? m.s.charAt(0) + m.s.slice(1).toLowerCase() : '', m.c ? (/,/.test(m.c) ? 'metals ' : 'main metal ') + m.c : '', m.tw ? (/ area$/i.test(m.tw) ? m.tw.replace(/ area$/i, ' area') : m.tw + ' township') : ''].filter(Boolean).join(' · ') + '. Click its dot for the full record.', s: 'Ontario Mineral Deposit Inventory (MDI) record ' + esc(m.id) + '.' });
+      });
+      if (segHole.length) {
+        var dI = 0, dd = 0; for (var q = 0; q < segHole.length; q++) { var drop = seg[q * 6 + 1] - seg[q * 6 + 4]; if (drop > dd) { dd = drop; dI = q; } }
+        var h = segHole[dI], my = (seg[dI * 6 + 1] + seg[dI * 6 + 4]) / 2 * VEX;
+        st.push({ to: new THREE.Vector3((seg[dI * 6] + seg[dI * 6 + 3]) / 2, my, (seg[dI * 6 + 2] + seg[dI * 6 + 5]) / 2), b: (h[4] || 0) + 90, t: 80, r: Math.max(SIZE / 6, dd * VEX * 1.6),
+          h: 'The deepest drawn hole: ' + (h[7] || h[0]), p: [h[8], h[9], Math.round(h[3]) + ' m long', 'about ' + Math.round(dd) + ' m below its collar at the bottom'].filter(Boolean).join(' · ') + '. Seen from the side.',
+          s: 'Ontario Geological Survey, Ontario Drill Hole Database (hole ' + h[0] + ').' });
+      }
+      st.push({ to: new THREE.Vector3(0, mid, 0), b: 0, t: 57, r: far, spin: true, h: 'Round the whole area', p: 'One turn round. Drag at any time to take over; press <b>Reset view</b> to come back here.', s: '' });
+      return st;
+    }
+    function tourShow() {
+      clearTimeout(tour.t); var st = tour.steps[tour.i];
+      capEl.querySelector('h3').textContent = st.h; capEl.querySelector('p').innerHTML = esc(st.p).replace(/&lt;b&gt;|&lt;\/b&gt;/g, '') + (st.s ? '<br><span class="src">Source: ' + st.s + '</span>' : '');
+      capEl.querySelector('.nav span').textContent = (tour.i + 1) + ' / ' + tour.steps.length; capEl.querySelector('[data-tour="-1"]').disabled = !tour.i;
+      capEl.querySelector('[data-tour="1"]').textContent = tour.i === tour.steps.length - 1 ? 'Finish' : 'Next ›'; capEl.hidden = false; card.hidden = true;
+      glide(st.to, st.b, st.t, st.r, 2200, function () {
+        if (!tour.on) return;
+        if (st.spin) { var s0 = state(); go(s0.b + 360, s0.t, s0.r, 9000, true); tour.t = setTimeout(function () { if (tour.on) endTour(); }, 9600); return; }
+        tour.t = setTimeout(function () { if (tour.on) tourGo(1); }, 7000);
+      });
+    }
+    function tourGo(n) { if (!n) { endTour(); return; } var i = tour.i + n; if (i < 0) return; if (i >= tour.steps.length) { endTour(); return; } tour.i = i; tourShow(); }
+    function startTour() { if (cut.ab || cut.pick) offCut(); tour = { on: true, i: 0, steps: tourSteps(), t: 0 }; $('ob3-tour').innerHTML = '<b>■ End tour</b>'; tourShow(); }
+    function endTour() { clearTimeout(tour.t); tour.on = false; anim++; capEl.hidden = true; $('ob3-tour').innerHTML = '<b>▶ Tour</b>'; }
+    $('ob3-tour').onclick = function () { if (tour.on) endTour(); else startTour(); };
+    capEl.querySelectorAll('[data-tour]').forEach(function (b) { b.onclick = function () { tourGo(+b.dataset.tour); }; });
+    function tourPause() { if (tour.on) { clearTimeout(tour.t); anim++; capEl.querySelector('.nav span').textContent = (tour.i + 1) + ' / ' + tour.steps.length + ' · paused'; } }
+    canvas.addEventListener('pointerdown', tourPause); canvas.addEventListener('wheel', tourPause, { passive: true });
+
+    // ---- the view in the link (2026-12-22, as on Kirkland Gold): cam=bearing,tilt,distance,x,y,z (the point looked at, scene metres),
+    // d= depth, vex= height stretch, look= ground picture, heat=1 / hv= heat map view; the section is cut= / cw= / mark= as above.
+    // Written into the address bar half a second after the view stops moving, so the address is always a link to what is on screen.
+    var qs0 = new URLSearchParams(location.search), urlReady = false, urlT = 0;
+    (function () {
+      var v = +qs0.get('vex'); if (v >= 1 && v <= 6 && v !== VEX) { $('ob3-vex').value = v; $('ob3-vex').oninput(); }
+      var lk = qs0.get('look'), rb = lk && document.querySelector('input[name=look][value="' + lk + '"]');
+      if (rb) { rb.checked = true; look = lk; chosen = true; $('ob3-key').hidden = look !== 'geology'; paint(); }
+      var hv = qs0.get('hv'), hr = hv && document.querySelector('input[name=heatview][value="' + hv + '"]'); if (hr) hr.checked = true;
+      if (qs0.get('heat') === '1') { hb.checked = true; $('ob3-heat-key').hidden = false; if (heat) { paint(); if (wanted() !== heat.view) swap(); } }
+      var m = +qs0.get('d'); if (m > 0) setDepth(m);
+      var c = (qs0.get('cam') || '').split(',').map(Number);
+      if (c.length === 6 && !c.some(isNaN)) { controls.target.set(c[3], c[4], c[5]); put(c[0], c[1], c[2]); controls.update(); }
+      urlReady = true;
+    })();
+    function writeUrl() {
+      if (!urlReady) return; var q = new URLSearchParams(location.search), s = state(), tg = controls.target, f1 = function (x) { return Math.round(x * 10) / 10; };
+      q.set('cam', [f1(s.b), f1(s.t), Math.round(s.r), Math.round(tg.x), Math.round(tg.y), Math.round(tg.z)].join(','));
+      function opt(k, v, dflt) { if (v === dflt || v == null) q.delete(k); else q.set(k, v); }
+      opt('d', depth.m || null); opt('vex', VEX === 3 ? null : VEX); opt('look', chosen ? look : null);
+      opt('heat', hb.checked ? '1' : null); opt('hv', hb.checked && wanted() !== 'all' ? wanted() : null);
+      if (cut.ab) {
+        var A = lonlat(cut.ab[0][0], cut.ab[0][1]), B = lonlat(cut.ab[1][0], cut.ab[1][1]), f5 = function (x) { return x.toFixed(5); };
+        q.set('cut', [A[0], A[1], B[0], B[1]].map(f5).join(',')); q.set('cw', $('ob3-slab').value);
+        if (cut.mark) { var M0 = lonlat(cut.mark[0][0], cut.mark[0][1]), M1 = lonlat(cut.mark[1][0], cut.mark[1][1]); q.set('mark', [M0[0], M0[1], M1[0], M1[1]].map(f5).join(',')); } else q.delete('mark');
+      } else { q.delete('cut'); q.delete('cw'); q.delete('mark'); }
+      var u = location.pathname + '?' + q.toString().replace(/%2C/g, ','); if (u !== location.pathname + location.search) history.replaceState(history.state, '', u);
+    }
+    urlSoon = function () { clearTimeout(urlT); urlT = setTimeout(writeUrl, 500); };
+    document.querySelectorAll('.ob3-side input').forEach(function (x) { x.addEventListener('change', urlSoon); });
+    $('ob3-link').onclick = function () {
+      writeUrl(); var bt = this, done = function (t) { bt.textContent = t; setTimeout(function () { bt.textContent = 'Copy link'; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(function () { done('Link copied'); }, function () { done('Copy failed'); }); else done('Copy failed');
+    };
+
+    // ---- Save picture: the view as it is, with the compass, a caption (place, depth, section) and the sources under it
+    $('ob3-shot').onclick = function () {
+      renderer.render(scene, camera);   // (drawn now, so the picture is the current frame)
+      var w = canvas.width, h = canvas.height, k = w / canvas.clientWidth, foot = Math.round(54 * k), out = document.createElement('canvas'); out.width = w; out.height = h + foot;
+      var x = out.getContext('2d'); x.fillStyle = '#1b2430'; x.fillRect(0, 0, w, h); x.drawImage(canvas, 0, 0);
+      var g = Math.round(96 * k); try { x.drawImage(gz, Math.round(12 * k), h - g - Math.round(12 * k), g, g); } catch (e) { }
+      x.fillStyle = '#fff'; x.fillRect(0, h, w, foot);
+      var what = [NAME]; if (depth.m) what.push(depth.m + ' m below the ground (surface picture moved down)'); if (cut.ab) what.push('section ' + Math.round(cut.L) + ' m long, ' + Math.round(cut.half * 2) + ' m wide');
+      what.push('heights ×' + VEX); what.push(new Date().toISOString().slice(0, 10));
+      x.fillStyle = '#16232f'; x.font = '600 ' + Math.round(14 * k) + 'px system-ui,sans-serif'; x.fillText('Ore Brain 3D – ' + what.join(' · '), Math.round(12 * k), h + Math.round(21 * k));
+      x.fillStyle = '#5b6670'; x.font = Math.round(11 * k) + 'px system-ui,sans-serif';
+      x.fillText('Geology, faults, mines and holes: Ontario Geological Survey. Outlines: Ontario MLAS. Ground and photos: Ontario. Open Government Licence – Ontario.', Math.round(12 * k), h + Math.round(41 * k));
+      out.toBlob(function (b) {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = (NAME.replace(/[^\w\- ]+/g, '').trim() || 'view') + ' 3D ' + new Date().toISOString().slice(0, 10) + '.png';
+        document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      }, 'image/png');
+    };
   }
 })();

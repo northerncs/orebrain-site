@@ -2,7 +2,12 @@
 // (the record and what is around it: /api/geo/mdi/{id} in Services/ShowingCard.cs; the heat-map rank; who holds the ground, asked live).
 // A card replaced by another click stops updating (the caller's set is not called again once obShowing is called for another dot).
 (function () {
-  var turn = 0;
+  var turn = 0, css = document.createElement('style');
+  css.textContent = '.ob-show-sub{margin:0 0 4px;color:#444}.ob-show-badge{display:inline-block;font-size:12px;background:#fde7d6;color:#7a3300;border-radius:3px;padding:0 6px}' +
+    '.ob-show-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.ob-show-tiles div{background:#f3f5f8;border-radius:6px;padding:6px 4px;text-align:center;line-height:1.2}' +
+    '.ob-show-tiles b{display:block;font-size:17px}.ob-show-tiles span{font-size:11px;color:#555}.ob-show .ob-show-p{margin:8px 0}' +
+    '.ob-show details{border-top:1px solid #e3e6ea;padding:6px 0;font-size:13px}.ob-show summary{cursor:pointer;font-weight:600}.ob-show details[open] summary{margin-bottom:4px}';
+  document.head.appendChild(css);
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function yrs(a, b) { return a && b && a !== b ? a + '–' + b : (b || a || ''); }
   function many(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
@@ -18,19 +23,22 @@
       if (my !== turn) return;
       if (!d) { set('Loading…'); return; }
       var h = d.holes, r = d.reports;
-      set('<div class="ob-pop ob-show"><b>' + esc(d.name || d.id) + '</b>' + (d.otherNames.length ? '<br><small>Also called ' + esc(d.otherNames.join(', ')) + '</small>' : '') +
-        '<br>' + esc([d.status, d.kind].filter(Boolean).join(' · ')) +
-        (d.primary ? '<br>Metals: ' + esc(d.primary) + (d.secondary ? '<br><small>Also: ' + esc(d.secondary) + '</small>' : '') : '') +
-        (d.township || d.district ? '<br><small>' + esc([d.township ? d.township + ' township' : '', d.district ? d.district + ' district' : ''].filter(Boolean).join(', ')) + '</small>' : '') +
-        '<p style="margin:6px 0 2px"><b>Within 500 m</b> (public records)<br>' +
-        (h.count ? many(h.count, 'drill hole') + (yrs(h.first, h.last) ? ', ' + yrs(h.first, h.last) : '') + (h.deepest ? ', deepest ' + h.deepest + ' m' : '') +
-          (h.firms.length ? '<br><small>Mostly by ' + esc(h.firms.join(', ')) + '</small>' : '') : 'No recorded drill holes') +
-        '<br>' + (r.count ? many(r.count, 'assessment report') + (yrs(r.first, r.last) ? ', ' + yrs(r.first, r.last) : '') : 'No assessment reports') + '</p>' +
-        (r.recent.length ? '<small>Latest:<br>' + r.recent.map(report).join('<br>') + '</small>' : '') +
-        (rank ? '<p style="margin:6px 0 2px"><b>Where to look</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 4px;font-size:10px">FIRST DRAFT</span><br>' + rank + '</p>' : '') +
-        '<p style="margin:6px 0 2px"><b>Ground</b><br>' + (ground || 'Checking the province\'s claim map…') + '</p>' +
-        '<small>' + esc(d.id) + (/^https?:/.test(d.link || '') ? ' · <a href="' + esc(d.link) + '" target="_blank" rel="noopener">Mineral inventory record</a>' : '') + '</small>' +
-        '<br><small style="color:#666">Mineral Deposit Inventory, drill holes and assessment files: Ontario Geological Survey. Claims: MLAS, read just now.</small></div>');
+      // most needed first: what it is, three numbers, who holds the ground; the long lists fold away; sources last
+      var tile = function (v, t) { return '<div><b>' + v + '</b><span>' + t + '</span></div>'; };
+      set('<div class="ob-pop ob-show"><b>' + esc(d.name || 'Named after a person') + '</b>' +
+        '<div class="ob-show-sub">' + (d.status ? '<span class="ob-show-badge">' + esc(d.status) + '</span> ' : '') + esc(d.kind || '') + '</div>' +
+        (d.primary ? '<div>' + esc(d.primary) + '</div>' : '') +
+        (d.township || d.district ? '<small>' + esc([d.township ? d.township + ' township' : '', d.district ? d.district + ' district' : ''].filter(Boolean).join(', ')) + '</small>' : '') +
+        '<div class="ob-show-tiles">' + tile(h.count, 'drill holes within 500 m') + tile(h.deepest ? h.deepest + ' m' : '–', 'deepest hole') + tile(r.count, 'assessment reports') + '</div>' +
+        (rank ? '<p class="ob-show-p"><b>Where to look</b> <span style="background:#b3261e;color:#fff;border-radius:3px;padding:0 4px;font-size:10px">FIRST DRAFT</span><br>' + rank + '</p>' : '') +
+        '<p class="ob-show-p"><b>Ground</b><br>' + (ground || 'Checking the province\'s claim map…') + '</p>' +
+        (h.count ? '<details><summary>Drill holes within 500 m (' + h.count + ')</summary>' + (yrs(h.first, h.last) ? 'Drilled ' + yrs(h.first, h.last) + '. ' : '') +
+          (h.firms.length ? 'Mostly by ' + esc(h.firms.join(', ')) + '.' : '') + '</details>' : '') +
+        (r.recent.length ? '<details><summary>Assessment reports (' + r.count + (yrs(r.first, r.last) ? ', ' + yrs(r.first, r.last) : '') + ')</summary>' + (r.count > r.recent.length ? 'Latest ' + r.recent.length + ':<br>' : '') + r.recent.map(report).join('<br>') + '</details>' : '') +
+        (d.otherNames.length || d.secondary ? '<details><summary>Other names and metals</summary>' + (d.otherNames.length ? 'Also called ' + esc(d.otherNames.join(', ')) + '.' : '') +
+          (d.secondary ? (d.otherNames.length ? '<br>' : '') + 'Also: ' + esc(d.secondary) : '') + '</details>' : '') +
+        '<span class="src">' + esc(d.id) + (/^https?:/.test(d.link || '') ? ' · <a href="' + esc(d.link) + '" target="_blank" rel="noopener">Mineral inventory record</a>' : '') +
+        '<br>Mineral Deposit Inventory, drill holes and assessment files: Ontario Geological Survey. Claims: MLAS, read just now.</span></div>');
     }
     draw();
     get('/api/geo/mdi/' + encodeURIComponent(id)).then(function (x) { d = x; draw(); }).catch(function () { if (my === turn) set('<div class="ob-pop">This record didn\'t load. Click the dot again to try again.</div>'); });

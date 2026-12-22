@@ -24,8 +24,6 @@ main { min-height:60vh; }
   font:600 15px/1.2 inherit; text-decoration:none; cursor:pointer; }
 .btn.gold { background:var(--gold); border-color:var(--gold); color:#1b1b1b; }
 .btn.sm { padding:6px 12px; font-size:14px; }
-.foot { border-top:1px solid var(--line); padding:18px 0; color:var(--muted); font-size:14px; }
-.foot .wrap { display:flex; gap:18px; }
 input, select, textarea { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:5px; }
 .note-box { background:#fff8e5; border:1px solid #f0d58a; padding:10px 14px; border-radius:6px; }
 .tag { display:inline-block; padding:1px 7px; border-radius:10px; background:#e6ebef; font-size:12px; }
@@ -78,4 +76,3 @@ details.prop summary { cursor:pointer; font-weight:600; }
 form.stack label { display:block; margin:12px 0 4px; font-weight:600; }
 form.stack input, form.stack textarea { display:block; width:100%; margin-top:4px; padding:9px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; font-weight:400; }
 form.stack .err, .err { color:var(--red); font-size:14px; }
-.foot a + a { margin-left:14px; }

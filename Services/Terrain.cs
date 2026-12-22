@@ -120,7 +120,7 @@ public static class Terrain
             double dLat = (a.N1 - a.N0) / 111000 / 2 * 1.1, dLon = (a.E1 - a.E0) / 111000 / Math.Cos(mid.Y * Math.PI / 180) / 2 * 1.1;
             double s = mid.Y - dLat, n = mid.Y + dLat, w = mid.X - dLon, e = mid.X + dLon;
             var rows = await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e)
-                .OrderByDescending(x => x.LengthM).Select(x => new { x.Id, x.Lat, x.Lon, x.LengthM, x.Azimuth, x.Dip, x.HoleType }).ToListAsync();
+                .OrderByDescending(x => x.LengthM).Select(x => new { x.Id, x.Lat, x.Lon, x.LengthM, x.Azimuth, x.Dip, x.HoleType, x.CompanyHoleId, x.Year, x.Company }).ToListAsync();
             var inBox = rows.Where(x => In(Utm(x.Lat, x.Lon, a.Zone))).ToList();
             var holes = inBox.Take(MaxHoles).Select(x =>
             {
@@ -128,7 +128,8 @@ public static class Terrain
                 double? dip = x.Dip is { } d && Math.Abs(d) is >= 1 and <= 90 ? Math.Abs(d) : null;
                 double? az = x.Azimuth is >= 0 and <= 360 ? x.Azimuth : null;
                 var path = !under && x.LengthM is > 0 and < 6000 && dip is not null && (az is not null || dip >= 89.5);
-                return new object?[] { x.Id, x.Lat, x.Lon, path ? x.LengthM : null, path ? az ?? 0 : null, path ? dip : null, under ? 1 : 0 };
+                // 7-9: the hole's own name, year and company for the hover label (2026-12-22); the company part only, never a person (PublicGeo.Firms)
+                return new object?[] { x.Id, x.Lat, x.Lon, path ? x.LengthM : null, path ? az ?? 0 : null, path ? dip : null, under ? 1 : 0, x.CompanyHoleId, x.Year, PublicGeo.Firms(x.Company) };
             }).ToList();
 
             return Results.Json(new
