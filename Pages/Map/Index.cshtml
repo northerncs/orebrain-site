@@ -459,7 +459,7 @@ else
     }
     document.getElementById('ob-deal-km-r').addEventListener('input', function () { setDealKm(this.value); dealN = 10; drawDeals(); });
     document.getElementById('ob-deal-more').addEventListener('click', function () { dealN += 20; drawDeals(); });
-    var who = obClaims(map, { canvas: canvas, bedrock: bedrock, aside: [bedrock, faults, mdi, drill], legendFor: [afri, heat], street: street, photo: photo, esc: esc, cite: cite });   // who holds what (wwwroot/assets/ob-claims.js)
+    var who = obClaims(map, { canvas: canvas, bedrock: bedrock, aside: [bedrock, faults, mdi, drill, heat], legendFor: [afri, heat], street: street, photo: photo, esc: esc, cite: cite });   // who holds what (wwwroot/assets/ob-claims.js)
     // ---- the Layers panel at the left of the map (wwwroot/assets/ob-layers.js): grouped layers, each key under its tick, shown only while it is on ----
     var sw = function (c, dot) { return '<i class="sw' + (dot ? ' dot' : '') + '" style="background:' + c + '"></i>'; };
     var heatKeyHtml = [['all','All evidence'],['geo','Geology only'],['geos','Geology + showings, no drilling'],['gap','Strong geology, little drilling']].map(function (x) { return '<label class="ob-lay-sub"><input type="radio" name="ob-heat-view" value="' + x[0] + '"' + (x[0] === heatView ? ' checked' : '') + '> ' + x[1] + '</label>'; }).join('') +
@@ -480,7 +480,7 @@ else
           { label: 'Next deals', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div>' } ]
           .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) },
         { title: 'Geology', rows: [
-          { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: true, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
+          { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: false, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
           { id: 'faults', label: 'Faults', layer: faults, on: true } ] },
         { title: 'Public records', rows: [
           { id: 'mdi', label: 'Mines and showings', layer: mdi, on: true, minZoom: 8, zoomNote: 'Zoom in to see prospects and showings; mines and deposits show at every scale',

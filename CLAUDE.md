@@ -115,7 +115,7 @@
   `propCard()` + `obFacts(name, box)` (ob-facts.js no longer opens under the list row). The mine card (ob-showing.js, also used in 3D) is name, badge, three number tiles, ground, folding lists.
   **Layers panel** (same day, step 2): `wwwroot/assets/ob-layers.js`, a panel at the LEFT of the map (outside it) replacing Leaflet's layer list and the legend control. Groups Geology /
   Public records / Ownership / First drafts; each key shows under its tick only while on; a "zoom in" note while a layer is on but too far out (`minZoom`). Rows with an `id` remember the
-  person's ticks (localStorage `ob-layers`; defaults bedrock, faults, mines on, drill holes off); who holds what, heat and deals are never remembered. « hides it (a "Layers" button on the map
+  person's ticks (localStorage `ob-layers`; defaults faults, mines on, bedrock and drill holes off: bedrock colours read as heat bands under "Where to look", which starts on; claims set heat aside like bedrock and bring it back); who holds what, heat and deals are never remembered. « hides it (a "Layers" button on the map
   brings it back); phones get a drawer. It fires overlayadd/overlayremove/baselayerchange like Leaflet's control. The heat views and `#ob-heat-key` live inside the heat row's key.
   **3D page, same idea:** `#ob3-card` sits inside `.ob3-side` and fills it ("‹ Back" = the `.x` button), a bottom sheet on phones; `show()` in ob-3d.js sizes it to the panel.
   Loading = a thin bar along the top of the map (`.ob-busy`). Own property labels show the name before any "(...)"; colliding labels hide and the kept one says "+N" (`tidyLabels`), pointing at the ground shows its own.

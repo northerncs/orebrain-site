@@ -74,7 +74,7 @@ function obClaims(map, o) {
     labels.clearLayers();
     if (!map.hasLayer(layer)) return;
     var taken = [], size = map.getSize(), all = [], m = map.getContainer().getBoundingClientRect();
-    document.querySelectorAll('#obmap .ob-label:not(.nbr), #obmap .leaflet-control').forEach(function (el) {   // the set's own labels and the map's buttons come first
+    document.querySelectorAll('#obmap .ob-label:not(.nbr), #obmap .leaflet-control, #obmap .ob-top-badge').forEach(function (el) {   // the set's own labels and the map's buttons come first
       if (el.style.visibility === 'hidden') return;
       var r = el.getBoundingClientRect(); taken.push([r.left - m.left, r.top - m.top, r.right - m.left, r.bottom - m.top]);
     });
