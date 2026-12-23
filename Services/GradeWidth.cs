@@ -53,6 +53,7 @@ public static partial class GradeWidth
         var ids = facts.Select(g => g.Key).ToHashSet();
         var collars = (await db.DrillHoles.AsNoTracking().Where(d => d.TechId != null && d.CompanyHoleId != null).Select(d => new { d.TechId, d.CompanyHoleId, d.Lat, d.Lon }).ToListAsync(ct)).Where(d => ids.Contains(d.TechId!)).ToLookup(d => d.TechId!);
 
+        await PropertyFacts.RunsAsync(db, ct);   // "newest run" = loaded last, not the highest name (same as the card)
         var found = new List<Hole>(); int gold = 0, placed = 0;
         foreach (var rep in facts)
         {
@@ -67,7 +68,7 @@ public static partial class GradeWidth
             {
                 static bool Placed(string data) { var e = JsonDocument.Parse(data).RootElement; return (S(e, "element") ?? "").ToLowerInvariant() is "au" or "gold" && S(e, "from") is not null && S(e, "to") is not null; }
                 var best = page.GroupBy(x => (x.Model, x.Run)).OrderByDescending(g => g.Any(x => Placed(x.Data))).ThenByDescending(g => g.Key.Model == "sonnet")
-                    .ThenByDescending(g => g.Key.Run, StringComparer.Ordinal).First().First();
+                    .ThenByDescending(g => PropertyFacts.RunAge(g.Key.Run)).First().First();
                 foreach (var f in page.Where(x => x.Model == best.Model && x.Run == best.Run))
                 {
                     var d = JsonDocument.Parse(f.Data).RootElement;
