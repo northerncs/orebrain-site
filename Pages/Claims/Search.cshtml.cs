@@ -12,8 +12,15 @@ namespace OreBrain.Pages.Claims;
 /// the last MLAS build (MlasClaims, Services/ClaimSearch.cs) by number, holder name, client number, township, districts, kind, status and dates.
 /// Each word typed must appear. People are never named ("Private holder"), so a person's name finds nothing; their client number still works,
 /// as on MLAS's public map.</summary>
-public class ClaimSearchModel(AppDbContext db) : PageModel
+public class ClaimSearchModel(AppDbContext db, IWebHostEnvironment env) : PageModel
 {
+    /// <summary>Quick rank per row (2026-12-23, Graham: "a rank my property value on each search"): the best graded MDI record within 1 km of the piece's
+    /// inside point on the grading table (Grading.Places, as Rank my property uses), or null. No record name: the grading file can still hold names of people. Only for logins Rank my property is open to.
+    /// The full report (/map/rank?q=TenureId) uses the piece's real outline, so it can differ.</summary>
+    public sealed record QuickRank(string Grade, double Score, int Rank, int Of, double Km);
+    public Dictionary<string, QuickRank?> Ranks { get; private set; } = [];
+    public bool CanRank { get; private set; }
+
     public const int PageSize = 100, CsvMax = 20000;
 
     [BindProperty(SupportsGet = true)] public string? Number { get; set; }
@@ -59,6 +66,23 @@ public class ClaimSearchModel(AppDbContext db) : PageModel
         TotalHa = Total == 0 ? 0 : await q.SumAsync(c => c.Ha ?? 0, ct);
         PageNo = Math.Clamp(PageNo, 1, Math.Max(1, (Total + PageSize - 1) / PageSize));
         Rows = await Order(q).Skip((PageNo - 1) * PageSize).Take(PageSize).ToListAsync(ct);
+        CanRank = RankProperty.Allowed(User, env);
+        if (CanRank && Rows.Count > 0 && await Grading.LoadAsync(env) is { } book) Ranks = RankRows(Rows, book, Grading.Places(book, Grading.Current(env).Table));
+    }
+
+    static Dictionary<string, QuickRank?> RankRows(List<MlasClaim> rows, Grading.Book book, Dictionary<string, Grading.Place> places)
+    {
+        double s = rows.Min(r => r.Lat) - 0.01, n = rows.Max(r => r.Lat) + 0.01, w = rows.Min(r => r.Lon) - 0.015, e = rows.Max(r => r.Lon) + 0.015;
+        var graded = book.Spots.Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e && places.ContainsKey(x.Id)).Select(x => (S: x, P: places[x.Id])).ToList();
+        var by = new Dictionary<string, QuickRank?>();
+        foreach (var r in rows)
+        {
+            var k = Math.Cos(r.Lat * Math.PI / 180);
+            var best = graded.Select(g => (g.S, g.P, Km: Math.Sqrt(Math.Pow((g.S.Lat - r.Lat) * 111.2, 2) + Math.Pow((g.S.Lon - r.Lon) * 111.32 * k, 2))))
+                .Where(g => g.Km <= 1).OrderBy(g => g.P.Rank).FirstOrDefault();
+            by[r.TenureId] = best.P is null ? null : new(best.P.Grade, best.P.Score, best.P.Rank, best.P.Of, Math.Round(best.Km, 2));
+        }
+        return by;
     }
 
     public async Task<IActionResult> OnGetCsvAsync(CancellationToken ct)

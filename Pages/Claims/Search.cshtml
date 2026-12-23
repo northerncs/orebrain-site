@@ -17,6 +17,8 @@
     .cs-head { display:flex; justify-content:space-between; align-items:baseline; margin:16px 0 6px; gap:12px; flex-wrap:wrap; }
     table.cs-t { width:100%; font-size:13px; } .cs-t .id { white-space:nowrap; font-family:Consolas,monospace; } .cs-t .sm { color:var(--muted); font-size:12px; }
     .cs-t th a { color:inherit; } .cs-due { color:var(--red); font-weight:600; }
+    .cs-grade { display:inline-block; min-width:20px; text-align:center; color:#fff; font-weight:700; border-radius:3px; padding:0 4px; }
+    .cs-gA { background:#1b7a3a; } .cs-gB { background:#4f8f2a; } .cs-gC { background:#b58a00; } .cs-gD { background:#c2621b; } .cs-gE { background:#9a3a2a; }
     .cs-pages { display:flex; gap:6px; margin:12px 0 30px; align-items:center; flex-wrap:wrap; }
   </style>
 }
@@ -64,7 +66,7 @@
     <div class="tscroll">
     <table class="grid cs-t">
       <thead><tr><th><a href="@Model.Link(1, sort: "num")">Number</a></th><th>Kind</th><th><a href="@Model.Link(1, sort: "holder")">Holder</a></th><th><a href="@Model.Link(1, sort: "town")">Township or area</a></th>
-        <th>Districts</th><th><a href="@Model.Link(1, sort: "issued")">Recorded</a></th><th><a href="@Model.Link(1, sort: "due")">Due</a></th><th>Ha</th><th title="NAD83, the piece's inside point">UTM (E, N, zone)</th><th></th></tr></thead>
+        <th>Districts</th><th><a href="@Model.Link(1, sort: "issued")">Recorded</a></th><th><a href="@Model.Link(1, sort: "due")">Due</a></th><th>Ha</th><th title="NAD83, the piece's inside point">UTM (E, N, zone)</th>@if (Model.CanRank) {<th title="Quick look: the best graded mineral record within 1 km of the piece's middle, on our first-draft grading table. Rank it for the full report on the piece's own outline.">Rank</th>}<th></th></tr></thead>
       <tbody>
       @foreach (var c in Model.Rows)
       {
@@ -78,6 +80,10 @@
           <td class="nw @(c.Due is { } d && d <= today.AddDays(90) ? "cs-due" : "")">@D(c.Due)</td>
           <td>@c.Ha?.ToString("N1")</td>
           <td class="id" style="font-size:12px">@{ var u = OreBrain.Services.Utm.From(c.Lat, c.Lon); }@u.E<br>@u.N<br>z@(u.Zone)</td>
+          @if (Model.CanRank) {
+            var rk = Model.Ranks.GetValueOrDefault(c.TenureId);
+            <td class="nw">@if (rk is not null) {<span class="cs-grade cs-g@(rk.Grade)" title="Grade @rk.Grade, score @rk.Score of 100: place @rk.Rank.ToString("N0") of @rk.Of.ToString("N0") graded records in Ontario. Best graded record within 1 km (@rk.Km km from the middle). First draft, not reviewed by a geologist.">@rk.Grade</span> <span class="sm">top @(Math.Max(0.1, Math.Round(100.0 * rk.Rank / rk.Of, 1)))%</span>} else {<span class="sm" title="No graded mineral record within 1 km of the middle">–</span>}<br><a href="/map/rank?q=@Uri.EscapeDataString(c.TenureId)">Rank it</a></td>
+          }
           <td style="white-space:nowrap"><a href="/map?who=1&at=@(c.Lat.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)),@(c.Lon.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture))">Map</a><br><a href="/reports?Near=@(c.Lat.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture)),@(c.Lon.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture))&Km=0.5" title="Assessment reports whose work area reaches within 0.5 km">Reports here</a></td>
         </tr>
       }
