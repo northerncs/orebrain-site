@@ -1,0 +1,27 @@
+@page "/admin/properties/edit/{id:int}"
+@model OreBrain.Pages.Admin.PropertyEditModel
+@{
+    ViewData["Title"] = "Edit property – Admin – Ore Brain";
+    var p = Model.P!;
+    var claims = p.Claims ?? string.Join(", ", Model.OnMlas);
+}
+<section class="wrap admin" style="max-width:760px">
+  <p><a href="/admin/properties?Q=@Uri.EscapeDataString(p.Name)">‹ Properties</a></p>
+  <h2>@p.Name</h2>
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+  <p class="muted">@(p.NameFrom == "hand" ? "Set by hand: rebuilds leave it as saved here." : p.Source == "set" ? "From a highlight set: saving here sets it by hand from now on." : "Auto (holder map): saving here sets it by hand, and rebuilds stop making an auto property over it.")
+    @p.Ha.ToString("N1") ha in @p.BlockCount block@(p.BlockCount == 1 ? "" : "s")@(p.Townships is null ? "" : " · " + p.Townships).</p>
+  <form method="post" style="display:grid;gap:12px">
+    <label><b>Name</b><br><input name="name" value="@p.Name" required maxlength="200" style="width:100%"></label>
+    <label><b>Company</b> <span class="muted">(pick a holder, or type a name the province doesn't list, e.g. Kirkland Gold)</span><br>
+      <input name="company" value="@p.Company?.Name" list="cos" maxlength="200" style="width:100%">
+      <datalist id="cos">@foreach (var c in Model.CompanyNames) { <option value="@c"></option> }</datalist></label>
+    <label><b>Operator</b> <span class="muted">(who explores it, when not the holder)</span><br><input name="op" value="@p.Operator" maxlength="160" style="width:100%"></label>
+    <label><b>Claims, leases and patents</b> <span class="muted">(the outline becomes exactly these pieces; claim numbers as they are, leases as "lease 108929" or LEA-108929, patents PAT-, licences MLO-;
+      empty = keep today's outline)</span><br>
+      <textarea name="claims" rows="6" style="width:100%;font-family:Consolas,monospace">@claims</textarea></label>
+    <div><button class="btn gold sm" type="submit">Save (asks MLAS for the pieces, then re-packs)</button>
+      <a class="btn sm" href="/map/3d?prop=@p.Slug" target="_blank">3D</a></div>
+  </form>
+  @if (p.Claims is null && Model.OnMlas.Count > 0) { <p class="muted">The list above is what the highlight set found on MLAS. Take out the pieces that are not this ground and save.</p> }
+</section>

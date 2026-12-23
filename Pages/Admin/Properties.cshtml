@@ -1,0 +1,61 @@
+@page
+@model OreBrain.Pages.Admin.PropertiesModel
+@using OreBrain.Services
+@{
+    ViewData["Title"] = "Properties – Admin – Ore Brain";
+    string Badge(string? d) => d switch { "full" => "Full", "partial" => "Partial", "map" => "Map only", _ => "–" };
+    string BadgeCss(string? d) => d switch { "full" => "background:#1f7a3a;color:#fff", "partial" => "background:#f2b631;color:#16232f", "map" => "background:#dfe3e8;color:#333", _ => "color:#999" };
+}
+<section class="wrap admin">
+  <h2>Properties</h2>
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+  <p class="muted" style="max-width:860px"><b>Company › Property › Block.</b> Companies are the registered claim holders from the holder map (people are never listed).
+    Each company's blocks within about 500 m of each other make one <b>auto</b> property, named after the company and its main township: a first guess
+    to rename, merge or split later. Highlight-set properties come in as <b>set</b> (curated, never rebuilt). The <b>pack</b> counts the public data inside the outline:
+    <b>Full</b> = recorded holes and 20+ assay rows read from their reports, <b>Partial</b> = holes only, <b>Map only</b> = no recorded holes.
+    "unchecked" = assay rows from script or trial reads not yet checked. Plan: Knowledge Base\2026-12-23-property-packs-plan.md.</p>
+  <p>@Model.Companies.ToString("N0") companies ·
+    @foreach (var b in Model.Badges.OrderBy(x => x.Key)) { <span style="margin-right:10px">@Badge(b.Key == "not packed" ? null : b.Key): @b.Value.ToString("N0")</span> }</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">
+    <form method="post" asp-page-handler="Build"><button class="btn gold sm" type="submit" title="Reads the holder map file and the highlight sets; replaces the auto properties (~1 min)">Build from the holder map</button></form>
+    <form method="post" asp-page-handler="Pack"><input type="hidden" name="which" value="pilot"><button class="btn sm" type="submit">Pack the pilot (Eby-Otto, Kirkland West)</button></form>
+    <form method="post" asp-page-handler="Pack"><input type="hidden" name="which" value="next"><button class="btn sm" type="submit" title="The 100 biggest not packed yet, set properties first">Pack the next 100</button></form>
+  </div>
+  <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px">
+    <input name="Q" value="@Model.Q" placeholder="Property, company or township" style="min-width:18em">
+    <select name="Detail"><option value="">Any detail</option>
+      @foreach (var (v, t) in new[] { ("full", "Full"), ("partial", "Partial"), ("map", "Map only"), ("none", "Not packed") }) { <option value="@v" selected="@(Model.Detail == v)">@t</option> }</select>
+    <select name="Source"><option value="">Any source</option><option value="set" selected="@(Model.Source == "set")">From a set</option><option value="holder" selected="@(Model.Source == "holder")">Auto (holder map)</option></select>
+    <button class="btn sm" type="submit">Show</button>
+  </form>
+  <p class="muted">@Model.Total.ToString("N0") match@(Model.Total == 1 ? "" : "es")@(Model.Total > 200 ? ", first 200 shown (biggest first)" : "").</p>
+  <div class="tablewrap"><table class="grid" style="width:100%;font-size:13px">
+    <thead><tr><th>Property</th><th>Holder</th><th>Source</th><th style="text-align:right">ha</th><th style="text-align:right">Blocks</th>
+      <th style="text-align:right">Holes</th><th style="text-align:right">With path</th><th style="text-align:right">Assay rows</th><th style="text-align:right">Showings</th><th style="text-align:right">Reports</th><th>Detail</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var p in Model.Rows)
+    {
+      <tr>
+        <td><b>@p.Name</b>@if (p.Townships is not null) { <br><span class="muted">@p.Townships</span> }@if (p.Operator is not null) { <br><span class="muted">Operator: @p.Operator</span> }</td>
+        <td>@(p.Company?.Name ?? "–")</td>
+        <td>@(p.NameFrom == "hand" ? "by hand" : p.Source == "set" ? "set" : "auto")</td>
+        <td style="text-align:right">@p.Ha.ToString("N0")</td>
+        <td style="text-align:right">@p.BlockCount</td>
+        @if (p.PackUtc is null) { <td colspan="5" class="muted">not packed</td> }
+        else
+        {
+          <td style="text-align:right">@p.Holes.ToString("N0")</td><td style="text-align:right">@p.HolePaths.ToString("N0")</td>
+          <td style="text-align:right">@p.AssayRows.ToString("N0")@if (p.AssayRowsUnchecked > 0) { <br><span class="muted">@p.AssayRowsUnchecked.ToString("N0") unchecked</span> }</td>
+          <td style="text-align:right">@p.Showings.ToString("N0")</td><td style="text-align:right">@p.Reports.ToString("N0")</td>
+        }
+        <td><span style="@BadgeCss(p.Detail);padding:1px 7px;border-radius:9px;white-space:nowrap">@Badge(p.Detail)</span></td>
+        <td style="white-space:nowrap">
+          <a href="/map?at=@p.Lat.ToString(System.Globalization.CultureInfo.InvariantCulture),@p.Lon.ToString(System.Globalization.CultureInfo.InvariantCulture)" target="_blank">Map</a> ·
+          <a href="/map/3d?prop=@p.Slug" target="_blank">3D</a> · <a href="/admin/properties/edit/@p.Id">Edit</a> ·
+          <form method="post" asp-page-handler="Pack" style="display:inline"><input type="hidden" name="id" value="@p.Id"><input type="hidden" name="Q" value="@Model.Q"><input type="hidden" name="Detail" value="@Model.Detail"><input type="hidden" name="Source" value="@Model.Source"><button type="submit" style="background:none;border:0;color:#1f6feb;cursor:pointer;padding:0;font:inherit">Pack</button></form>
+        </td>
+      </tr>
+    }
+    </tbody>
+  </table></div>
+</section>

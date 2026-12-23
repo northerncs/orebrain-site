@@ -826,7 +826,8 @@
     setDepth(0);
 
     // for screenshots and checks: where a hole sits on the screen, in page pixels
-    window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, groundRay: groundRay, rayAt: rayAt, reanchor: reanchor, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole,
+    window.ob3 = { cut: function (a, b) { makeCut(a, b, true); }, groundRay: groundRay, rayAt: rayAt, reanchor: reanchor, cutG: cutG, renderer: renderer, heat: function () { return heat; }, lonlat: lonlat, camera: camera, controls: controls, at: at, xz: xz, scene: S, draw: draw, holes: colHole, paths: segHole, world: world, vex: function () { return VEX; }, size: SIZE, label: label, labels: labels, sizeLabels: sizeLabels,   /* label..sizeLabels: for ob-setdata.js (a set's own grid line names, 2026-12-23) */   // world/vex/size: for ob-pack.js (property packs, 2026-12-23)
+     
       screen: function (n) { var b = canvas.getBoundingClientRect(), v = new THREE.Vector3(col[n * 3], col[n * 3 + 1] * VEX, col[n * 3 + 2]).project(camera); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; } };
     resize(); home(false); paint(); msg('');
     (function () {   // ?cut=lon,lat,lon,lat (&cw= width in m): open with that section, e.g. from a best target's "Section" link (ob-targets.js)

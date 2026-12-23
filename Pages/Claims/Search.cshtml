@@ -11,6 +11,15 @@
   <style>
     .tscroll { overflow-x:auto; } .tscroll td.nw { white-space:nowrap; }
     .cs h1 { margin:18px 0 4px; } .cs-note { color:var(--muted); font-size:14px; margin:0 0 12px; }
+    .sf { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px 14px; }
+    .sf fieldset { border:1px solid var(--line); border-radius:6px; margin:0; padding:6px 10px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px 12px; flex:1 1 300px; min-width:0; }
+    .sf fieldset.sf-small { flex:0 1 230px; } .sf legend { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:0 4px; }
+    .sf label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; } .sf input, .sf select { font-weight:400; width:100%; box-sizing:border-box; }
+    .sf .two { display:flex; gap:6px; } .sf .two > * { flex:1 1 0; min-width:0; }
+    .sf .ns { grid-template-columns:1fr; flex:1 1 300px; max-width:560px; } .sf .full { grid-column:1/-1; } .sf .ns-mode { display:flex; gap:14px; font-size:13px; } .sf .ns-mode label { flex-direction:row; align-items:center; gap:5px; font-weight:500; } .sf .ns-mode input { width:auto; }
+    .sf .ns-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .sf .ns-row.three { grid-template-columns:1.2fr 1.4fr .7fr; } .sf .ns-row[hidden] { display:none; } .sf .ns-km { max-width:140px; }
+    .sf-go { display:flex; gap:10px; align-items:center; flex-basis:100%; font-size:13px; } .sf-go .live { color:var(--muted); } .sf-go .quick a { margin-right:10px; }
+    #live-results.busy { opacity:.5; transition:opacity .15s; }
     .cs-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
     .cs-form label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; } .cs-form input, .cs-form select, .cs-form textarea { font-weight:400; width:100%; box-sizing:border-box; }
     .cs-two { display:flex; gap:6px; } .cs-two > * { flex:1 1 0; min-width:0; } .cs-wide { grid-column:span 2; } .cs-go { display:flex; gap:8px; align-items:end; } .cs-quick { grid-column:1/-1; font-size:13px; } .cs-quick a { margin-right:12px; }
@@ -28,34 +37,46 @@
     @if (Model.Built?.RetrievedUtc is { } b) { <text>as it stood on <b>@b.ToLocalTime().ToString("MMMM d, yyyy")</b> (@Model.Built.Rows.ToString("N0") pieces). </text> }
     else { <b>not built yet (Admin › Public map layers › Build the claim search list). </b> }
     Township and districts come from where each piece sits. People who hold claims are never named. Check anything that matters on MLAS itself before acting on it.</p>
-  <form method="get" action="/claims/search" class="cs-form">
-    <label>Claim / lease / patent number <input name="Number" value="@Model.Number" placeholder="one, a list, or 1234*"></label>
-    <label>Holder (company) <input name="Holder" value="@Model.Holder" placeholder="e.g. agnico"></label>
-    <label>Client number <input name="Client" value="@Model.Client" placeholder="e.g. 101233"></label>
-    <label>Township or area <input name="Township" value="@Model.Township" placeholder="start of the name, e.g. Teck"></label>
-    <label>Geologist district
-      <select name="GeoDistrict"><option value="">Any</option>@foreach (var x in Model.GeoDistricts) { <option selected="@(x == Model.GeoDistrict)">@x</option> }</select></label>
-    <label>Land district
-      <select name="LandDistrict"><option value="">Any</option>@foreach (var x in Model.LandDistricts) { <option selected="@(x == Model.LandDistrict)">@x</option> }</select></label>
-    <label>Mining division
-      <select name="Division"><option value="">Any</option>@foreach (var x in Model.Divisions) { <option selected="@(x == Model.Division)">@x</option> }</select></label>
-    <label>Kind
-      <select name="Kind"><option value="">Any</option>@foreach (var x in OreBrain.Pages.Claims.ClaimSearchModel.Kinds) { <option value="@x" selected="@(x == Model.Kind)">@(char.ToUpper(x[0]) + x[1..])</option> }</select></label>
-    <label>Status (claims)
-      <select name="Status"><option value="">Any</option>@foreach (var x in Model.Statuses) { <option selected="@(x == Model.Status)">@x</option> }</select></label>
-    <label class="cs-wide">Due between <span class="cs-two"><input name="DueFrom" type="date" value="@D(Model.DueFrom)"><input name="DueTo" type="date" value="@D(Model.DueTo)"></span></label>
-    <label>Near a spot <input name="Near" value="@Model.Near" placeholder="UTM: 563921 5326784 17, or lat, long"></label>
-    <label>Within (km) <input name="Km" type="number" min="0.1" max="50" step="0.1" value="@(Model.Km?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="1"></label>
-    <label>Recorded (years) <span class="cs-two"><input name="IssuedFrom" type="number" min="1850" max="2100" value="@Model.IssuedFrom" placeholder="from"><input name="IssuedTo" type="number" min="1850" max="2100" value="@Model.IssuedTo" placeholder="to"></span></label>
+  <form method="get" action="/claims/search" class="sf" data-live>
+    <fieldset>
+      <legend>The piece</legend>
+      <label>Claim / lease / patent number <input name="Number" value="@Model.Number" placeholder="one, a list, or 1234*"></label>
+      <label>Kind
+        <select name="Kind"><option value="">Any</option>@foreach (var x in OreBrain.Pages.Claims.ClaimSearchModel.Kinds) { <option value="@x" selected="@(x == Model.Kind)">@(char.ToUpper(x[0]) + x[1..])</option> }</select></label>
+      <label>Status (claims)
+        <select name="Status"><option value="">Any</option>@foreach (var x in Model.Statuses) { <option selected="@(x == Model.Status)">@x</option> }</select></label>
+    </fieldset>
+    <fieldset class="sf-small">
+      <legend>Who holds it</legend>
+      <label>Holder (company) <input name="Holder" value="@Model.Holder" placeholder="e.g. agnico"></label>
+      <label>Client number <input name="Client" value="@Model.Client" placeholder="e.g. 101233"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Where</legend>
+      <label>Township or area <input name="Township" value="@Model.Township" placeholder="start of the name, e.g. Teck"></label>
+      <label>Geologist district
+        <select name="GeoDistrict"><option value="">Any</option>@foreach (var x in Model.GeoDistricts) { <option selected="@(x == Model.GeoDistrict)">@x</option> }</select></label>
+      <label>Land district
+        <select name="LandDistrict"><option value="">Any</option>@foreach (var x in Model.LandDistricts) { <option selected="@(x == Model.LandDistrict)">@x</option> }</select></label>
+      <label>Mining division
+        <select name="Division"><option value="">Any</option>@foreach (var x in Model.Divisions) { <option selected="@(x == Model.Division)">@x</option> }</select></label>
+    </fieldset>
+    <partial name="_NearSpot" model="(Model.Near, Model.Km, 1.0)" />
+    <fieldset>
+      <legend>When</legend>
+      <label class="full">Due between <span class="two"><input name="DueFrom" type="date" value="@D(Model.DueFrom)"><input name="DueTo" type="date" value="@D(Model.DueTo)"></span></label>
+      <label>Recorded (years) <span class="two"><input name="IssuedFrom" type="number" min="1850" max="2100" value="@Model.IssuedFrom" placeholder="from"><input name="IssuedTo" type="number" min="1850" max="2100" value="@Model.IssuedTo" placeholder="to"></span></label>
+    </fieldset>
     <input type="hidden" name="Sort" value="@Model.Sort">
-    <div class="cs-go"><button class="btn gold sm" type="submit">Search</button> <a class="btn sm" href="/claims/search">Clear</a></div>
-    <div class="cs-quick">Quick: <a href="/claims/search?Kind=claim&DueFrom=@today.ToString("yyyy-MM-dd")&DueTo=@today.AddDays(90).ToString("yyyy-MM-dd")&Sort=due">claims due in the next 90 days</a>
-      <a href="/claims/search?Kind=claim&DueFrom=@today.ToString("yyyy-MM-dd")&DueTo=@today.AddDays(183).ToString("yyyy-MM-dd")&Sort=due">in the next 6 months</a></div>
+    <div class="sf-go"><button class="btn gold sm" type="submit">Search</button> <a class="btn sm" href="/claims/search">Clear</a> <span class="live">Results update as you type.</span>
+      <span class="quick">Quick: <a href="/claims/search?Kind=claim&DueFrom=@today.ToString("yyyy-MM-dd")&DueTo=@today.AddDays(90).ToString("yyyy-MM-dd")&Sort=due">claims due in the next 90 days</a>
+      <a href="/claims/search?Kind=claim&DueFrom=@today.ToString("yyyy-MM-dd")&DueTo=@today.AddDays(183).ToString("yyyy-MM-dd")&Sort=due">in the next 6 months</a></span></div>
   </form>
 
+  <div id="live-results">
   @if (!string.IsNullOrWhiteSpace(Model.Near))
   {
-    <p class="cs-note">@(Model.Spot is { } sp ? $"Pieces within about {Model.KmUsed:0.#} km of {sp.Said} (latitude {sp.Lat:0.#####}, longitude {sp.Lon:0.#####}), nearest first." : "\"Near\" was not read as a spot in Ontario: type easting northing zone (e.g. 563921 5326784 17) or latitude, longitude.")</p>
+    <p class="cs-note">@(Model.Spot is { } sp ? $"Pieces within about {Model.KmUsed:0.#} km of {sp.Said} (latitude {sp.Lat:0.#####}, longitude {sp.Lon:0.#####}), nearest first." : "The spot was not read as a spot in Ontario: check the numbers (UTM: easting, northing, zone; or latitude, longitude).")</p>
   }
   <div class="cs-head">
     @if (Model.Searched) { <b>@Model.Total.ToString("N0") piece@(Model.Total == 1 ? "" : "s") found@(Model.Total > 0 ? $", {Model.TotalHa:N0} ha" : "")</b> } else { <span></span> }
@@ -102,10 +123,12 @@
   }
   else if (Model.Built is not null && !Model.Searched)
   {
-    <p>Fill in one or more boxes and press Search.</p>
+    <p>Fill in one or more boxes: the results show as you type.</p>
   }
   else if (Model.Built is not null)
   {
     <p>Nothing matches all of that. Try fewer words.</p>
   }
+  </div>
 </div>
+<script src="~/assets/ob-live-search.js" asp-append-version="true"></script>

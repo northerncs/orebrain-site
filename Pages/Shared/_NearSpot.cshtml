@@ -1,0 +1,62 @@
+@model (string? Near, double? Km, double KmDefault)
+@{
+    // "Near a spot" for the report and claim searches (2026-12-23, Graham: "Lat long UTM should that be two text boxes?"): a Lat/long | UTM switch with a box per number.
+    // The boxes have no name: on submit the script joins them into the one hidden "Near" the server reads (Utm.Parse), so old links (?Near=lat,lon) still work.
+    var nums = System.Text.RegularExpressions.Regex.Matches(Model.Near ?? "", @"-?\d+(?:\.\d+)?").Select(m => m.Value).ToList();
+    var utm = nums.Count == 3;
+    string N(int i) => i < nums.Count ? nums[i] : "";
+    // UTM: the zone is the small whole number, the northing the larger of the other two (as Utm.Parse)
+    string e = "", n = "", z = "";
+    if (utm)
+    {
+        z = nums.FirstOrDefault(v => v.Length <= 2) ?? "";
+        var big = nums.Where(v => v != z).Select(v => double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? (v, d) : (v, 0)).OrderBy(x => x.Item2).ToList();
+        if (big.Count == 2) { e = big[0].v; n = big[1].v; }
+    }
+    var km = Model.Km?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+<fieldset class="ns" data-near>
+  <legend>Near a spot</legend>
+  <div class="ns-mode" role="radiogroup" aria-label="How the spot is given">
+    <label><input type="radio" name="ns-mode" value="ll" checked="@(!utm)"> Latitude, longitude</label>
+    <label><input type="radio" name="ns-mode" value="utm" checked="@utm"> UTM</label>
+  </div>
+  <div class="ns-row" data-for="ll" hidden="@utm">
+    <label>Latitude <input data-n="lat" inputmode="decimal" value="@(utm ? "" : N(0))" placeholder="48.1497"></label>
+    <label>Longitude <input data-n="lon" inputmode="decimal" value="@(utm ? "" : N(1))" placeholder="-80.0325"></label>
+  </div>
+  <div class="ns-row three" data-for="utm" hidden="@(!utm)">
+    <label>Easting <input data-n="e" inputmode="numeric" value="@e" placeholder="563921"></label>
+    <label>Northing <input data-n="n" inputmode="numeric" value="@n" placeholder="5326784"></label>
+    <label>Zone <input data-n="z" inputmode="numeric" value="@z" placeholder="17"></label>
+  </div>
+  <label class="ns-km">Within (km) <input name="Km" type="number" min="0.1" max="50" step="0.1" value="@km" placeholder="@Model.KmDefault"></label>
+  <input type="hidden" name="Near" value="@Model.Near">
+</fieldset>
+<script>
+  (function () {
+    var f = document.currentScript.previousElementSibling, form = f.closest('form'), hid = f.querySelector('input[name=Near]');
+    function mode() { return f.querySelector('input[name=ns-mode]:checked').value; }
+    function v(k) { return f.querySelector('[data-n=' + k + ']').value.trim(); }
+    f.querySelectorAll('input[name=ns-mode]').forEach(function (r) {
+      r.addEventListener('change', function () { f.querySelectorAll('.ns-row').forEach(function (d) { d.hidden = d.dataset.for !== mode(); }); });
+    });
+    // a pasted pair ("48.15, -80.03") or triple ("563921 5326784 17") spreads itself over the boxes
+    f.addEventListener('paste', function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData('text'), m = t.match(/-?\d+(?:\.\d+)?/g); if (!m || m.length < 2) return;
+      e.preventDefault();
+      if (m.length >= 3) { f.querySelector('input[value=utm]').click(); var z = m.filter(function (x) { return x.length <= 2; })[0] || m[2], big = m.filter(function (x) { return x !== z; }).sort(function (a, b) { return a - b; });
+        f.querySelector('[data-n=e]').value = big[0] || ''; f.querySelector('[data-n=n]').value = big[1] || ''; f.querySelector('[data-n=z]').value = z; }
+      else { f.querySelector('input[value=ll]').click(); f.querySelector('[data-n=lat]').value = m[0]; f.querySelector('[data-n=lon]').value = m[1]; }
+      sync(); form.dispatchEvent(new Event('input'));
+    });
+    // the hidden "Near" is kept up to date as the boxes change (the live search reads the form as it is); the switch itself is never sent
+    function sync() {
+      hid.value = mode() === 'utm' ? (v('e') && v('n') && v('z') ? v('e') + ' ' + v('n') + ' ' + v('z') : '') : (v('lat') && v('lon') ? v('lat') + ', ' + v('lon') : '');
+    }
+    f.addEventListener('input', sync, true); f.addEventListener('change', sync, true);
+    form.addEventListener('submit', function () {
+      sync(); var rs = f.querySelectorAll('input[name=ns-mode]'); rs.forEach(function (r) { r.disabled = true; }); setTimeout(function () { rs.forEach(function (r) { r.disabled = false; }); }, 0);
+    });
+  })();
+</script>

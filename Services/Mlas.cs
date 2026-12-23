@@ -129,7 +129,9 @@ public static class Mlas
                 var (kind, num) = Split(t.TenureId);
                 if (!p.Claims.Any(c => IdOf(c.Kind, c.Number) == t.TenureId)) p.Claims.Add(new HighlightClaim { Number = num, Kind = kind, Source = "mlas" });
             }
-            var shape = Union(found.Select(f => f.Outline).OfType<Geometry>());
+            // own ground: cell claims less the leases and patents in their cells (2026-12-23: Eby-Otto drew 316 ha, holds ~285); neighbours as MLAS draws them
+            var shape = Union(p.IsNeighbour ? found.Select(f => f.Outline).OfType<Geometry>() : await HeldAsync(found, ct));
+            if (shape is not null && shape is not (NetTopologySuite.Geometries.Polygon or MultiPolygon)) shape = Geographic(shape.Buffer(0));
             p.Outline = shape;
             if (shape is not null) { var c = shape.InteriorPoint; p.Lat = Math.Round(c.Y, 5); p.Lon = Math.Round(c.X, 5); }
             if (found.Count > 0)
@@ -167,6 +169,54 @@ public static class Mlas
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (a, _) in await QueryAsync(25, "TENURE_NUMBER_ID", $"HOLDER LIKE '%({client})%'", null, false, ct)) ids.Add(Str(a, "TENURE_NUMBER_ID"));
         return cache[client] = ids;
+    }
+
+    /// <summary>Pieces by number, asked live of MLAS and kept in MlasTenures (the property override, Admin › Properties › Edit). Missing = numbers MLAS doesn't list.</summary>
+    internal static async Task<(List<MlasTenure> Found, List<string> Missing)> ByNumbersAsync(AppDbContext db, IReadOnlyCollection<string> ids, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var got = await FetchByIdsAsync(ids.ToHashSet(StringComparer.OrdinalIgnoreCase), ct);
+            await TownshipsAsync(got, [], ct);
+            await UpsertAsync(db, got, ct);
+            await db.SaveChangesAsync(ct);
+            return (got, ids.Except(got.Select(g => g.TenureId), StringComparer.OrdinalIgnoreCase).ToList());
+        }
+        finally { Gate.Release(); }
+    }
+    internal static Geometry? UnionOf(IEnumerable<Geometry> parts) => Union(parts);
+
+    /// <summary>Every lease and patent (anyone's) MLAS lists in a box, as one shape. A cell claim never takes in land already under a lease or patent:
+    /// MLAS draws a boundary-cell claim as the whole grid cell, so its real ground is the cell less this (Eby-Otto: 316 ha drawn, ~285 ha held).</summary>
+    internal static async Task<Geometry?> LeasesAndPatentsAsync(Envelope env, CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try { return await PriorAsync(env, ct); }
+        finally { Gate.Release(); }
+    }
+    static async Task<Geometry?> PriorAsync(Envelope env, CancellationToken ct)
+    {
+        var all = new List<Geometry>();
+        foreach (var layer in new[] { 3, 5 }) all.AddRange((await FetchAsync(layer, null, env, ct)).Select(t => t.Outline).OfType<Geometry>());
+        return Union(all);
+    }
+
+    /// <summary>The pieces' outlines with every cell claim cut back by leases and patents in its cell (see LeasesAndPatentsAsync).</summary>
+    static async Task<List<Geometry>> HeldAsync(List<MlasTenure> found, CancellationToken ct)
+    {
+        var shapes = found.Where(f => f.Outline is not null).ToList();
+        if (!shapes.Any(f => f.Kind == "claim")) return shapes.Select(f => f.Outline!).ToList();
+        var box = new Envelope(); foreach (var f in shapes) box.ExpandToInclude(f.Outline!.EnvelopeInternal);
+        var prior = await PriorAsync(box, ct);
+        return shapes.Select(f => f.Kind == "claim" && prior is not null && prior.Intersects(f.Outline!) ? Slivers(f.Outline!.Difference(prior)) : f.Outline!).Where(g => !g.IsEmpty).ToList();
+    }
+    /// <summary>A cut cell less the hair-thin strips a cut leaves where two surveys don't quite meet (under ~0.2 ha, or under ~10 m wide).</summary>
+    internal static Geometry Slivers(Geometry g)
+    {
+        var keep = Enumerable.Range(0, g.NumGeometries).Select(g.GetGeometryN).OfType<Polygon>()
+            .Where(x => x.Area > 2.5e-7 && x.Buffer(-0.00007).Area > 0).Cast<Geometry>().ToList();
+        return keep.Count == 0 ? Gf.CreatePolygon() : keep.Count == 1 ? keep[0] : Gf.CreateMultiPolygon(keep.Cast<Polygon>().ToArray());
     }
 
     static async Task<List<MlasTenure>> FetchByIdsAsync(IEnumerable<string> ids, CancellationToken ct)

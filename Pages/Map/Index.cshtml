@@ -15,6 +15,7 @@
         .Where(p => p.SetId == set.Id).OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).ToListAsync();
     var docsOk = set is not null && await OreBrain.Services.HighlightSets.CanSeeDocsAsync(HttpContext, Db, set.Id);
     var docs = docsOk ? await Db.HighlightDocs.AsNoTracking().Where(d => d.SetId == set!.Id && !d.Hidden).OrderByDescending(d => d.UploadedUtc).ToListAsync() : [];
+    var ownData = set is null ? [] : await OreBrain.Services.SetData.VisibleAsync(HttpContext, Db, set.Id);   // the set's own grid lines etc. (Admin › Highlight sets › Own map data)
 }
 @section Head {
   <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
@@ -292,6 +293,8 @@ else
   <script src="~/assets/ob-box3d.js" asp-append-version="true"></script>
   <script src="~/assets/ob-panel.js" asp-append-version="true"></script>
   <script src="~/assets/ob-layers.js" asp-append-version="true"></script>
+  <script>window.OB_SETDATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ownData.Select(d => new { d.Id, d.Name, d.Label, d.Kind, d.Colour, d.Count, d.Source }), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));</script>
+  <script src="~/assets/ob-setdata.js" asp-append-version="true"></script>
   <script src="~/assets/ob-rail.js" asp-append-version="true"></script>
   <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
   @if (User.IsInRole(OreBrain.Data.Seeder.AdminRole)) { <script src="~/assets/ob-shortlist.js" asp-append-version="true"></script> }@* Admins only: our area short lists *@
@@ -544,6 +547,7 @@ else
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources', className: 'ob-roads' }) ]);
     var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
     var shortList = window.obShortList ? obShortList(map, { esc: esc }) : null;   // the two area short lists, Admins only (wwwroot/assets/ob-shortlist.js)
+    var ownGroup = window.obSetDataMap ? obSetDataMap(map) : null;   // the set's own grid lines etc. (wwwroot/assets/ob-setdata.js)
     var layersPanel = obLayers(map, { host: document.getElementById('ob-pop'), onHide: function () { rail.hide(); },
       // one menu per rail button (2026-12-23, eight-menu rail like kirklandgold.com): Targets and Land keep their ticks at the top of their own lists (host)
       base: [{ label: 'Satellite', layer: photo }, { label: 'LiDAR', layer: lidar }, { label: 'Plain map', layer: street }], baseMenu: 'base',

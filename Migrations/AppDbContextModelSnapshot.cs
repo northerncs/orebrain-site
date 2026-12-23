@@ -378,6 +378,61 @@ namespace OreBrain.Migrations
                     b.ToTable("AssessmentRecords");
                 });
 
+            modelBuilder.Entity("OreBrain.Data.Company", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("Ha")
+                        .HasColumnType("float");
+
+                    b.Property<string>("MlasClient")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Pieces")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Ticker")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("MlasClient")
+                        .IsUnique()
+                        .HasFilter("[MlasClient] IS NOT NULL");
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("Companies");
+                });
+
             modelBuilder.Entity("OreBrain.Data.DealRun", b =>
                 {
                     b.Property<int>("Id")
@@ -1300,6 +1355,113 @@ namespace OreBrain.Migrations
                     b.ToTable("OgsFaults");
                 });
 
+            modelBuilder.Entity("OreBrain.Data.OreProperty", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssayRows")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssayRowsUnchecked")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BlockCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Claims")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int?>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<double>("Ha")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("HighlightPropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HolePaths")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Holes")
+                        .HasColumnType("int");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("Locked")
+                        .HasColumnType("bit");
+
+                    b.Property<double>("Lon")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NameFrom")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Operator")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Geometry>("Outline")
+                        .HasColumnType("geography");
+
+                    b.Property<DateTime?>("PackUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Reports")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Showings")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Townships")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("Source");
+
+                    b.ToTable("Properties", (string)null);
+                });
+
             modelBuilder.Entity("OreBrain.Data.PartnerAccess", b =>
                 {
                     b.Property<string>("UserId")
@@ -1324,6 +1486,58 @@ namespace OreBrain.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("Partners");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.PropertyBlock", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<double>("Ha")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Lat")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Lon")
+                        .HasColumnType("float");
+
+                    b.Property<Geometry>("Outline")
+                        .HasColumnType("geography");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.ToTable("PropertyBlocks");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.PropertyGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PropertyGroups");
                 });
 
             modelBuilder.Entity("OreBrain.Data.ProspectCell", b =>
@@ -1462,6 +1676,114 @@ namespace OreBrain.Migrations
                     b.HasIndex("OwnerId");
 
                     b.ToTable("SavedViews", (string)null);
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SetDataset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Colour")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<double>("E")
+                        .HasColumnType("float");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<double>("N")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ReadNote")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<double>("S")
+                        .HasColumnType("float");
+
+                    b.Property<int>("SetId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<double>("W")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SetId");
+
+                    b.ToTable("SetDatasets");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SetFeature", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("DatasetId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Props")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Geometry>("Shape")
+                        .IsRequired()
+                        .HasColumnType("geometry");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DatasetId");
+
+                    b.ToTable("SetFeatures");
                 });
 
             modelBuilder.Entity("OreBrain.Data.SourceDoc", b =>
@@ -1769,6 +2091,15 @@ namespace OreBrain.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("OreBrain.Data.Company", b =>
+                {
+                    b.HasOne("OreBrain.Data.PropertyGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId");
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("OreBrain.Data.Fact", b =>
                 {
                     b.HasOne("OreBrain.Data.SourceDoc", "SourceDoc")
@@ -1841,6 +2172,16 @@ namespace OreBrain.Migrations
                     b.Navigation("Set");
                 });
 
+            modelBuilder.Entity("OreBrain.Data.OreProperty", b =>
+                {
+                    b.HasOne("OreBrain.Data.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Company");
+                });
+
             modelBuilder.Entity("OreBrain.Data.PartnerAccess", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser", null)
@@ -1849,6 +2190,28 @@ namespace OreBrain.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_Partners_User");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.PropertyBlock", b =>
+                {
+                    b.HasOne("OreBrain.Data.OreProperty", "Property")
+                        .WithMany("Blocks")
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SetFeature", b =>
+                {
+                    b.HasOne("OreBrain.Data.SetDataset", "Dataset")
+                        .WithMany("Features")
+                        .HasForeignKey("DatasetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dataset");
                 });
 
             modelBuilder.Entity("OreBrain.Data.SourcePage", b =>
@@ -1890,6 +2253,16 @@ namespace OreBrain.Migrations
             modelBuilder.Entity("OreBrain.Data.HighlightSet", b =>
                 {
                     b.Navigation("Properties");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.OreProperty", b =>
+                {
+                    b.Navigation("Blocks");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.SetDataset", b =>
+                {
+                    b.Navigation("Features");
                 });
 #pragma warning restore 612, 618
         }

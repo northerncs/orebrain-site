@@ -214,6 +214,8 @@ OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|fa
 OreBrain.Services.ShowingCard.Map(app);                  // /api/geo/mdi/{id}: the bigger card for one mine or showing (/map and /map/3d)
 OreBrain.Services.Terrain.Map(app);                      // /api/3d/*: the real ground, photo and drill holes round a property (/map/3d)
 OreBrain.Services.Holders.Map(app);                      // /api/geo/holders: who holds what, all Ontario, one block per holder
+OreBrain.Services.PropertyPacks.Map(app);                // /api/pack/{slug}: one property's pack for the 3D view (property packs, 2026-12-23)
+OreBrain.Services.SetData.Map(app);                     // /api/setdata/{id}: a set's own grid lines etc., only for that set's logins (import plan stage A, 2026-12-23)
 OreBrain.Services.OpenGround.Map(app);                   // /api/claims/open: grid cells MLAS marks Available in a camp-sized view (the claims layer on /map)
 OreBrain.Services.Prospect.Map(app);                     // /api/geo/prospect (first-draft heat map: meta, png, click)
 OreBrain.Services.PropertyFacts.Map(app);                // /api/facts/property (what was read from the reports on a property, with pages)

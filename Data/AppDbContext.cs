@@ -34,6 +34,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SourceDoc> SourceDocs => Set<SourceDoc>();
     public DbSet<SourcePage> SourcePages => Set<SourcePage>();
     public DbSet<Fact> Facts => Set<Fact>();
+    public DbSet<PropertyGroup> PropertyGroups => Set<PropertyGroup>();   // property packs (Data/PropertyPacks.cs)
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<OreProperty> Properties => Set<OreProperty>();
+    public DbSet<PropertyBlock> PropertyBlocks => Set<PropertyBlock>();
+    public DbSet<SetDataset> SetDatasets => Set<SetDataset>();   // a set's own data: grid lines, surveys... (Data/SetData.cs)
+    public DbSet<SetFeature> SetFeatures => Set<SetFeature>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -43,6 +49,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         HighlightModel.Configure(b);   // highlight sets (Data/Highlights.cs)
         PublicLayerModel.Configure(b);
         DealModel.Configure(b);        // the deal filter (Data/Deals.cs)
+        PropertyPackModel.Configure(b); // Group > Company > Property > Block (Data/PropertyPacks.cs)
+        SetDataModel.Configure(b);     // a set's own uploads (Data/SetData.cs)
         b.Entity<SourceDoc>().HasIndex(x => x.TechId).IsUnique();
         b.Entity<SourcePage>().HasIndex(x => new { x.SourceDocId, x.PageNo }).IsUnique();
         b.Entity<Fact>().HasIndex(x => new { x.SourceDocId, x.Run, x.Model, x.Kind }); // public Ontario geology layers (Data/PublicLayers.cs)

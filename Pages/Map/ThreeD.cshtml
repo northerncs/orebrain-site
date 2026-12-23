@@ -11,10 +11,13 @@
         .OrderBy(p => p.IsNeighbour).ThenBy(p => p.SortOrder).Select(p => p.Name).ToListAsync();
     var want = Request.Query["p"].ToString();
     // or a box drawn on /map, or a best target's block: ?box=west,south,east,north (checked, at most 10 km a side) &t=its title
-    var box = OreBrain.Services.Terrain.ParseBox(Request.Query["box"]);
+    // or one property's pack (2026-12-23, property packs stage 2): ?prop=<slug> from Admin › Properties; its box, its name, and ob-pack.js
+    var packProp = Request.Query["prop"].ToString() is { Length: > 0 } ps ? await OreBrain.Services.PropertyPacks.FindAsync(HttpContext, Db, ps) : null;
+    var box = OreBrain.Services.Terrain.ParseBox(packProp is not null ? await OreBrain.Services.PropertyPacks.Box3dAsync(Db, packProp, Request.Query["at"]) : Request.Query["box"].ToString());
     var boxText = box is null ? null : string.Join(",", box.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    var title = Request.Query["t"].ToString().Trim();
+    var title = packProp?.Name ?? Request.Query["t"].ToString().Trim();
     var name = box is not null ? (title.Length is > 0 and <= 80 ? title : "Selected area") : names.Contains(want) ? want : names.FirstOrDefault();
+    var ownData = set is null ? [] : await OreBrain.Services.SetData.VisibleAsync(HttpContext, Db, set.Id);   // the set's own grid lines etc. (ob-setdata.js)
 }
 @section Head {
   <style>
@@ -106,7 +109,7 @@
 }
 else
 {
-  <div class="ob3-wrap" id="ob3-root" data-name="@name" data-box="@boxText">
+  <div class="ob3-wrap" id="ob3-root" data-name="@name" data-box="@boxText" data-prop="@packProp?.Slug">
     @* the dark rail and one pop-out beside it, as on /map (2026-12-23): Property, Layers and View take turns in the panel; a card fills it *@
     <nav class="ob-rail" aria-label="3D menu">
       <a href="/map"><span class="ic" aria-hidden="true">←</span>Map</a>
@@ -129,6 +132,8 @@ else
       <label for="ob3-prop" class="fine">Property</label>
       <select id="ob3-prop">@if (box is not null) { <option selected value="">@name</option> }@foreach (var n in names) { <option selected="@(box is null && n == name)">@n</option> }</select>
       <p class="fine" style="margin-top:10px"><a href="/map">← Back to the map</a></p>
+      @if (packProp is not null) { <div id="ob3-pack"><p class="fine">Loading this property's pack…</p></div> }
+      @if (ownData.Count > 0) { <div id="ob3-setdata"></div> }
       </div>
       <div data-sec="layers" hidden>
       <h3>Ground</h3>
@@ -213,6 +218,10 @@ else
   <script src="https://cdn.jsdelivr.net/npm/three@@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha512-OWjUR2x9gBIRwr3XoaFoDXJzmEnVBXMj32nSjd701AcX852h17fmwreGY3Ne/BuLN4bemMBrnE+RAtLekdUqZg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
   <script src="~/assets/ob-3d.js" asp-append-version="true"></script>
+  @if (ownData.Count > 0) {
+  <script>window.OB_SETDATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ownData.Select(d => new { d.Id, d.Name, d.Label, d.Kind, d.Colour, d.Count, d.Source }), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));</script>
+  <script src="~/assets/ob-setdata.js" asp-append-version="true"></script><script>obSetData3d();</script> }
+  @if (packProp is not null) { <script src="~/assets/ob-pack.js" asp-append-version="true"></script> }
   <script>
     // the rail (2026-12-23, as /map's ob-rail.js): a button shows its part of the panel; the button that is on, or «, folds the panel away.
     // A card opening brings the panel back (on phones the card is a bottom sheet of its own). Remembered: localStorage ob3-rail = view|shut.
