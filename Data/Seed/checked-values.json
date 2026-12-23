@@ -403,5 +403,12 @@
   {"report": "20000023166", "page": 327, "name": "J046836", "was": "12.40", "note": "Checked by eye 2026-12-22: ALS TM23246206, Au-GRA22 gravimetric (Au-AA24 >10.0); hole KLD23-08, 497.5-498.5 m (log p. 136)."},
   {"report": "20000023166", "page": 47, "name": "KLD23-08", "was": "2.070", "note": "Checked by eye 2026-12-22: Table 9.2 composite, 497.50-505.20 m (7.70 m). Built with the capped 10.0 for sample J046836 (12.40 by gravimetric)."},
   {"report": "20000023797", "page": 57, "name": "TM24-151 / 448127", "was": "33.5", "note": "Checked by eye 2026-12-22: Actlabs A24-14965, FA-GRA 33.5 g/t (FA-AA >5000 ppb), 24.9-25.7 m (0.8 m) in TM24-151 (header p. 55); the sheet's own composite is 3.64 g/t over 10.5 m (16.5-27 m)."},
-  {"report": "20000022797", "page": 39, "name": "IMGW-23-04", "was": "7.80", "note": "Checked by eye 2026-12-22: Table 9-2, 350.00-351.50 m (1.50 m)."}
+  {"report": "20000022797", "page": 39, "name": "IMGW-23-04", "was": "7.80", "note": "Checked by eye 2026-12-22: Table 9-2, 350.00-351.50 m (1.50 m)."},
+  {"report": "20000023286", "page": 105, "name": "TM23-137 / 445399", "was": "963", "value": "628", "unit": "g/t", "note": "Checked by eye 2026-12-22: TM23-137 125.5-127 m printed 963 g/t (FA-GRA, p. 105); Actlabs A23-02996 (p. 205) metallic screen total 628 g/mt is the whole-sample result (+100 mesh 2830, -100 mesh 607 / 576)."},
+  {"report": "20000023286", "page": 205, "name": "445399", "was": "963", "value": "628", "unit": "g/t", "note": "Checked by eye 2026-12-22: FA-GRA 963 on a split; metallic screen total 628 g/mt on the same page is the whole-sample result."},
+  {"report": "20000023286", "page": 439, "name": "852612", "was": "444", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
+  {"report": "20000023286", "page": 439, "name": "852615", "was": "622", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
+  {"report": "20000023286", "page": 439, "name": "852621", "was": "888", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
+  {"report": "20000023286", "page": 439, "name": "852627", "was": "1610", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
+  {"report": "20000023286", "page": 449, "name": "852604", "was": "715", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"}
 ]
