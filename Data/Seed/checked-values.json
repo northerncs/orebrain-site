@@ -401,5 +401,7 @@
   {"report": "20000014031", "page": 7, "name": "#2 shaft, quartz lense (1940 report)", "was": "1.75", "note": "Second read 2026-12-22. Quoted from a 1940 report; no sample width given."},
   {"report": "20000023166", "page": 136, "name": "KLD23-08 / J046836", "was": "10.0000", "value": "12.40", "unit": "g/t", "note": "Checked by eye 2026-12-22: the log prints the over-range cap 10.0000; the ALS certificate TM23246206 (p. 327) gives >10.0 by Au-AA24 and 12.40 by gravimetric Au-GRA22, 497.5-498.5 m."},
   {"report": "20000023166", "page": 327, "name": "J046836", "was": "12.40", "note": "Checked by eye 2026-12-22: ALS TM23246206, Au-GRA22 gravimetric (Au-AA24 >10.0); hole KLD23-08, 497.5-498.5 m (log p. 136)."},
-  {"report": "20000023166", "page": 47, "name": "KLD23-08", "was": "2.070", "note": "Checked by eye 2026-12-22: Table 9.2 composite, 497.50-505.20 m (7.70 m). Built with the capped 10.0 for sample J046836 (12.40 by gravimetric)."}
+  {"report": "20000023166", "page": 47, "name": "KLD23-08", "was": "2.070", "note": "Checked by eye 2026-12-22: Table 9.2 composite, 497.50-505.20 m (7.70 m). Built with the capped 10.0 for sample J046836 (12.40 by gravimetric)."},
+  {"report": "20000023797", "page": 57, "name": "TM24-151 / 448127", "was": "33.5", "note": "Checked by eye 2026-12-22: Actlabs A24-14965, FA-GRA 33.5 g/t (FA-AA >5000 ppb), 24.9-25.7 m (0.8 m) in TM24-151 (header p. 55); the sheet's own composite is 3.64 g/t over 10.5 m (16.5-27 m)."},
+  {"report": "20000022797", "page": 39, "name": "IMGW-23-04", "was": "7.80", "note": "Checked by eye 2026-12-22: Table 9-2, 350.00-351.50 m (1.50 m)."}
 ]
