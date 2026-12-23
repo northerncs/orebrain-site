@@ -7,22 +7,27 @@
 window.obLayers = function (map, o) {
   var wrap = map.getContainer().parentNode, phone = window.matchMedia('(max-width:760px)');
   var el = document.createElement('aside'); el.className = 'ob-layers'; el.id = 'ob-layers'; el.setAttribute('aria-label', 'Map layers');
-  wrap.insertBefore(el, map.getContainer());
+  if (o.host) o.host.appendChild(el); else wrap.insertBefore(el, map.getContainer());   // o.host: the rail's pop-out (ob-rail.js, 2026-12-23)
   var saved = null; try { saved = JSON.parse(localStorage.getItem('ob-layers') || 'null'); } catch (e) { }
   var rows = [], baseRows = [];
-  var h = '<div class="ob-lay-head"><b>Layers</b><button type="button" class="ob-lay-x" aria-label="Hide the layers panel" title="Hide">«</button></div><div class="ob-lay-body">';
-  h += '<div class="ob-lay-base" role="radiogroup" aria-label="Base map">' + o.base.map(function (b, i) {
+  // menus (2026-12-23, Graham: kirklandgold.com's rail, "Minerals is good", "change layers to Geology"): a group with `menu` shows only while the rail asks for that menu (view(menu));
+  // o.baseMenu names the menu that holds the base-map choice; a group with `host` (an element) is drawn there instead, always shown (the Targets and Land lists keep their ticks on top)
+  var h = '<div class="ob-lay-head"><b class="ob-lay-title">Layers</b><button type="button" class="ob-lay-x" aria-label="Hide the layers panel" title="Hide">«</button></div><div class="ob-lay-body">';
+  h += '<div class="ob-lay-base" role="radiogroup" aria-label="Base map"' + (o.baseMenu ? ' data-m="' + o.baseMenu + '"' : '') + '>' + o.base.map(function (b, i) {
     return '<label><input type="radio" name="ob-base" value="' + i + '"> ' + b.label + '</label>'; }).join('') + '</div>';
-  o.groups.forEach(function (g, gi) {
-    h += '<h4>' + g.title + '</h4>';
-    g.rows.forEach(function (r, ri) {
-      h += '<div class="ob-lay-row" data-g="' + gi + '" data-r="' + ri + '"><label><input type="checkbox"> <span>' + r.label + '</span></label>' +
+  function groupHtml(g, gi) {
+    return '<div class="ob-lay-grp"' + (g.menu ? ' data-m="' + g.menu + '"' : '') + '>' + (g.title ? '<h4>' + g.title + '</h4>' : '') + g.rows.map(function (r, ri) {
+      return '<div class="ob-lay-row" data-g="' + gi + '" data-r="' + ri + '"><label><input type="checkbox"> <span>' + r.label + '</span></label>' +
         '<small class="ob-lay-zoom" hidden>' + (r.zoomNote || 'Zoom in to see these') + '</small>' + (r.key ? '<div class="ob-lay-key" hidden>' + r.key + '</div>' : '') + (r.offNote ? '<small class="ob-lay-off">' + r.offNote + '</small>' : '') + '</div>';
-    });
-  });
+    }).join('') + '</div>';
+  }
+  o.groups.forEach(function (g, gi) { if (!g.host) h += groupHtml(g, gi); });
   el.innerHTML = h + '</div>';
+  o.groups.forEach(function (g, gi) { if (!g.host) return;
+    var d = document.createElement('div'); d.className = 'ob-lay-body ob-lay-hosted'; d.innerHTML = groupHtml(g, gi); g.host.insertBefore(d, g.host.firstChild); L.DomEvent.disableScrollPropagation(d); });
+  function rowEl(gi, ri) { var s = '.ob-lay-row[data-g="' + gi + '"][data-r="' + ri + '"]'; return el.querySelector(s) || document.querySelector('.ob-lay-hosted ' + s); }
   o.groups.forEach(function (g, gi) { g.rows.forEach(function (r, ri) {
-    var d = el.querySelector('.ob-lay-row[data-g="' + gi + '"][data-r="' + ri + '"]');
+    var d = rowEl(gi, ri);
     r.box = d.querySelector('input'); r.keyEl = d.querySelector('.ob-lay-key'); r.zoomEl = d.querySelector('.ob-lay-zoom'); r.offEl = d.querySelector('.ob-lay-off'); rows.push(r);
     r.box.addEventListener('change', function () {
       if (r.box.checked) { map.addLayer(r.layer); map.fire('overlayadd', { layer: r.layer, name: r.label }); }
@@ -56,6 +61,9 @@ window.obLayers = function (map, o) {
   map.on('layeradd layerremove zoomend', function () { clearTimeout(sync.t); sync.t = setTimeout(sync, 0); });
   sync();
 
+  // with a host (the rail's pop-out) the rail shows and hides the panel: « only tells it (o.onHide)
+  if (o.host) { el.querySelector('.ob-lay-x').addEventListener('click', function () { o.onHide && o.onHide(); }); }
+  else {
   // hide / show: on a wide screen the panel folds to nothing and a "Layers" button sits on the map; on a phone it is a drawer over the map
   var btn = L.control({ position: 'topleft' });
   btn.onAdd = function () { var b = L.DomUtil.create('button', 'ob-lay-open'); b.type = 'button'; b.textContent = 'Layers'; b.setAttribute('aria-controls', 'ob-layers');
@@ -72,6 +80,13 @@ window.obLayers = function (map, o) {
   function fit() { show(phone.matches ? false : !shut, true); }
   phone.addEventListener('change', fit); fit();
   map.on('popupopen', function () { if (phone.matches) show(false, true); });   // a card is opening: the drawer gets out of the way
+  }
   L.DomEvent.disableScrollPropagation(el);
-  return { el: el, sync: sync };
+  // show one menu's groups (and its title); no menu = every group, as before
+  function view(menu, title) {
+    el.querySelectorAll('[data-m]').forEach(function (x) { x.hidden = !!menu && x.getAttribute('data-m') !== menu; });
+    el.querySelector('.ob-lay-title').textContent = title || 'Layers';
+    el.querySelector('.ob-lay-body').scrollTop = 0;
+  }
+  return { el: el, sync: sync, view: view };
 };
