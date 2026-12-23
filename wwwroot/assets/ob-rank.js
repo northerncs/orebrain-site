@@ -33,7 +33,35 @@
     var pick = L.map(el, { scrollWheelZoom: true }).setView([48.6, -82.5], 6);
     var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(pick);
     var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri' });
-    L.control.layers({ 'Map': street, 'Satellite': sat }, null, { position: 'topright' }).addTo(pick);
+    // claim blocks from the holder map (Services/Holders.cs, same data and colours as /map's Claims row); hover = holder, click still drops the pin
+    var book = null, seq = 0, timer = 0;
+    var claims = L.geoJSON(null, {
+      style: function (f) { var h = book && book[f.properties.h], c = h ? h.colour : '#888'; return { color: c, weight: 1.4, opacity: .95, fillColor: c, fillOpacity: h && h.type === 'private' ? .2 : .3 }; },
+      onEachFeature: function (f, l) {
+        l.bindTooltip(function () { var h = book && book[f.properties.h]; return esc(h ? (h.type === 'private' ? 'Private holder' : h.name) : 'Holder not known') + ' · ' + n(Math.round(f.properties.ha)) + ' ha here'; }, { sticky: true });
+        l.on('click', function (e) { L.DomEvent.stopPropagation(e); put(e.latlng.lat, e.latlng.lng); });
+      }
+    }).addTo(pick);
+    L.control.layers({ 'Map': street, 'Satellite': sat }, { 'Claims (who holds what)': claims }, { position: 'topright' }).addTo(pick);
+    var zoomNote = L.control({ position: 'bottomleft' });
+    zoomNote.onAdd = function () { var d = L.DomUtil.create('div', 'rk-pick-note'); d.textContent = 'Zoom in to see the claims'; return d; };
+    function refresh() {
+      clearTimeout(timer);
+      var far = pick.getZoom() < 10, on = pick.hasLayer(claims);
+      if (far && on) zoomNote.addTo(pick); else zoomNote.remove();
+      if (far || !on || !book) { claims.clearLayers(); return; }
+      timer = setTimeout(function () {
+        var b = pick.getBounds().pad(0.15), my = ++seq;
+        fetch('/api/geo/holders?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(3); }).join(',') + '&z=' + Math.round(pick.getZoom()) + '&v=' + encodeURIComponent(book.built), { credentials: 'same-origin' })
+          .then(function (r) { return r.status === 200 ? r.json() : null; })
+          .then(function (d) { if (my !== seq || !d) return; claims.clearLayers(); claims.addData(d); if (ring) ring.bringToFront(); })
+          .catch(function () { });
+      }, 250);
+    }
+    fetch('/api/geo/holders/list', { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : null; }).then(function (d) {
+      if (!d) return; book = {}; book.built = d.built; d.holders.forEach(function (h) { book[h.i] = h; }); refresh();
+    }).catch(function () { });
+    pick.on('moveend overlayadd overlayremove', refresh);
     var pin = null, ring = null;
     function km() { return (parseFloat(rIn.value) || 1) * 1000; }
     function put(lat, lon, fromBox) {
@@ -42,7 +70,7 @@
         pin = L.marker(ll, { draggable: true }).addTo(pick);
         pin.on('drag', function () { ring.setLatLng(pin.getLatLng()); });
         pin.on('dragend', function () { var p = pin.getLatLng(); put(p.lat, p.lng); });
-        ring = L.circle(ll, { radius: km(), color: '#d9a441', weight: 2, fillOpacity: .1, interactive: false }).addTo(pick);
+        ring = L.circle(ll, { radius: km(), color: '#0b3d91', weight: 3, dashArray: '7 5', fillOpacity: .06, interactive: false }).addTo(pick);
       } else { pin.setLatLng(ll); ring.setLatLng(ll); }
       if (!fromBox) qIn.value = lat.toFixed(5) + ', ' + lon.toFixed(5);
     }

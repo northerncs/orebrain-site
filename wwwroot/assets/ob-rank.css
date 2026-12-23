@@ -20,6 +20,7 @@
 .rk-pm ul { margin:4px 0 0; padding-left:18px; } .rk-pm h4 { margin:0; font-size:14px; }
 .rk-plus h4 { color:#1b7a3a; } .rk-minus h4 { color:#9a3a2a; }
 #rk-pick { height:340px; border:1px solid var(--line); border-radius:6px; margin:4px 0 0; cursor:crosshair; }
+.rk-pick-note { background:rgba(255,255,255,.9); border-radius:4px; padding:3px 8px; font-size:12px; color:#333; box-shadow:0 1px 3px rgba(0,0,0,.25); }
 .rk-pick-hint { margin:10px 0 0 !important; font-size:13px !important; }
 #rk-map { height:420px; border:1px solid var(--line); border-radius:6px; margin:10px 0; }
 .rk table { width:100%; border-collapse:collapse; font-size:13px; } .rk td, .rk th { text-align:left; padding:5px 6px; border-top:1px solid #e8ebee; vertical-align:top; }
