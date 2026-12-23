@@ -21,7 +21,7 @@
     var tr = el('tr', null, 'gr-more'), td = el('td'), t = el('table'), b = el('tbody'), n = el('p', x.lat + ', ' + x.lon + '. ' + (x.note ? x.note + '. ' : ''));
     td.colSpan = 8; tr.hidden = true;
     x.parts.forEach(function (p) { var r = el('tr'); var w = el('td', p.why);
-      if (p.key === 'grade' && x.report) { var c = el('a', 'Report ' + x.report + ', page ' + x.page); c.href = 'https://www.geologyontario.mines.gov.on.ca/persistent-linking?assessment-file=' + encodeURIComponent(x.report); c.target = '_blank'; c.rel = 'noopener'; c.dataset.report = x.report; c.dataset.page = x.page; w.append('. ', c); }
+      if (p.key === 'grade' && x.report) { var c = el('a', 'Report ' + x.report + (x.part > 1 ? ' part ' + x.part : '') + ', page ' + x.page); c.href = 'https://www.geologyontario.mines.gov.on.ca/persistent-linking?assessment-file=' + encodeURIComponent(x.report); c.target = '_blank'; c.rel = 'noopener'; c.dataset.report = x.report; c.dataset.page = x.page; if (x.part > 1) c.dataset.part = x.part; w.append('. ', c); }
       r.append(el('td', label[p.key] || p.key), w, el('td', p.of == null ? 'not scored' : p.points + ' of ' + p.of, 'gr-r')); b.append(r); });
     if (/^https:\/\//.test(x.link || '')) { var a = el('a', "Province's record"); a.href = x.link; a.target = '_blank'; a.rel = 'noopener'; n.append(a); }
     t.append(b); td.append(t, n); tr.append(td); return tr;

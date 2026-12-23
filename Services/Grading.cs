@@ -55,7 +55,7 @@ public static class Grading
         public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Status { get; set; } = ""; public string Metals { get; set; } = ""; public string Family { get; set; } = "";
         public string? Township { get; set; } public string? District { get; set; } public double Lat { get; set; } public double Lon { get; set; } public string? Link { get; set; }
         public double[] V { get; set; } = []; public string[] Why { get; set; } = []; public string Holder { get; set; } = ""; public string Land { get; set; } = "";   // held / open / private / closed / unchecked
-        public string? Stop { get; set; } public string? Note { get; set; } public string? Report { get; set; } public int Page { get; set; }   // where the best gold interval is printed
+        public string? Stop { get; set; } public string? Note { get; set; } public string? Report { get; set; } public int Page { get; set; } public int Part { get; set; } = 1;   // where the best gold interval is printed
         public double[]? Then { get; set; } public int? First { get; set; }   // measured as of the look-back year; year of the first dated drill hole within 500 m
     }
     public sealed class Book { public int LookYear { get; set; } public string Grades { get; set; } = ""; public DateTime BuiltUtc { get; set; } public DateTime HoldersUtc { get; set; } public string[] Keys { get; set; } = []; public List<Spot> Spots { get; set; } = []; }
@@ -215,7 +215,7 @@ public static class Grading
                 // a miss counts only once three holes have been read; a hit counts from the first
                 v["grade"] = fam != "gold" ? (NotRead, "Only gold has been worked out so far") : hit is null ? (NotRead, "No drill results read here yet") : hit.Gm < 1 && core.Count < 3 ? (NotRead, $"Only {core.Count} hole{S(core.Count)} read here so far, nothing of note")
                     : (hit.Gm >= 50 ? 1 : hit.Gm >= 20 ? .8 : hit.Gm >= 10 ? .6 : hit.Gm >= 5 ? .4 : hit.Gm >= 1 ? .2 : 0,
-                       string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). {(hit.TopChecked ? $"AI-read; its top sample checked by eye on page {hit.Page}" : "AI-read, not checked by a person")}"));
+                       string.Create(CultureInfo.InvariantCulture, $"Best of {core.Count} hole{S(core.Count)} read: {hit.Gpt:0.##} g/t gold over {hit.To - hit.From:0.0#} m along hole {hit.Name}, from {hit.From:0.0#} m ({hit.Gm:0.#} gram-metres{(hit.WasCut ? ", high samples cut to 31.1 g/t" : "")}). {(hit.TopChecked ? $"AI-read; its top sample checked by eye on page {hit.Page}{(hit.Part > 1 ? $" of part {hit.Part}" : "")}" : "AI-read, not checked by a person")}"));
                 var cover = files.Query(here).Where(x => x.P.Intersects(pt)).ToList(); var work = cover.Select(x => x.Work).ToList();
                 double Kinds(IEnumerable<string> ws) => new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Count(k => ws.Any(w => w.Contains(k))) / 4.0;
                 var kinds = new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Where(k => work.Any(w => w.Contains(k))).Select(k => k.ToLowerInvariant()).ToList();
@@ -241,7 +241,7 @@ public static class Grading
                 spots.Add(new Spot
                 {
                     Id = m.MdiId, Name = m.Name ?? m.MdiId, Status = m.Status ?? "", Metals = m.Primary ?? "", Family = fam!, Township = m.Township, District = m.District, Lat = Math.Round(lat, 5), Lon = Math.Round(lon, 5), Link = m.InfoLink,
-                    Report = v["grade"].V >= 0 ? hit?.Report : null, Page = hit?.Page ?? 0,
+                    Report = v["grade"].V >= 0 ? hit?.Report : null, Page = hit?.Page ?? 0, Part = hit?.Part ?? 1,
                     V = table.Criteria.Select(c => v[c.Key].V).ToArray(), Then = table.Criteria.Select(c => then[c.Key]).ToArray(), First = dh.Where(d => d.Year is not null).Select(d => d.Year).Min(), Why = table.Criteria.Select(c => v[c.Key].Why).ToArray(),
                     Holder = who.Count == 0 ? "" : string.Join(" and ", who.Select(x => x.Type == "private" ? "a private person" : x.Name).Distinct()), Land = who.Count == 0 ? "unchecked" : "held",
                     Stop = hard.Count == 0 ? null : string.Join("; ", hard), Note = who.Count > 0 && st.Any(x => x.Kind == "withdrawn") ? "Held, but the land here is withdrawn from new staking"
@@ -464,7 +464,7 @@ public static class Grading
             geology = Beats(b, s => Part(s, k => k is "rock" or "fault" or "contact")), untold = Beats(b, s => Part(s, k => k != "stage")),
             spots = hit.Take(take).Select(r => new
             {
-                rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), potential = Math.Round(Part(r.S, Pot)), practical = Math.Round(Part(r.S, k => !Pot(k))), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page,
+                rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), potential = Math.Round(Part(r.S, Pot)), practical = Math.Round(Part(r.S, k => !Pot(k))), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page, r.S.Part,
                 parts = r.S.V.Select((v, i) => new { key = b.Keys[i], points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
             }),
         };
