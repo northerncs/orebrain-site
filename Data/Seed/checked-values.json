@@ -410,5 +410,6 @@
   {"report": "20000023286", "page": 439, "name": "852615", "was": "622", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
   {"report": "20000023286", "page": 439, "name": "852621", "was": "888", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
   {"report": "20000023286", "page": 439, "name": "852627", "was": "1610", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
-  {"report": "20000023286", "page": 449, "name": "852604", "was": "715", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"}
+  {"report": "20000023286", "page": 449, "name": "852604", "was": "715", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
+  {"report": "20000022775", "page": 81, "name": "MMD-22-105", "was": "30.0", "value": "54.4", "unit": "g/t", "note": "Checked by eye 2026-12-22: Table 6 (30 g/t cut), 189.40-191.00 m (1.60 m): 30.0 cut, 54.4 uncut; inside 3.64 g/t (6.96 uncut) over 15.05 m from 189.40 m."}
 ]

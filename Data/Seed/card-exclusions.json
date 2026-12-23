@@ -87,5 +87,6 @@
   {"report": "20000021726", "sample": "D137180", "why": "lab standard: every 20th sample number repeats 0.55, 2.2 or 5.5 to 6.8 g/t"},
   {"report": "20000021726", "sample": "D137200", "why": "lab standard: every 20th sample number repeats 0.55, 2.2 or 5.5 to 6.8 g/t"},
   {"report": "20000021726", "sample": "D139820", "why": "lab standard: every 20th sample number repeats 0.55, 2.2 or 5.5 to 6.8 g/t"},
-  {"report": "42A01NE0100", "sample": "Hunton", "gold": true, "lat": 48.134214, "lon": -80.049663, "why": "the Hunton shaft, outside this ground (provincial mineral record)"}
+  {"report": "42A01NE0100", "sample": "Hunton", "gold": true, "lat": 48.134214, "lon": -80.049663, "why": "the Hunton shaft, outside this ground (provincial mineral record)"},
+  {"report": "20000022775", "from": 117, "to": 119, "why": "section 11.0 Adjacent Properties: other companies' ground (Burchell, Sungold...)"}
 ]
