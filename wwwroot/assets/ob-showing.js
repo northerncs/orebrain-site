@@ -49,8 +49,8 @@
       var seen = {}, rows = [];
       (g.pieces || []).forEach(function (p) {
         var who = p.holders.map(function (x) { return x.name + (x.pct && x.pct < 100 ? ' ' + Math.round(x.pct) + '%' : ''); }).join(', ') || 'Holder not given';
-        var k = who + '|' + p.kind; if (seen[k]) return; seen[k] = 1;
-        rows.push(esc(who) + ' <small>(' + esc(p.kind) + (p.due ? ', due ' + esc(String(p.due).slice(0, 10)) : '') + ')</small>');
+        var k = who + '|' + p.kind + '|' + (p.part || ''); if (seen[k]) return; seen[k] = 1;
+        rows.push(esc(who) + ' <small>(' + esc(p.kind) + (p.due ? ', due ' + esc(String(p.due).slice(0, 10)) : '') + ')</small>' + (p.part ? '<br><small><b>Part of ' + esc(p.part) + '</b></small>' : ''));
       });
       ground = rows.length ? rows.join('<br>') : 'No claim, lease or patent at this exact point. That doesn\'t make it open: it may be private land or closed to staking. Check the province\'s staking grid.';
       draw();

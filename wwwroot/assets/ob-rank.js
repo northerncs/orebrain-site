@@ -30,7 +30,15 @@
     if (!window.L) return;
     form.insertAdjacentHTML('beforeend', '<p class="rk-pick-hint muted">Or click the map to drop a pin (drag it to move it). The circle is the "Around a point" distance.</p><div id="rk-pick" aria-label="Map: click to drop a pin"></div>');
     var el = document.getElementById('rk-pick');
-    var pick = L.map(el, { scrollWheelZoom: true }).setView([48.6, -82.5], 6);
+    // fill the window below the map's top edge (Graham 2026-12-23: "map fill spot"); never under 340 px
+    var pick = null;
+    function fit() {
+      var top = el.getBoundingClientRect().top + window.scrollY, h = Math.max(340, Math.floor(window.innerHeight - top - 24));
+      if (el.style.height !== h + 'px') { el.style.height = h + 'px'; if (pick) pick.invalidateSize(); }
+    }
+    fit();
+    pick = L.map(el, { scrollWheelZoom: true }).setView([48.6, -82.5], 6);
+    window.addEventListener('resize', fit);
     var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(pick);
     var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri' });
     // claim blocks from the holder map (Services/Holders.cs, same data and colours as /map's Claims row); hover = holder, click still drops the pin
@@ -42,7 +50,12 @@
         l.on('click', function (e) { L.DomEvent.stopPropagation(e); put(e.latlng.lat, e.latlng.lng); });
       }
     }).addTo(pick);
-    L.control.layers({ 'Map': street, 'Satellite': sat }, { 'Claims (who holds what)': claims }, { position: 'topright' }).addTo(pick);
+    // roads and place names over the claims and the satellite (Graham 2026-12-23: "put roads"); same Esri reference tiles as /map's "Roads and places"
+    pick.createPane('roads'); pick.getPane('roads').style.zIndex = 630; pick.getPane('roads').style.pointerEvents = 'none';
+    var roads = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, opacity: .9 }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources' }) ]).addTo(pick);
+    L.control.layers({ 'Map': street, 'Satellite': sat }, { 'Roads and places': roads, 'Claims (who holds what)': claims }, { position: 'topright' }).addTo(pick);
     var zoomNote = L.control({ position: 'bottomleft' });
     zoomNote.onAdd = function () { var d = L.DomUtil.create('div', 'rk-pick-note'); d.textContent = 'Zoom in to see the claims'; return d; };
     function refresh() {

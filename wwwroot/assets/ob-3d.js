@@ -608,7 +608,8 @@
       get('/api/geo/holders/at?lat=' + q[1].toFixed(6) + '&lon=' + q[0].toFixed(6)).then(function (d) {
         var t = d.pieces.map(function (p) {
           return '<p><b>' + esc(p.kind.charAt(0).toUpperCase() + p.kind.slice(1) + ' ' + p.id) + '</b>' + (p.due ? ' · due ' + esc(p.due) : '') + (p.status && p.status !== 'Active' ? ' · ' + esc(p.status) : '') +
-            (/^surface/i.test(p.right) ? ' · surface rights only' : '') + '<br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small></p>';
+            (/^surface/i.test(p.right) ? ' · surface rights only' : '') + '<br><small>' + p.holders.map(function (w) { return esc(w.name) + (w.pct !== null && p.holders.length > 1 ? ' ' + w.pct + '%' : ''); }).join(', ') + '</small>' +
+            (p.part ? '<br><small><b>Part of ' + esc(p.part) + '</b></small>' : '') + '</p>';
         }).join('');
         show(head + (t || '<p>The province shows no claim at this exact spot today.</p>') + tail);
       }).catch(function () { show(head + '<p>The province\'s claims service did not answer. Try again in a minute.</p>' + tail); });

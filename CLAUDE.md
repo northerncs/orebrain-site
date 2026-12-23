@@ -135,6 +135,10 @@
   "Company no. N". People are never named. Joint ground goes to the largest share. A click asks MLAS live (`/api/geo/holders/at`). Turning it on sets aside the geology, faults and dots and puts satellite under.
 - **Claims now live on /map** (2026-12-22 later, Graham: "one with filters and toggles", "click claim groups", holder table "as side tab"): `/claims` redirects to `/map?who=1`
   (the old page and `ob-claims-page.js/.css` were deleted the same day; `Pages/Claims/Index.cshtml` is only the redirect). `wwwroot/assets/ob-claims.js` = the Claims row in the Layers panel, filters under it
+  **Hand-set owners** (2026-12-23, Graham: "kirkland gold on all maps as a unit"): properties whose Company is Type `manual` (Admin › Properties › Edit; today Eby-Otto → Kirkland Gold) are added at serving
+  time (`Holders.AddHand`, DB read at most once a minute) as one holder `hand-{companyId}` in gold `#e3b23c`, their outlines cut out of the blocks under them (OverlayNG). So /map, 3D and Rank's pin map all show it;
+  the file and Deals / Targets / Grading / PropertyPacks (which read the file) don't. The live click (`/holders/at`) still says what MLAS says ("Private holder") and adds `part` ("Kirkland Gold – Eby-Otto") for a piece on the property's claim list (kind + digits; `HandPartsAsync`),
+  shown as "Part of ..." in ob-claims.js, ob-3d.js and ob-showing.js.
   (`ob-who-co/num/priv/due/open`: companies, by-number companies, private, only holders with claims due in 6 months, likely open ground from `/api/claims/open`); the Holders tab has search,
   a tick per holder, All on/off and the folded all-Ontario table; a click on a group opens its card in the side panel (holder, group ha, Ontario totals, live claims at the spot, Rank links).
   The set's own ground keeps /map's own dark/gold labels (the red /claims labels are gone). **Roads and places** row (on by default): Esri Reference World_Transportation +

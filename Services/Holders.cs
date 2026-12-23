@@ -267,40 +267,121 @@ public static class Holders
 
     // ---------- serving ----------
     sealed record Shape(int Holder, int No, Polygon G, double Ha, double Lat, double Lon);
-    sealed class Loaded(Book book, STRtree<Shape> tree, DateTime stamp)
+    sealed class Loaded(Book book, STRtree<Shape> tree, string key)
     {
-        public Book Book = book; public STRtree<Shape> Tree = tree; public DateTime Stamp = stamp;
+        public Book Book = book; public STRtree<Shape> Tree = tree; public string Key = key;
         public readonly System.Collections.Concurrent.ConcurrentDictionary<(int H, int No, int Z), string> Coords = new();
     }
     static Loaded? loaded;
     static readonly SemaphoreSlim LoadGate = new(1, 1);
+    static IServiceScopeFactory? scopes;
+
+    // ---------- hand-set owners (2026-12-23, Graham: "kirkland gold on all maps as a unit") ----------
+    // A property saved in Admin › Properties › Edit under a company MLAS doesn't list (Company.Type "manual", e.g. Kirkland Gold for Eby-Otto)
+    // is drawn as that company: one holder, its outline cut out of whoever MLAS names under it. Read from the DB at most once a minute.
+    sealed record Hand(int CompanyId, string Company, string Property, string? Claims, Geometry Outline, double Ha);
+    static (DateTime At, string Key, List<Hand> Rows) hand = (DateTime.MinValue, "", []);
+
+    static async Task<(string Key, List<Hand> Rows)> HandAsync()
+    {
+        if (scopes is null || DateTime.UtcNow - hand.At < TimeSpan.FromMinutes(1)) return (hand.Key, hand.Rows);
+        try
+        {
+            using var s = scopes.CreateScope();
+            var db = s.ServiceProvider.GetRequiredService<AppDbContext>();
+            var rows = (await db.Properties.AsNoTracking().Where(p => p.Outline != null && p.Company != null && p.Company.Type == "manual")
+                    .Select(p => new { p.Id, p.CompanyId, Co = p.Company!.Name, p.Name, p.Claims, p.Outline, p.Ha, p.PackUtc }).ToListAsync())
+                .OrderBy(p => p.Id).ToList();
+            var key = string.Join(";", rows.Select(p => $"{p.Id}:{p.CompanyId}:{p.PackUtc?.Ticks}:{p.Ha}"));
+            hand = (DateTime.UtcNow, key, rows.Select(p => new Hand(p.CompanyId!.Value, p.Co, p.Name, p.Claims, p.Outline!, p.Ha)).ToList());
+        }
+        catch (Exception) { hand = (DateTime.UtcNow, hand.Key, hand.Rows); }   // keep the last answer when the DB is busy
+        return (hand.Key, hand.Rows);
+    }
 
     static async Task<Loaded?> LoadAsync(IWebHostEnvironment env)
     {
         var path = PathOf(env);
         if (!File.Exists(path)) return null;
-        var stamp = File.GetLastWriteTimeUtc(path);
-        if (loaded is { } l && l.Stamp == stamp) return l;
+        var (handKey, hands) = await HandAsync();
+        var key = File.GetLastWriteTimeUtc(path).Ticks + "|" + handKey;
+        if (loaded is { } l && l.Key == key) return l;
         await LoadGate.WaitAsync();
         try
         {
-            if (loaded is { } l2 && l2.Stamp == stamp) return l2;
+            if (loaded is { } l2 && l2.Key == key) return l2;
             await using var f = File.OpenRead(path);
             await using var z = new GZipStream(f, CompressionMode.Decompress);
             var book = (await JsonSerializer.DeserializeAsync<Book>(z))!;
-            var tree = new STRtree<Shape>();
+            var shapes = new List<Shape>();
             var rd = new WKBReader(NtsGeometryServices.Instance);
             for (var i = 0; i < book.Holders.Count; i++)
                 for (var k = 0; k < book.Holders[i].Blocks.Count; k++)
                 {
                     var b = book.Holders[i].Blocks[k];
                     var g = (Polygon)rd.Read(b.Wkb); b.Wkb = [];
-                    tree.Insert(g.EnvelopeInternal, new Shape(i, k, g, b.Ha, b.Lat, b.Lon));
+                    shapes.Add(new Shape(i, k, g, b.Ha, b.Lat, b.Lon));
                 }
+            foreach (var co in hands.GroupBy(x => x.CompanyId))
+                shapes = AddHand(book, shapes, co.ToList());
+            var tree = new STRtree<Shape>();
+            foreach (var s in shapes) tree.Insert(s.G.EnvelopeInternal, s);
             tree.Build();
-            return loaded = new Loaded(book, tree, stamp);
+            return loaded = new Loaded(book, tree, key);
         }
         finally { LoadGate.Release(); }
+    }
+
+    static string HandKind(string t) => t.StartsWith("LEA", StringComparison.OrdinalIgnoreCase) ? "lease" : t.StartsWith("PAT", StringComparison.OrdinalIgnoreCase) ? "patent"
+        : t.StartsWith("MLO", StringComparison.OrdinalIgnoreCase) ? "licence" : "claim";
+    static IEnumerable<string> HandTokens(string? claims) => (claims ?? "").Split([',', ' ', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>"Kirkland Gold – Eby-Otto" for each piece (kind|digits) on a hand-set property: the claim card adds "Part of ..." under what MLAS says.</summary>
+    static async Task<Dictionary<string, string>> HandPartsAsync()
+    {
+        var d = new Dictionary<string, string>();
+        foreach (var p in (await HandAsync()).Rows)
+            foreach (var t in HandTokens(p.Claims))
+                d.TryAdd(HandKind(t) + "|" + new string(t.Where(char.IsDigit).ToArray()), p.Company + " – " + p.Property);
+        return d;
+    }
+
+    /// <summary>One holder for a hand-set company: its properties' outlines as blocks, cut out of every other holder's blocks under them.</summary>
+    static List<Shape> AddHand(Book book, List<Shape> shapes, List<Hand> props)
+    {
+        var polys = props.SelectMany(p => p.Outline is MultiPolygon m ? m.Geometries.OfType<Polygon>() : p.Outline is Polygon q ? [q] : Enumerable.Empty<Polygon>())
+            .Where(p => !p.IsEmpty).Select(p => (Polygon)p.Copy()).ToList();
+        if (polys.Count == 0) return shapes;
+        foreach (var p in polys) p.SRID = 0;
+        var area = NetTopologySuite.Operation.OverlayNG.OverlayNGRobust.Union(polys.Cast<Geometry>().ToList());
+        var env = area.EnvelopeInternal;
+        var tokens = props.SelectMany(p => HandTokens(p.Claims)).Distinct().ToList();
+        var h = new Holder
+        {
+            Id = "hand-" + props[0].CompanyId, Name = props[0].Company, Type = "company", Colour = "#e3b23c",
+            Pieces = tokens.GroupBy(HandKind).ToDictionary(g => g.Key, g => g.Count()), Ha = Math.Round(props.Sum(p => p.Ha), 1),
+        };
+        var hi = book.Holders.Count;
+        book.Holders.Add(h);
+        var outShapes = new List<Shape>(shapes.Count + polys.Count);
+        foreach (var s in shapes)
+        {
+            if (!s.G.EnvelopeInternal.Intersects(env) || !s.G.Intersects(area)) { outShapes.Add(s); continue; }
+            Geometry rest;
+            try { rest = NetTopologySuite.Operation.OverlayNG.OverlayNGRobust.Overlay(s.G, area, NetTopologySuite.Operation.Overlay.SpatialFunction.Difference); }
+            catch (Exception) { outShapes.Add(s); continue; }   // a sliver MLAS drew badly: leave that block whole
+            var parts = Enumerable.Range(0, rest.NumGeometries).Select(rest.GetGeometryN).OfType<Polygon>().Where(p => !p.IsEmpty && p.Area > s.G.Area * 0.002).ToList();
+            for (var j = 0; j < parts.Count; j++)
+                outShapes.Add(s with { No = s.No + 1_000_000 * (j + 1), G = parts[j], Ha = Math.Round(s.Ha * parts[j].Area / s.G.Area, 1) });
+        }
+        for (var k = 0; k < polys.Count; k++)
+        {
+            var p = polys[k]; var c = p.InteriorPoint;
+            var ha = Math.Round(h.Ha * p.Area / polys.Sum(x => x.Area), 1);
+            h.Blocks.Add(new Block { Ha = ha, Lat = Math.Round(c.Y, 5), Lon = Math.Round(c.X, 5) });
+            outShapes.Add(new Shape(hi, k, p, ha, c.Y, c.X));
+        }
+        return outShapes;
     }
 
     static string F(double v) => Math.Round(v, 5).ToString(CultureInfo.InvariantCulture);
@@ -318,6 +399,7 @@ public static class Holders
 
     public static void Map(WebApplication app)
     {
+        scopes = app.Services.GetRequiredService<IServiceScopeFactory>();
         // every holder's totals, biggest first (names, colours, pieces) - the map keeps this for its list and search
         app.MapGet("/api/geo/holders/list", async (IWebHostEnvironment env, HttpContext h) =>
         {
@@ -382,7 +464,8 @@ public static class Holders
         foreach (var chunk in ids.Chunk(150))
             whoRows.AddRange(await Mlas.QueryAsync(25, "TENURE_NUMBER_ID,HOLDER", "TENURE_NUMBER_ID IN (" + string.Join(",", chunk.Select(i => "'" + i.Replace("'", "") + "'")) + ")", null, false, ct));
         var clients = whoRows.GroupBy(r => Mlas.Str(r.Attr, "TENURE_NUMBER_ID")).ToDictionary(g => g.Key, g => Clients(Mlas.Str(g.First().Attr, "HOLDER")));
-        var book = loaded?.Book.Holders.Where(x => x.Type == "company").ToDictionary(x => x.Id, x => x.Name) ?? [];
+        var book = loaded?.Book.Holders.Where(x => x.Type == "company" && !x.Id.StartsWith("hand-")).ToDictionary(x => x.Id, x => x.Name) ?? [];
+        var parts = await HandPartsAsync();
         return rows.SelectMany(r => r.Rows.Result.Select(x =>
         {
             var id = Mlas.Str(x.Attr, "TENURE_NUMBER_ID");
@@ -390,7 +473,8 @@ public static class Holders
             var shares = Shares(Mlas.Str(x.Attr, "HOLDER"));
             var named = shares.Count == cl.Count;
             var holders = cl.Select((c, i) => new { name = c.Person ? "Private holder" : named ? Tidy(shares[i].Name) : book.GetValueOrDefault(c.Id) ?? $"Company no. {c.Id}", pct = named ? shares[i].Pct : (double?)null }).ToList();
-            return new Live(id, r.Kind, new { id, kind = r.Kind, due = Mlas.Date(x.Attr, "CLAIM_DUE_DATE"), status = Mlas.Str(x.Attr, "TENURE_STATUS_DESC"), right = Mlas.Str(x.Attr, "DISPOSITION_LEGAL_RIGHT_DESC"), holders },
+            return new Live(id, r.Kind, new { id, kind = r.Kind, due = Mlas.Date(x.Attr, "CLAIM_DUE_DATE"), status = Mlas.Str(x.Attr, "TENURE_STATUS_DESC"), right = Mlas.Str(x.Attr, "DISPOSITION_LEGAL_RIGHT_DESC"), holders,
+                part = parts.GetValueOrDefault(r.Kind + "|" + new string(id.Where(char.IsDigit).ToArray())) },
                 outlines ? Mlas.PolygonFromRings(x.Rings) : null);
         })).ToList();
     }
