@@ -165,7 +165,7 @@
       });
     }
     function grid(cv) { var hx = CELL / 2 * PX; ctx.drawImage(cv, -hx, -hx, pic.width + 2 * hx, pic.height + 2 * hx); }   // heights sit at cell centres
-    function colour(g) { return g.nbr ? S.colours.neighbour : S.colours.accent; }
+    function colour(g) { return g.nbr ? S.colours.neighbour : '#e3262e'; }   // own ground = the red line, as on /map (2026-12-23, Graham: "Its our land...make it stand out")
     function paint() {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#8f9a86'; ctx.fillRect(0, 0, pic.width, pic.height);
       if (look === 'photo' && photo) { if (tint) grid(tint); ctx.drawImage(photo, 0, 0, pic.width, pic.height); }
@@ -182,7 +182,12 @@
         ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.6 * u; ctx.stroke(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1.3 * u; ctx.stroke();
       }
       if ($('l-ground').checked) S.grounds.slice().sort(function (a, b) { return a.main - b.main; }).forEach(function (g) {
-        trace(rings(g.geometry), true); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = (g.main ? 4 : 3) * u; ctx.stroke(); ctx.strokeStyle = colour(g); ctx.lineWidth = (g.main ? 2.4 : 1.6) * u; ctx.stroke();
+        trace(rings(g.geometry), true);
+        if (g.nbr) { ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 3 * u; ctx.stroke(); ctx.strokeStyle = colour(g); ctx.lineWidth = 1.6 * u; ctx.stroke(); return; }
+        // own ground, as /map's .ob-redline: a light red fill, a soft red glow, a white edge, then the red line
+        ctx.fillStyle = 'rgba(227,38,46,.12)'; ctx.fill('evenodd');
+        ctx.save(); ctx.shadowColor = 'rgba(227,38,46,.8)'; ctx.shadowBlur = 8 * u; ctx.strokeStyle = '#fff'; ctx.lineWidth = (g.main ? 6 : 4.6) * u; ctx.stroke(); ctx.restore();
+        ctx.strokeStyle = colour(g); ctx.lineWidth = (g.main ? 3.6 : 2.6) * u; ctx.stroke();
       });
       if (heat && heat.at && $('l-heat').checked) { ctx.save(); ctx.setTransform.apply(ctx, heat.t); ctx.beginPath(); ctx.rect(heat.at[0], heat.at[1], 1, 1); ctx.restore(); ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * u; ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u; ctx.stroke(); }
       tex.needsUpdate = true; draw();
@@ -903,8 +908,8 @@
       });
     }
     function tourGo(n) { if (!n) { endTour(); return; } var i = tour.i + n; if (i < 0) return; if (i >= tour.steps.length) { endTour(); return; } tour.i = i; tourShow(); }
-    function startTour() { if (cut.ab || cut.pick) offCut(); tour = { on: true, i: 0, steps: tourSteps(), t: 0 }; $('ob3-tour').innerHTML = '<b>■ End tour</b>'; tourShow(); }
-    function endTour() { clearTimeout(tour.t); tour.on = false; anim++; capEl.hidden = true; $('ob3-tour').innerHTML = '<b>▶ Tour</b>'; }
+    function startTour() { if (cut.ab || cut.pick) offCut(); tour = { on: true, i: 0, steps: tourSteps(), t: 0 }; $('ob3-tour').innerHTML = '<span class="ic" aria-hidden="true">■</span>End tour'; tourShow(); }
+    function endTour() { clearTimeout(tour.t); tour.on = false; anim++; capEl.hidden = true; $('ob3-tour').innerHTML = '<span class="ic" aria-hidden="true">▶</span>Tour'; }
     $('ob3-tour').onclick = function () { if (tour.on) endTour(); else startTour(); };
     capEl.querySelectorAll('[data-tour]').forEach(function (b) { b.onclick = function () { tourGo(+b.dataset.tour); }; });
     function tourPause() { if (tour.on) { clearTimeout(tour.t); anim++; capEl.querySelector('.nav span').textContent = (tour.i + 1) + ' / ' + tour.steps.length + ' · paused'; } }
@@ -941,8 +946,8 @@
     urlSoon = function () { clearTimeout(urlT); urlT = setTimeout(writeUrl, 500); };
     document.querySelectorAll('.ob3-side input').forEach(function (x) { x.addEventListener('change', urlSoon); });
     $('ob3-link').onclick = function () {
-      writeUrl(); var bt = this, done = function (t) { bt.textContent = t; setTimeout(function () { bt.textContent = 'Copy link'; }, 1600); };
-      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(function () { done('Link copied'); }, function () { done('Copy failed'); }); else done('Copy failed');
+      writeUrl(); var bt = this.querySelector('.t') || this, done = function (t) { bt.textContent = t; setTimeout(function () { bt.textContent = 'Link'; }, 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(function () { done('Copied'); }, function () { done('Failed'); }); else done('Failed');
     };
 
     // ---- Save picture: the view as it is, with the compass, a caption (place, depth, section) and the sources under it

@@ -21,7 +21,20 @@
     .ob3-wrap { display:flex; height:calc(100vh - 56px); min-height:480px; }
     .ob3-view { --dw:54px; position:relative; flex:1; min-width:0; background:#1b2430; overflow:hidden; }
     #ob3 { position:absolute; left:0; top:0; width:calc(100% - var(--dw)); height:100%; display:block; touch-action:none; cursor:grab; }
-    .ob3-side { width:300px; flex:none; overflow:auto; background:#fff; border-left:1px solid var(--line); padding:14px 16px; font-size:14px; }
+    .ob3-side { width:320px; flex:none; overflow:auto; background:#fff; border-right:1px solid var(--line); box-shadow:2px 0 10px rgba(0,0,0,.12); z-index:2; padding:12px 16px 14px; font-size:14px; }
+    .ob3-side.shut, .ob3-side [data-sec][hidden] { display:none; }
+    .ob3-side .ob-pop-x { float:right; font:inherit; font-size:18px; line-height:1; background:none; border:0; cursor:pointer; padding:2px 6px; color:var(--muted); border-radius:4px; margin:0 -6px 0 6px; } .ob3-side .ob-pop-x:hover { background:#eef1f4; }
+    .ob3-side .sec-h { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 6px; }
+    /* the dark rail, the same look as /map's (Map/Index.cshtml .ob-rail, 2026-12-23: Graham liked Kirkland Gold's): copied here, keep the two alike */
+    .ob-rail { width:104px; flex:none; display:flex; flex-direction:column; gap:2px; padding:8px 6px; background:#171e28; border-right:1px solid #0c1118; overflow:auto; }
+    .ob-rail button, .ob-rail a { display:flex; align-items:center; gap:8px; width:100%; box-sizing:border-box; font:500 13px "Segoe UI",system-ui,sans-serif; color:#dfe5ec; background:none; border:1.5px solid transparent;
+      border-radius:7px; padding:7px 8px; cursor:pointer; text-align:left; text-decoration:none; }
+    .ob-rail button:hover, .ob-rail a:hover { background:rgba(255,255,255,.07); } .ob-rail button:focus-visible, .ob-rail a:focus-visible { outline:2px solid #f2b631; outline-offset:1px; }
+    .ob-rail button.on { color:#f2b631; border-color:#f2b631; background:rgba(255,255,255,.08); }
+    .ob-rail .ic { width:16px; flex:none; text-align:center; font-size:14px; line-height:1; }
+    .ob-rail-div { display:block; height:1px; background:#33404e; margin:5px 4px; }
+    .ob-rail .ob-rail-fold { margin-top:auto; justify-content:center; width:44px; align-self:center; background:#f2b631; color:#171e28; font-size:17px; font-weight:700; padding:4px 0; }
+    .ob-rail .ob-rail-fold:hover { background:#ffc94d; } body:not(.ob-pop-open) .ob-rail-fold { transform:scaleX(-1); }
     .ob3-side h2 { margin:0 0 8px; font-size:20px; } .ob3-side h3 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
     .ob3-side label { display:flex; gap:8px; align-items:center; padding:3px 0; cursor:pointer; } .ob3-side label.off { opacity:.5; cursor:default; }
     .ob3-side select, .ob3-side input[type=range] { width:100%; font:inherit; } .ob3-side select { padding:6px; }
@@ -32,7 +45,7 @@
     .ob3-turns { display:flex; flex-wrap:wrap; gap:4px; } .ob3-turns button { font:inherit; font-size:13px; padding:4px 9px; cursor:pointer; }
     .ob3-btns { position:absolute; left:10px; top:10px; display:flex; gap:6px; }
     .ob3-btns button { font:inherit; font-size:13px; padding:6px 11px; border:0; border-radius:4px; background:rgba(255,255,255,.92); cursor:pointer; }
-    .ob3-btns { flex-wrap:wrap; right:calc(var(--dw) + 400px); }
+    .ob3-btns { flex-wrap:wrap; right:calc(var(--dw) + 250px); }
     /* the Cuts bar: dark, floating at the top right, like Kirkland Gold's (2026-12-21) */
     .ob3-cuts { position:absolute; top:10px; right:calc(var(--dw) + 10px); z-index:5; width:max-content; max-width:min(380px, calc(100% - var(--dw) - 20px)); display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px;
                 padding:5px 6px 5px 10px; background:#17222c; color:#e6ebf0; border:1px solid #2c3a47; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.35); font:12.5px system-ui,sans-serif; }
@@ -80,7 +93,11 @@
     /* the hover label, like Kirkland Gold's: what is under the mouse, before any click */
     #ob3-tip { position:absolute; z-index:6; pointer-events:none; background:#fff; color:#1d1d1b; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.35); padding:6px 10px; font-size:12.5px; line-height:1.4; white-space:nowrap; }
     #ob3-tip small { color:#5b6670; }
-    @@media (max-width:760px) { .ob3-wrap { flex-direction:column; height:auto; } .ob3-view { flex:none; height:65vh; } .ob3-side { width:auto; border-left:0; } }
+    @@media (max-width:760px) { .ob3-wrap { flex-direction:column; height:auto; position:relative; } .ob3-view { flex:none; height:70vh; }
+      .ob-rail { width:auto; flex-direction:row; padding:5px; overflow-x:auto; } .ob-rail button, .ob-rail a { width:auto; flex:none; } .ob-rail-div { width:1px; height:auto; margin:4px 2px; } .ob-rail .ob-rail-fold { display:none; }
+      /* phones: the panel is a drawer over the view; a card stays a bottom sheet even while the drawer is shut, and steps aside while it is open */
+      .ob3-side { position:absolute; z-index:1150; left:0; top:46px; height:70vh; width:min(86vw, 340px); box-sizing:border-box; box-shadow:6px 0 24px rgba(0,0,0,.2); }
+      .ob3-side.shut { display:block; visibility:hidden; } .ob3-side.shut #ob3-card { visibility:visible; } .ob3-side:not(.shut) #ob3-card { visibility:hidden; } }
   </style>
 }
 @if (name is null)
@@ -90,39 +107,30 @@
 else
 {
   <div class="ob3-wrap" id="ob3-root" data-name="@name" data-box="@boxText">
-    <div class="ob3-view">
-      <canvas id="ob3" role="img" aria-label="3D view of the ground at @name"></canvas>
-      <div class="ob3-btns"><button type="button" id="ob3-home">Reset view</button><button type="button" id="ob3-top">From above</button><button type="button" id="ob3-spin" title="Circle slowly round the middle of the view">Fly around</button><button type="button" id="ob3-tour" title="A short tour of this ground: the whole area, the named mines and deposits, the deepest hole. Any drag stops it"><b>▶ Tour</b></button><button type="button" id="ob3-shot" title="Save this view as a picture (PNG), with the compass, a caption and the sources">Save picture</button><button type="button" id="ob3-link" title="Copy a link that opens this exact view: angle, zoom, depth, section and ground picture">Copy link</button></div>
-      <div class="ob3-nav"><canvas id="ob3-compass" title="Drag to turn (sideways) and tilt (up and down). Click a letter to look that way; click the middle for north up."></canvas><span id="ob3-tilt"></span></div>
-      @* Cuts: a dark floating bar at the top right of the view, beside the depth bar, as on Kirkland Gold (2026-12-21). The section moved here from the side panel. *@
-      <div class="ob3-cuts" id="ob3-cuts" role="toolbar" aria-label="Cuts">
-        <span class="ch">✂ Cuts</span>
-        <span class="cdep" id="ob3-cdep" hidden title="The ground picture is shown at this depth and each hole is marked where it crosses it. Drag the Depth bar on the right; back to the top to stop">Depth <span class="v" id="ob3-cdepv"></span>
-          <label title="Fade below: the sheet at the depth goes solid, so what lies below it is dimmed. Off: you see through it"><input type="checkbox" id="ob3-fade"> Fade below</label>
-          <button type="button" id="ob3-dclear" title="Back to the ground" aria-label="Clear the depth">×</button></span>
-        <span class="btns"><button type="button" id="ob3-cut" class="go" title="Click two points on the ground: only a slice along that line is kept, seen from the side, with the drill holes in it">Cut a section</button>
-          <select id="ob3-slab" aria-label="Slice width" title="How wide a slice is kept"><option value="100">100 m wide</option><option value="250" selected>250 m wide</option><option value="500">500 m wide</option><option value="1000">1 km wide</option></select>
-          <button type="button" class="on-cut" data-cstep="-1" title="Move the section back by its own width" aria-label="Move the section back">‹</button><button type="button" class="on-cut" data-cstep="1" title="Move the section on by its own width" aria-label="Move the section on">›</button>
-          <button type="button" class="on-cut" id="ob3-flip" title="Look at the section from the other side">Flip side</button><button type="button" class="on-cut" id="ob3-cclear" title="Turn the section off">Clear</button></span>
-        <p class="sub" id="ob3-cut-note" hidden>Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
-      </div>
-      <div class="ob3-depth" id="ob3-depth" title="Drag down to look below the ground: the ground picture drops to that depth and each drill hole is marked where it crosses it">
-        <div class="dh">Depth</div>
-        <div class="dtrack"><span class="dband" id="ob3-dband" title="How deep the drawn holes go"></span><input type="range" id="ob3-dz" min="0" max="500" step="10" value="0" aria-label="Depth below the ground (top = the ground)"></div>
-        <div class="dv" id="ob3-dlab"></div>
-        <button type="button" id="ob3-dplay" title="Play: step down from the ground to the deepest hole, then stop" aria-label="Play the depth">▶</button>
-      </div>
-      <div class="ob3-zoom"><button type="button" id="ob3-labels" class="txt on" title="Mine and deposit names on or off (L)" aria-pressed="true">Labels</button><button type="button" id="ob3-zin" title="Zoom in (+)" aria-label="Zoom in">+</button><button type="button" id="ob3-zout" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
-      <div id="ob3-msg" role="status">Loading the ground… The first time a property or area is opened this can take a few minutes; after that it is quick.</div>
-      <div id="ob3-tip" hidden></div>
-      <div id="ob3-cap" hidden role="dialog" aria-label="Tour"><h3></h3><p></p><div class="nav"><button type="button" data-tour="-1" aria-label="Back">‹ Back</button><button type="button" data-tour="1" aria-label="Next">Next ›</button><button type="button" data-tour="0" aria-label="End the tour">End</button><span></span></div></div>
-    </div>
+    @* the dark rail and one pop-out beside it, as on /map (2026-12-23): Property, Layers and View take turns in the panel; a card fills it *@
+    <nav class="ob-rail" aria-label="3D menu">
+      <a href="/map"><span class="ic" aria-hidden="true">←</span>Map</a>
+      <span class="ob-rail-div" aria-hidden="true"></span>
+      <button type="button" data-v="prop"><span class="ic" aria-hidden="true">◆</span>Property</button>
+      <button type="button" data-v="layers"><span class="ic" aria-hidden="true">≡</span>Layers</button>
+      <button type="button" data-v="view"><span class="ic" aria-hidden="true">◎</span>View</button>
+      <span class="ob-rail-div" aria-hidden="true"></span>
+      @* Tour, Save picture and Copy link moved here from the top of the view (it had no room for six buttons beside the Cuts bar) *@
+      <button type="button" id="ob3-tour" title="A short tour of this ground: the whole area, the named mines and deposits, the deepest hole. Any drag stops it"><span class="ic" aria-hidden="true">▶</span>Tour</button>
+      <button type="button" id="ob3-shot" title="Save this view as a picture (PNG), with the compass, a caption and the sources"><span class="ic" aria-hidden="true">▣</span>Picture</button>
+      <button type="button" id="ob3-link" title="Copy a link that opens this exact view: angle, zoom, depth, section and ground picture"><span class="ic" aria-hidden="true">⧉</span><span class="t">Link</span></button>
+      <button type="button" class="ob-rail-fold" aria-label="Show or hide the panel" title="Show / hide the panel">«</button>
+    </nav>
     <aside class="ob3-side">
       <div id="ob3-card" hidden role="region" aria-label="Details" aria-live="polite"></div>
-      <p style="margin:0 0 8px"><a href="/map">← Back to the map</a></p>
+      <button type="button" class="ob-pop-x" aria-label="Hide the panel" title="Hide">«</button>
       <h2>@name</h2>
+      <div data-sec="prop">
       <label for="ob3-prop" class="fine">Property</label>
       <select id="ob3-prop">@if (box is not null) { <option selected value="">@name</option> }@foreach (var n in names) { <option selected="@(box is null && n == name)">@n</option> }</select>
+      <p class="fine" style="margin-top:10px"><a href="/map">← Back to the map</a></p>
+      </div>
+      <div data-sec="layers" hidden>
       <h3>Ground</h3>
       <label><input type="radio" name="look" value="photo" disabled> Aerial photo <span class="fine" id="ob3-photo-note">loading…</span></label>
       <label><input type="radio" name="look" value="relief" checked> Bare ground (relief)</label>
@@ -150,6 +158,8 @@ else
         <div class="fine">Rank is on geology only. Nearby = public drill records within 500 m.</div></div>
         <div class="fine">Untick a colour to hide its squares. Click a coloured square to see why it scores.</div>
       </div>
+      </div>
+      <div data-sec="view" hidden>
       <h3>View</h3>
       <div class="ob3-turns">
         <button type="button" data-turn="90" title="Turn the view 90° about the vertical">Turn 90°</button>
@@ -164,8 +174,36 @@ else
       <input type="range" id="ob3-vex" min="1" max="6" step="0.5" value="3" aria-label="Height exaggeration">
       <p class="fine">Heights and hole depths are stretched by this much so the shape shows. ×1 is true to life.</p>
       <p class="fine">Drag the ground to move it. Right-drag, or drag the dark space around the ground, to turn and tilt. Scroll to zoom in toward the pointer (or + / −). Drag the compass to turn and tilt; click a letter to look that way. Ctrl or Shift + arrow keys turn and tilt 5° (Alt: 0.5°). The Cuts bar at the top cuts a section: two clicks on the ground. The Depth bar on the right drops the ground picture to a depth and marks where each hole crosses it (Alt + / Alt −). Click a drill hole or a mine for its record.</p>
+      </div>
       <p class="fine" id="ob3-src"></p>
     </aside>
+    <div class="ob3-view">
+      <canvas id="ob3" role="img" aria-label="3D view of the ground at @name"></canvas>
+      <div class="ob3-btns"><button type="button" id="ob3-home">Reset view</button><button type="button" id="ob3-top">From above</button><button type="button" id="ob3-spin" title="Circle slowly round the middle of the view">Fly around</button></div>
+      <div class="ob3-nav"><canvas id="ob3-compass" title="Drag to turn (sideways) and tilt (up and down). Click a letter to look that way; click the middle for north up."></canvas><span id="ob3-tilt"></span></div>
+      @* Cuts: a dark floating bar at the top right of the view, beside the depth bar, as on Kirkland Gold (2026-12-21). The section moved here from the side panel. *@
+      <div class="ob3-cuts" id="ob3-cuts" role="toolbar" aria-label="Cuts">
+        <span class="ch">✂ Cuts</span>
+        <span class="cdep" id="ob3-cdep" hidden title="The ground picture is shown at this depth and each hole is marked where it crosses it. Drag the Depth bar on the right; back to the top to stop">Depth <span class="v" id="ob3-cdepv"></span>
+          <label title="Fade below: the sheet at the depth goes solid, so what lies below it is dimmed. Off: you see through it"><input type="checkbox" id="ob3-fade"> Fade below</label>
+          <button type="button" id="ob3-dclear" title="Back to the ground" aria-label="Clear the depth">×</button></span>
+        <span class="btns"><button type="button" id="ob3-cut" class="go" title="Click two points on the ground: only a slice along that line is kept, seen from the side, with the drill holes in it">Cut a section</button>
+          <select id="ob3-slab" aria-label="Slice width" title="How wide a slice is kept"><option value="100">100 m wide</option><option value="250" selected>250 m wide</option><option value="500">500 m wide</option><option value="1000">1 km wide</option></select>
+          <button type="button" class="on-cut" data-cstep="-1" title="Move the section back by its own width" aria-label="Move the section back">‹</button><button type="button" class="on-cut" data-cstep="1" title="Move the section on by its own width" aria-label="Move the section on">›</button>
+          <button type="button" class="on-cut" id="ob3-flip" title="Look at the section from the other side">Flip side</button><button type="button" class="on-cut" id="ob3-cclear" title="Turn the section off">Clear</button></span>
+        <p class="sub" id="ob3-cut-note" hidden>Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
+      </div>
+      <div class="ob3-depth" id="ob3-depth" title="Drag down to look below the ground: the ground picture drops to that depth and each drill hole is marked where it crosses it">
+        <div class="dh">Depth</div>
+        <div class="dtrack"><span class="dband" id="ob3-dband" title="How deep the drawn holes go"></span><input type="range" id="ob3-dz" min="0" max="500" step="10" value="0" aria-label="Depth below the ground (top = the ground)"></div>
+        <div class="dv" id="ob3-dlab"></div>
+        <button type="button" id="ob3-dplay" title="Play: step down from the ground to the deepest hole, then stop" aria-label="Play the depth">▶</button>
+      </div>
+      <div class="ob3-zoom"><button type="button" id="ob3-labels" class="txt on" title="Mine and deposit names on or off (L)" aria-pressed="true">Labels</button><button type="button" id="ob3-zin" title="Zoom in (+)" aria-label="Zoom in">+</button><button type="button" id="ob3-zout" title="Zoom out (−)" aria-label="Zoom out">−</button></div>
+      <div id="ob3-msg" role="status">Loading the ground… The first time a property or area is opened this can take a few minutes; after that it is quick.</div>
+      <div id="ob3-tip" hidden></div>
+      <div id="ob3-cap" hidden role="dialog" aria-label="Tour"><h3></h3><p></p><div class="nav"><button type="button" data-tour="-1" aria-label="Back">‹ Back</button><button type="button" data-tour="1" aria-label="Next">Next ›</button><button type="button" data-tour="0" aria-label="End the tour">End</button><span></span></div></div>
+    </div>
   </div>
 }
 @section Scripts {
@@ -175,5 +213,28 @@ else
   <script src="https://cdn.jsdelivr.net/npm/three@@0.128.0/examples/js/controls/OrbitControls.js" integrity="sha512-OWjUR2x9gBIRwr3XoaFoDXJzmEnVBXMj32nSjd701AcX852h17fmwreGY3Ne/BuLN4bemMBrnE+RAtLekdUqZg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="~/assets/ob-showing.js" asp-append-version="true"></script>
   <script src="~/assets/ob-3d.js" asp-append-version="true"></script>
+  <script>
+    // the rail (2026-12-23, as /map's ob-rail.js): a button shows its part of the panel; the button that is on, or «, folds the panel away.
+    // A card opening brings the panel back (on phones the card is a bottom sheet of its own). Remembered: localStorage ob3-rail = view|shut.
+    (function () {
+      var side = document.querySelector('.ob3-side'), card = document.getElementById('ob3-card'), btns = document.querySelectorAll('.ob-rail [data-v]'),
+          phone = window.matchMedia('(max-width:760px)'), view = 'layers', open = true;
+      try { var r = (localStorage.getItem('ob3-rail') || '').split('|'); if (/^(prop|layers|view)$/.test(r[0])) view = r[0]; open = r[1] !== 'shut'; } catch (e) { }
+      if (phone.matches) open = false;
+      function render() {
+        side.classList.toggle('shut', !open); document.body.classList.toggle('ob-pop-open', open);
+        side.querySelectorAll('[data-sec]').forEach(function (d) { d.hidden = d.getAttribute('data-sec') !== view; });
+        btns.forEach(function (b) { var on = open && b.getAttribute('data-v') === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        if (!phone.matches) try { localStorage.setItem('ob3-rail', view + '|' + (open ? 'open' : 'shut')); } catch (e) { }
+      }
+      function show(v) { view = v; open = true; if (!card.hidden && !phone.matches) card.querySelector('.x').click(); render(); side.scrollTop = 0; }
+      btns.forEach(function (b) { b.addEventListener('click', function () { var v = b.getAttribute('data-v'); if (open && view === v && card.hidden) { open = false; render(); } else show(v); }); });
+      document.querySelector('.ob-rail-fold').addEventListener('click', function () { open = !open; render(); });
+      side.querySelector('.ob-pop-x').addEventListener('click', function () { open = false; render(); });
+      new MutationObserver(function () { if (!card.hidden && !open && !phone.matches) { open = true; render(); } }).observe(card, { attributes: true, attributeFilter: ['hidden'] });
+      phone.addEventListener('change', function () { if (phone.matches) { open = false; render(); } });
+      render();
+    })();
+  </script>
 }
 }
