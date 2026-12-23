@@ -422,5 +422,7 @@
   {"report": "20000023972", "page": 99, "name": "GA24-11 YDX042229", "was": "24.900", "note": "Checked by eye 2026-12-23: log, 161.7-162.0 m; also 17.150 at 158-159 m and 7.420 at 160.8-161.7 m."},
   {"report": "20000023468", "page": 142, "name": "24YDX040A YDX070593", "was": "17.750", "note": "Checked by eye 2026-12-23: log, 123.8-124.3 m; then 6.48, 6.05, 5.20, 2.21, 7.28 g/t to 128 m."},
   {"report": "20000023286", "page": 11, "name": "TM-21-94", "was": "59.90", "note": "Checked by eye 2026-12-23: Table 1 (Phase 1), 16.00-17.50 m, inside 3.00 g/t over 45 m and 1.75 over 82.5 m; quoted in the 2024 report from the company's own 2021 drilling."},
-  {"report": "20000022775", "page": 81, "name": "MQD-22-072", "was": "1.76", "note": "Checked by eye 2026-12-23: Table 6, 514.00-575.00 m (61.00 m), inside 1.03 g/t over 152 m from 464 m."}
+  {"report": "20000022775", "page": 81, "name": "MQD-22-072", "was": "1.76", "note": "Checked by eye 2026-12-23: Table 6, 514.00-575.00 m (61.00 m), inside 1.03 g/t over 152 m from 464 m."},
+  {"report": "20000023468-3", "page": 129, "name": "YDX035264", "was": "26.7", "note": "Checked by eye 2026-12-23: ALS certificate TM24088901, Au-GRA22 26.7 (Au-AA26 26.2). Certificate only: no hole or depth on this page."},
+  {"report": "20000023594-2", "page": 356, "name": "F782851", "was": "15.40", "note": "Checked by eye 2026-12-23: ALS certificate TB24164314, Au-GRA21 15.40 (Au-AA23 >10.0). Certificate only: no hole or depth on this page."}
 ]
