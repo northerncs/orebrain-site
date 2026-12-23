@@ -411,5 +411,10 @@
   {"report": "20000023286", "page": 439, "name": "852621", "was": "888", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
   {"report": "20000023286", "page": 439, "name": "852627", "was": "1610", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
   {"report": "20000023286", "page": 449, "name": "852604", "was": "715", "drop": "ppm as printed, but the report's sample headers use ppb: almost surely ppb (about 1 g/t, not hundreds)"},
-  {"report": "20000022775", "page": 81, "name": "MMD-22-105", "was": "30.0", "value": "54.4", "unit": "g/t", "note": "Checked by eye 2026-12-22: Table 6 (30 g/t cut), 189.40-191.00 m (1.60 m): 30.0 cut, 54.4 uncut; inside 3.64 g/t (6.96 uncut) over 15.05 m from 189.40 m."}
+  {"report": "20000022775", "page": 81, "name": "MMD-22-105", "was": "30.0", "value": "54.4", "unit": "g/t", "note": "Checked by eye 2026-12-22: Table 6 (30 g/t cut), 189.40-191.00 m (1.60 m): 30.0 cut, 54.4 uncut; inside 3.64 g/t (6.96 uncut) over 15.05 m from 189.40 m."},
+  {"report": "20000023192", "page": 688, "name": "SLA-25-004 F677864", "was": "44.300", "note": "Checked by eye 2026-12-22: Sky Lake log, Au (ppm) printed 44,300 with a French decimal comma = 44.3 g/t, 297.00-297.50 m."},
+  {"report": "20000023468", "page": 120, "name": "24YDX037A / YDX069816", "was": "368.000", "note": "Checked by eye 2026-12-22: log prints 368.000 ppm Au, 123.5-124.2 m, in a narrow basaltic komatiite band; Figure 10 labels the hole 152.57 g/t over 1.45 m (p. 164). Certificate not checked."},
+  {"report": "20000023731", "page": 429, "name": "NS-21-03 / 419540", "was": "93300", "note": "Checked by eye 2026-12-22: 99.50-99.94 m, Au ppb Final 93300 (93.3 g/t); the 2021 columns on the same row print 5050 ppb and 21.000 ppm, so the sheet disagrees with itself; certificate A21-09805 not checked."},
+  {"report": "20000023487", "page": 227, "name": "MCC22-09 F464613", "was": "59.3", "note": "Checked by eye 2026-12-22: 393-394.5 m, >10.0 by the first method and 59.3 g/t by gravimetric finish."},
+  {"report": "20000023972", "page": 71, "name": "GA24-07 YDX041084", "was": "30.100", "note": "Checked by eye 2026-12-22: log, 139.7-140.0 m, 30.100 ppm Au; also 30.1 by Au-GRA22 on the certificate (p. 333)."}
 ]
