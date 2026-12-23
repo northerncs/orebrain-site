@@ -19,7 +19,7 @@ namespace OreBrain.Services;
 /// </summary>
 public static class ClientSites
 {
-    public sealed record Site(string SetSlug, bool Published, string[] Hosts);
+    public sealed record Site(string SetSlug, bool Published, string[] Hosts, bool Has3D = true);
 
     static List<Site>? cache;
     static DateTime cachedUtc;
@@ -31,6 +31,8 @@ public static class ClientSites
         if (made) return;
         await db.Database.ExecuteSqlRawAsync("IF OBJECT_ID('dbo.ClientSites') IS NULL CREATE TABLE dbo.ClientSites (" +
             "SetSlug nvarchar(60) NOT NULL PRIMARY KEY, Published bit NOT NULL DEFAULT 0, Hosts nvarchar(1000) NULL, UpdatedUtc datetime2 NOT NULL)");
+        // 3D add-on (2026-12-23): off = the set's logins get the 2D map only. No row, or an old row, = on.
+        await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('dbo.ClientSites', 'Has3D') IS NULL ALTER TABLE dbo.ClientSites ADD Has3D bit NOT NULL CONSTRAINT DF_ClientSites_Has3D DEFAULT 1");
         made = true;
     }
 
@@ -49,10 +51,10 @@ public static class ClientSites
             try
             {
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT SetSlug, Published, Hosts FROM dbo.ClientSites";
+                cmd.CommandText = "SELECT SetSlug, Published, Hosts, Has3D FROM dbo.ClientSites";
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
-                    list.Add(new Site(r.GetString(0), r.GetBoolean(1), SplitHosts(r.IsDBNull(2) ? null : r.GetString(2))));
+                    list.Add(new Site(r.GetString(0), r.GetBoolean(1), SplitHosts(r.IsDBNull(2) ? null : r.GetString(2)), r.GetBoolean(3)));
             }
             finally { if (!open) await conn.CloseAsync(); }
             cache = list; cachedUtc = DateTime.UtcNow;
@@ -61,15 +63,16 @@ public static class ClientSites
         finally { gate.Release(); }
     }
 
-    public static async Task SaveAsync(AppDbContext db, string setSlug, bool published, string? hosts)
+    public static async Task SaveAsync(AppDbContext db, string setSlug, bool published, string? hosts, bool has3D = true)
     {
         await EnsureAsync(db);
         var clean = string.Join(",", SplitHosts(hosts));
         await db.Database.ExecuteSqlRawAsync(
             "MERGE dbo.ClientSites t USING (SELECT @s AS SetSlug) s ON t.SetSlug = s.SetSlug " +
-            "WHEN MATCHED THEN UPDATE SET Published = @p, Hosts = @h, UpdatedUtc = SYSUTCDATETIME() " +
-            "WHEN NOT MATCHED THEN INSERT (SetSlug, Published, Hosts, UpdatedUtc) VALUES (@s, @p, @h, SYSUTCDATETIME());",
-            new SqlParameter("@s", setSlug), new SqlParameter("@p", published), new SqlParameter("@h", clean.Length == 0 ? DBNull.Value : clean));
+            "WHEN MATCHED THEN UPDATE SET Published = @p, Hosts = @h, Has3D = @d, UpdatedUtc = SYSUTCDATETIME() " +
+            "WHEN NOT MATCHED THEN INSERT (SetSlug, Published, Hosts, Has3D, UpdatedUtc) VALUES (@s, @p, @h, @d, SYSUTCDATETIME());",
+            new SqlParameter("@s", setSlug), new SqlParameter("@p", published), new SqlParameter("@h", clean.Length == 0 ? DBNull.Value : clean),
+            new SqlParameter("@d", has3D));
         cache = null;
     }
 
@@ -113,6 +116,36 @@ public static class ClientSites
         return allowed.Any(s => s.Id == set.Id) ? (set, false) : (null, false);
     }
 
+    /// <summary>True when the set has the 3D add-on (no row = on).</summary>
+    public static async Task<bool> SetHas3DAsync(AppDbContext db, string slug) =>
+        (await AllAsync(db)).FirstOrDefault(s => s.SetSlug == slug)?.Has3D ?? true;
+
+    /// <summary>May this visitor open the 3D view now? Admins always; anyone else unless the set that is on has 3D switched off.</summary>
+    public static async Task<bool> ThreeDAllowedAsync(HttpContext h, AppDbContext db)
+    {
+        if (h.User.IsInRole(Seeder.AdminRole)) return true;
+        var set = await HighlightSets.CurrentAsync(h, db);
+        return set is null || await SetHas3DAsync(db, set.Slug);
+    }
+
+    /// <summary>After UseAuthorization: the 3D page and its data (/map/3d, /api/3d/*, /api/pack/*) for sets without the 3D add-on. The page goes to
+    /// /3d-not-included; the data answers 403.</summary>
+    public static async Task ThreeDGate(HttpContext ctx, Func<Task> next)
+    {
+        var path = ctx.Request.Path;
+        if (path.StartsWithSegments("/map/3d") || path.StartsWithSegments("/api/3d") || path.StartsWithSegments("/api/pack"))
+        {
+            var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
+            if (!await ThreeDAllowedAsync(ctx, db))
+            {
+                if (path.StartsWithSegments("/api")) ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                else ctx.Response.Redirect("/3d-not-included");
+                return;
+            }
+        }
+        await next();
+    }
+
     /// <summary>Before routing: on a client domain, "/" shows the set's profile page.</summary>
     public static async Task Middleware(HttpContext ctx, Func<Task> next)
     {
@@ -145,6 +178,7 @@ public static class ClientSites
             var names = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id).Select(p => p.Name).ToListAsync();
             var name = names.FirstOrDefault(n => Slug(n) == prop);
             if (name is null) return Results.NotFound();
+            if (!h.User.IsInRole(Seeder.AdminRole) && !await SetHas3DAsync(db, set.Slug)) return Results.Redirect("/3d-not-included");
             h.Response.Cookies.Append(HighlightSets.Cookie, set.Slug, new CookieOptions
             {
                 HttpOnly = true, IsEssential = true, SameSite = SameSiteMode.Lax, Secure = h.Request.IsHttps, MaxAge = TimeSpan.FromDays(365),

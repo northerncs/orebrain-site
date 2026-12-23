@@ -28,6 +28,7 @@
     var nextDoor = rows.Where(r => r.GetProperty("km").GetDouble() > 0).ToList();
     var claims = p.Claims.OrderBy(c => c.Kind).ThenBy(c => c.Number).ToList();
     var shortName = p.Name.Split(" (")[0];
+    var has3D = User.IsInRole(OreBrain.Data.Seeder.AdminRole) || await ClientSites.SetHas3DAsync(Db, set.Slug);
     var canonical = ClientSites.CanonicalBase(Cfg) + "/properties/" + set.Slug + "/" + ClientSites.Slug(p.Name);
     var facts = string.Join(", ", new[] { p.Commodity, p.Area }.Where(x => !string.IsNullOrWhiteSpace(x)));
     var desc = $"{shortName}, {(p.Operator is null ? "" : p.Operator + ", ")}{(facts.Length > 0 ? facts + ", " : "")}Ontario: {claims.Count} claim, lease or patent numbers"
@@ -66,8 +67,12 @@
     <h1>@shortName</h1>
     <p>@(p.Blurb ?? string.Join(" · ", new[] { p.Operator, p.Commodity, p.Area, p.Stage }.Where(x => !string.IsNullOrWhiteSpace(x))))</p>
     @if (!p.Confirmed) { <div><span class="cp-tag">DEMO – draft, still to check against filings</span></div> }
-    <a class="btn gold" href="/properties/@set.Slug/@ClientSites.Slug(p.Name)/3d"><i class="fa fa-cube" aria-hidden="true"></i> Open in 3D</a>
-    @if (User.Identity?.IsAuthenticated != true) { <span style="color:#cbd7e0;margin-left:8px;font-size:14px">sign-in needed</span> }
+    @if (has3D)
+    {
+      <a class="btn gold" href="/properties/@set.Slug/@ClientSites.Slug(p.Name)/3d"><i class="fa fa-cube" aria-hidden="true"></i> Open in 3D</a>
+      @if (User.Identity?.IsAuthenticated != true) { <span style="color:#cbd7e0;margin-left:8px;font-size:14px">sign-in needed</span> }
+    }
+    else { <a class="btn gold" href="/map"><i class="fa fa-map-o" aria-hidden="true"></i> Open the map</a> }
   </div>
 </section>
 <section class="wrap cp-body">
