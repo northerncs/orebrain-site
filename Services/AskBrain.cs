@@ -428,7 +428,7 @@ public static class AskBrain
             var held = Path.Combine(root, "App_Data", "held-reports.txt");
             if (!File.Exists(held)) files.Clear(); else foreach (var h in await File.ReadAllLinesAsync(held, ct)) files.Remove(h.Trim());
             var ids = files.Keys.ToArray();
-            var checks = await PropertyFacts.ChecksAsync(root, ct);
+            var checks = await PropertyFacts.ChecksAsync(root, ct); await PropertyFacts.RunsAsync(db, ct);
             var checkedIds = checks.Where(c => c.Drop is null).Select(c => c.Report).Distinct().ToArray();
             var facts = await db.Facts.AsNoTracking().Where(f => f.Kind == "assay" && ids.Contains(f.SourceDoc.TechId) && (useTests || !f.IsTest || checkedIds.Contains(f.SourceDoc.TechId)))
                 .Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run, f.IsTest }).ToListAsync(ct);

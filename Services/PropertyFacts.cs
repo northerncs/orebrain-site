@@ -88,8 +88,19 @@ public static partial class PropertyFacts
         return page.GroupBy(x => (x.Model, x.Run))
             .OrderByDescending(g => mine.Count > 0 && g.Any(x => mine.Any(c => c.Name == x.Name && c.Was == S(JsonDocument.Parse(x.Data).RootElement, "value"))))
             .ThenByDescending(g => g.Any(x => Placed(x.Data)))
-            .ThenByDescending(g => g.Key.Model == "sonnet").ThenByDescending(g => g.Key.Run, StringComparer.Ordinal).First().Key;
+            .ThenByDescending(g => g.Key.Model == "sonnet").ThenByDescending(g => RunAge(g.Key.Run)).First().Key;
     }
+
+    /// <summary>When each reading run was first loaded (its lowest Fact id). "The newest run" is the run loaded last, never the highest name
+    /// (audit DQ-9, 2026-12-22: by name "thierry-nb" and "test1" beat "recount2" and "area1"). A run not in the list yet is newest. Refreshed hourly.</summary>
+    static Dictionary<string, long> runAge = new(); static DateTime runAt;
+    internal static async Task RunsAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        if (DateTime.UtcNow - runAt < TimeSpan.FromHours(1)) return;
+        runAge = await db.Facts.AsNoTracking().GroupBy(x => x.Run).Select(g => new { g.Key, Id = g.Min(x => x.Id) }).ToDictionaryAsync(x => x.Key, x => x.Id, ct);
+        runAt = DateTime.UtcNow;
+    }
+    internal static long RunAge(string run) => runAge.TryGetValue(run, out var i) ? i : long.MaxValue;
 
     /// <summary>"20000013644-4" -> "20000013644": the AFRI record a later PDF belongs to.</summary>
     internal static string Base(string techId) => Regex.Replace(techId, @"-\d+$", "");
@@ -123,6 +134,7 @@ public static partial class PropertyFacts
     /// best gold first, with every rule above. Test readings in Development only; held reports never; without held-reports.txt, nothing.</summary>
     internal static async Task<List<object>> ReportsAsync(NetTopologySuite.Geometries.Geometry ground, AppDbContext db, IWebHostEnvironment env, ILogger log)
     {
+        await RunsAsync(db);
         var tests = env.IsDevelopment() || CheckedOnly;   // checked results are AI readings (IsTest) too: only the checked ones get through below
         var heldFile = Path.Combine(env.ContentRootPath, "App_Data", "held-reports.txt");
         if (!File.Exists(heldFile)) { log.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return []; }

@@ -257,6 +257,10 @@ public static class Prospect
     {
         1 => (142, 0, 201, 230), 2 => (207, 139, 240, 190), 3 => (0, 127, 140, 230), 4 => (122, 211, 208, 180), _ => (0, 0, 0, 0),
     };
+    /// <summary>The click card's reasons. Only Admins get the weights (audit SEC-9 / PROD-9, 2026-12-22: the method is not for partners);
+    /// everyone else gets each reason with s = 1 (counts for the square) or -1 (against), and the card says "in favour" / "against".</summary>
+    static object[] Plain(IEnumerable<JsonElement> why, bool admin) => admin ? why.Cast<object>().ToArray()
+        : why.Select(w => (object)new { f = w.GetProperty("f").GetString(), c = w.GetProperty("c").GetString(), s = w.GetProperty("w").GetDouble() > 0 ? 1 : -1 }).ToArray();
     static bool IsGeology(JsonElement w) => w.GetProperty("f").GetString() is "Rock" or "Fault" or "Contact";
     static bool IsGeoShow(JsonElement w) => w.GetProperty("f").GetString() is "Rock" or "Fault" or "Contact" or "Showings";
     static readonly System.Collections.Concurrent.ConcurrentDictionary<int, HoldOut> HoldOuts = new();
@@ -429,19 +433,20 @@ public static class Prospect
             h.Response.Headers.CacheControl = "private, max-age=3600";
             return Results.Bytes(await PngAsync(db, run, view is "geo" or "geos" or "gap" ? view : "all"), "image/png");
         }).RequireAuthorization("DataRoom");
-        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, string? view, AppDbContext db, IServiceScopeFactory scopes) =>
+        app.MapGet("/api/geo/prospect/at", async (double lat, double lon, string? view, AppDbContext db, IServiceScopeFactory scopes, System.Security.Claims.ClaimsPrincipal user, Microsoft.AspNetCore.Authorization.IAuthorizationService auth) =>
         {
             if (await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync() is not { } run) return Results.NotFound();
             if (lon < run.West || lon > run.East || lat < run.South || lat > run.North) return Results.NoContent();
+            bool admin = (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(auth, user, "Admin")).Succeeded;
             int col = (int)((lon - run.West) / ((run.East - run.West) / run.Cols)), row = (int)((run.North - lat) / ((run.North - run.South) / run.Rows));
             var cell = await db.ProspectCells.AsNoTracking().FirstOrDefaultAsync(c => c.RunId == run.Id && c.Col == col && c.Row == row);
             if (cell is not null && view is ("geo" or "geos" or "gap"))
             {
                 bool shows = view == "geos";
                 var (score, pct, drill) = await GeoRanksAsync(db, run, shows); int i = row * run.Cols + col;
-                return Results.Json(new { Pct = pct[i], Score = score[i], why = JsonDocument.Parse(cell.Why).RootElement.EnumerateArray().Where(shows ? IsGeoShow : IsGeology).ToArray(), run.Deposits, Check = shows ? HoldOutNow(scopes, run, "geology + showings") + " Showings cluster at known mines, so this mix still leans toward the camps, though far less than all evidence." : GeoCheck(run.Check), run.CellM, geo = !shows, geos = shows, gap = view == "gap" ? Gap(pct[i], drill[i]) : (int?)null, drill = view == "gap" ? drill[i] : null });
+                return Results.Json(new { Pct = pct[i], Score = admin ? score[i] : (double?)null, why = Plain(JsonDocument.Parse(cell.Why).RootElement.EnumerateArray().Where(shows ? IsGeoShow : IsGeology), admin), run.Deposits, Check = shows ? HoldOutNow(scopes, run, "geology + showings") + " Showings cluster at known mines, so this mix still leans toward the camps, though far less than all evidence." : GeoCheck(run.Check), run.CellM, geo = !shows, geos = shows, gap = view == "gap" ? Gap(pct[i], drill[i]) : (int?)null, drill = view == "gap" ? drill[i] : null });
             }
-            return cell is null ? Results.NoContent() : Results.Json(new { cell.Pct, cell.Score, why = JsonDocument.Parse(cell.Why).RootElement, run.Deposits, run.Check, run.CellM });
+            return cell is null ? Results.NoContent() : Results.Json(new { cell.Pct, Score = admin ? cell.Score : (double?)null, why = Plain(JsonDocument.Parse(cell.Why).RootElement.EnumerateArray(), admin), run.Deposits, run.Check, run.CellM });
         }).RequireAuthorization("DataRoom");
     }
 }
