@@ -33,8 +33,15 @@
 .rk-src { font-size:12px; color:var(--muted); } .rk-src li { margin:2px 0; }
 .rk .ob-facts { border-top:0; margin:0; padding:0; } .rk .ob-facts .rep:first-child { border-top:0; }
 @media (max-width:640px) { .rk-pm { grid-template-columns:1fr; } .rk-rep { padding:16px; } }
+.rk-crit { margin-top:22px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 18px; }
+.rk-crit summary { cursor:pointer; font-weight:600; font-size:16px; }
+.rk-crit-t td { font-size:13px; } .rk-crit-t input[type=range] { width:120px; vertical-align:middle; } .rk-crit-t output { display:inline-block; min-width:22px; font-weight:600; }
+.rk-crit-g td { background:#f3f5f7; font-weight:600; font-size:12px; color:var(--muted); }
+.rk-crit-go { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:12px 0; font-size:14px; } .rk-crit-go select { font:inherit; padding:5px; }
+.rk-chip { display:inline-block; min-width:20px; text-align:center; color:#fff; font-weight:700; border-radius:3px; padding:0 4px; }
+.rk-up { color:#1b7a3a; font-size:11px; } .rk-down { color:#9a3a2a; font-size:11px; } .rk .nw { white-space:nowrap; }
 @media print {
-  .top, footer, .rk-ask, .rk-tools, #kgask, .kg-ask { display:none !important; }
+  .top, footer, .rk-ask, .rk-crit, .rk-tools, #kgask, .kg-ask { display:none !important; }
   body { background:#fff; } .rk { max-width:none; padding:0; } .rk-rep { border:0; padding:0; margin:0; }
   .rk-rep h3 { break-after:avoid; } .rk table tr, .rk-head, .rk-pm { break-inside:avoid; }
   #rk-map { height:360px; break-inside:avoid; }

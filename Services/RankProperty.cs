@@ -87,6 +87,7 @@ public static partial class RankProperty
     public static void Map(WebApplication app)
     {
         appEnv = app.Environment;
+        RankCriteria.Map(app);   // How the grade is worked out + find with your own weights (Services/RankCriteria.cs)
         // the switch itself: a form on /map/rank, Admins only
         app.MapPost("/map/rank/access", async (HttpContext h, IWebHostEnvironment env, Microsoft.AspNetCore.Antiforgery.IAntiforgery af) =>
         {
