@@ -87,7 +87,8 @@ public static partial class RankProperty
     public static void Map(WebApplication app)
     {
         appEnv = app.Environment;
-        RankCriteria.Map(app);   // How the grade is worked out + find with your own weights (Services/RankCriteria.cs)
+        RankCriteria.Map(app);
+        Demo.Map(app);   // the public demo on Eby-Otto (Services/Demo.cs)   // How the grade is worked out + find with your own weights (Services/RankCriteria.cs)
         // the switch itself: a form on /map/rank, Admins only
         app.MapPost("/map/rank/access", async (HttpContext h, IWebHostEnvironment env, Microsoft.AspNetCore.Antiforgery.IAntiforgery af) =>
         {
@@ -115,6 +116,17 @@ public static partial class RankProperty
     }
 
     sealed class BadInput(string m) : Exception(m);
+
+    /// <summary>A report for the public (the demo snapshot): read results under the live card's rule (checked only), whatever this PC's setting.
+    /// PropertyFacts.CheckedOnly is a shared switch, so it is set only for the length of the build; a property card asked meanwhile is checked-only too.</summary>
+    static readonly SemaphoreSlim PublicGate = new(1, 1);
+    internal static async Task<object> BuildPublicAsync(string q, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct)
+    {
+        await PublicGate.WaitAsync(ct);
+        var was = PropertyFacts.CheckedOnly;
+        try { PropertyFacts.CheckedOnly = true; return await BuildAsync(q, 1, db, env, log, ct); }
+        finally { PropertyFacts.CheckedOnly = was; PublicGate.Release(); }
+    }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Report)> Cache = new();
 
     static async Task<object> BuildAsync(string q, double radiusKm, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct)

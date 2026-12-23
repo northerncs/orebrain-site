@@ -21,13 +21,16 @@
       .then(function (d) { if (d.error) { out.innerHTML = '<p class="rk-err">' + esc(d.error) + '</p>'; return; } draw(d); })
       .catch(function () { out.innerHTML = '<p class="rk-err">That didn\'t load. Check the connection and try again.</p>'; });
   }
-  form.addEventListener('submit', function (e) { e.preventDefault(); go(true); });
+  // the public demo (/demo, Services/Demo.cs) has no box: #rk-out data-src names a ready-made report to draw
+  if (!form && out && out.dataset.src) fetch(out.dataset.src).then(function (r) { return r.json(); }).then(function (d) { if (d.error) { out.innerHTML = '<p class="rk-err">' + esc(d.error) + '</p>'; return; } draw(d); })
+    .catch(function () { out.innerHTML = '<p class="rk-err">The report did not load. Try again.</p>'; });
+  if (form) form.addEventListener('submit', function (e) { e.preventDefault(); go(true); });
   var u = new URLSearchParams(location.search);
-  if (u.get('q')) { qIn.value = u.get('q'); if (u.get('r')) rIn.value = u.get('r'); go(false); }
+  if (form && u.get('q')) { qIn.value = u.get('q'); if (u.get('r')) rIn.value = u.get('r'); go(false); }
 
   // ---------- drop-a-pin map (#rk-pick): a click or drag writes "lat, lon" into the box; a typed lat/long moves the pin; the circle = the "Around a point" km ----------
   (function () {
-    if (!window.L) return;
+    if (!window.L || !form) return;
     form.insertAdjacentHTML('beforeend', '<p class="rk-pick-hint muted">Or click the map to drop a pin (drag it to move it). The circle is the "Around a point" distance.</p><div id="rk-pick" aria-label="Map: click to drop a pin"></div>');
     var el = document.getElementById('rk-pick');
     // fill the window below the map's top edge (Graham 2026-12-23: "map fill spot"); never under 340 px

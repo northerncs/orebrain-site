@@ -83,7 +83,7 @@ public static class RankCriteria
     }
 
     /// <summary>One place, one row: records of the same metal family within 500 m sit under the best of them (as Grading.Rows). Best first.</summary>
-    static List<(Grading.Spot S, double Sc, int More)> Fold(IEnumerable<(Grading.Spot S, double Sc)> scored)
+    internal static List<(Grading.Spot S, double Sc, int More)> Fold(IEnumerable<(Grading.Spot S, double Sc)> scored)
     {
         var grid = new Dictionary<(string, int, int), List<int>>(); var rows = new List<(Grading.Spot S, double Sc, int More)>();
         foreach (var (s, sc) in scored.OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal))
@@ -99,6 +99,14 @@ public static class RankCriteria
         }
         return rows;
     }
+    /// <summary>A record's overall score with the given weights (as Grading.Places): weighted average of the lines measured for it, out of 100.</summary>
+    internal static double Score(Grading.Book book, Grading.Spot s, double[] wt)
+    {
+        double got = 0, of = 0;
+        for (int i = 0; i < s.V.Length && i < wt.Length; i++) if (s.V[i] >= 0) { got += s.V[i] * wt[i]; of += wt[i]; }
+        return of == 0 ? 0 : got / of * 100;
+    }
+    internal static double KmOf(double lat1, double lon1, double lat2, double lon2) => Km(lat1, lon1, lat2, lon2);
     static double Km(double lat1, double lon1, double lat2, double lon2)
     {
         double dy = (lat2 - lat1) * 111.2, dx = (lon2 - lon1) * 111.32 * Math.Cos((lat1 + lat2) / 2 * Math.PI / 180);

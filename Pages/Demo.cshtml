@@ -1,0 +1,59 @@
+@page "/demo"
+@{
+    // Public demo (2026-12-23, Graham: "a demo area that everyone can see", centred on Kirkland Gold's Eby-Otto; shows what Ore Brain can do and promotes the
+    // claims). No sign-in. Everything here is public data: a ready-made Rank my property report (snapshot, checked results only), the grading lines by name
+    // WITHOUT their weights, and a re-ranking of the Kirkland Lake area with Off / Low / Normal / High per line (Services/Demo.cs). Noindex like the whole site.
+    // Nothing on how it is built (no models, pipeline, code).
+    ViewData["Title"] = "Demo: Eby-Otto, Kirkland Lake – Ore Brain";
+    var isAdmin = User.IsInRole(OreBrain.Data.Seeder.AdminRole);
+}
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
+  <link rel="stylesheet" href="~/assets/ob-demo.css" asp-append-version="true">
+}
+<div class="wrap rk dm">
+  <section class="dm-hero">
+    <p class="dm-kicker">Live demo · public records only</p>
+    <h1>What Ore Brain sees on one property: Eby-Otto, Kirkland Lake</h1>
+    <p>Ore Brain reads Ontario's public exploration records (claims, mineral showings, drill holes, assessment reports and geology) and grades the ground with
+      every line tied to its source. Below is a real report for <b>Kirkland Gold's Eby-Otto property</b> (10 claims and 5 leases just west of the
+      Kirkland Lake camp), then the lines the grade is built from, and a chance to weigh them your own way.</p>
+    <div class="dm-cta">
+      <a class="btn gold" href="https://kirklandgold.com" target="_blank" rel="noopener">Eby-Otto at Kirkland Gold</a>
+      <a class="btn" href="/contact">Ask for a report on your own ground</a>
+      <a class="btn" href="#dm-weigh">Try your own weights</a>
+    </div>
+    <p class="rk-note">A first draft for evaluation only. The grading has not been reviewed by a geologist and is not a qualified person's opinion or advice to buy or sell.</p>
+    @if (isAdmin)
+    {
+      <p class="dm-admin"><b>Admins:</b> the report below is a saved copy, so visitors never wait on the province's claims service.
+        <button class="btn" type="button" id="dm-refresh">Make it again from today's records</button> <span id="dm-refresh-note"></span></p>
+    }
+  </section>
+
+  <h2 class="dm-h">1. The report</h2>
+  <div id="rk-out" data-src="/api/demo/report" aria-live="polite"><p class="rk-wait">Loading the report…</p></div>
+
+  <h2 class="dm-h">2. What the grade is built from</h2>
+  <p class="muted">Every graded mineral record in Ontario (about 8,800) is scored on these lines. Each line gives the record 0 to 100% by the levels shown; the grade is a weighted mix of
+    the lines that could be measured for it.</p>
+  <div id="dm-lines"></div>
+
+  <h2 class="dm-h" id="dm-weigh">3. Weigh it your way</h2>
+  <p class="muted">Turn each line down or up and see how the best places in the Kirkland Lake area (about 45 by 45 km round Eby-Otto) change. Records on or next to Eby-Otto are marked.</p>
+  <div id="dm-pick"></div>
+  <div id="dm-found" aria-live="polite"></div>
+
+  <section class="dm-end">
+    <h2>Want this for your own ground?</h2>
+    <p>Ore Brain makes the same report for any claims or any point in Ontario, and shows your properties on a 3D map with every public record behind them.</p>
+    <a class="btn gold" href="/contact">Contact us</a> <a class="btn" href="https://kirklandgold.com" target="_blank" rel="noopener">Kirkland Gold</a>
+  </section>
+</div>
+@section Scripts {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-facts.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-rank.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-demo.js" asp-append-version="true"></script>
+}
