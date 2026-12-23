@@ -13,7 +13,7 @@
     .cs h1 { margin:18px 0 4px; } .cs-note { color:var(--muted); font-size:14px; margin:0 0 12px; }
     .cs-form { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px 14px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px; }
     .cs-form label { display:flex; flex-direction:column; font-size:13px; font-weight:600; gap:3px; } .cs-form input, .cs-form select, .cs-form textarea { font-weight:400; width:100%; box-sizing:border-box; }
-    .cs-two { display:flex; gap:6px; } .cs-go { display:flex; gap:8px; align-items:end; } .cs-quick { grid-column:1/-1; font-size:13px; } .cs-quick a { margin-right:12px; }
+    .cs-two { display:flex; gap:6px; } .cs-two > * { flex:1 1 0; min-width:0; } .cs-wide { grid-column:span 2; } .cs-go { display:flex; gap:8px; align-items:end; } .cs-quick { grid-column:1/-1; font-size:13px; } .cs-quick a { margin-right:12px; }
     .cs-head { display:flex; justify-content:space-between; align-items:baseline; margin:16px 0 6px; gap:12px; flex-wrap:wrap; }
     table.cs-t { width:100%; font-size:13px; } .cs-t .id { white-space:nowrap; font-family:Consolas,monospace; } .cs-t .sm { color:var(--muted); font-size:12px; }
     .cs-t th a { color:inherit; } .cs-due { color:var(--red); font-weight:600; }
@@ -41,7 +41,7 @@
       <select name="Kind"><option value="">Any</option>@foreach (var x in OreBrain.Pages.Claims.ClaimSearchModel.Kinds) { <option value="@x" selected="@(x == Model.Kind)">@(char.ToUpper(x[0]) + x[1..])</option> }</select></label>
     <label>Status (claims)
       <select name="Status"><option value="">Any</option>@foreach (var x in Model.Statuses) { <option selected="@(x == Model.Status)">@x</option> }</select></label>
-    <label>Due between <span class="cs-two"><input name="DueFrom" type="date" value="@D(Model.DueFrom)"><input name="DueTo" type="date" value="@D(Model.DueTo)"></span></label>
+    <label class="cs-wide">Due between <span class="cs-two"><input name="DueFrom" type="date" value="@D(Model.DueFrom)"><input name="DueTo" type="date" value="@D(Model.DueTo)"></span></label>
     <label>Near a spot <input name="Near" value="@Model.Near" placeholder="UTM: 563921 5326784 17, or lat, long"></label>
     <label>Within (km) <input name="Km" type="number" min="0.1" max="50" step="0.1" value="@(Model.Km?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="1"></label>
     <label>Recorded (years) <span class="cs-two"><input name="IssuedFrom" type="number" min="1850" max="2100" value="@Model.IssuedFrom" placeholder="from"><input name="IssuedTo" type="number" min="1850" max="2100" value="@Model.IssuedTo" placeholder="to"></span></label>
