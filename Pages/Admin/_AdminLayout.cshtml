@@ -17,6 +17,7 @@
         "/admin/activity" => "activity",
         var x when x.StartsWith("/admin/sets") => "sets",
         "/admin/layers" => "layers",
+        "/admin/clientsites" => "clientsites",
         "/admin/grading" => "grading",
         _ => "",
     };
@@ -37,6 +38,7 @@
 
     <p class="adm-group">Clients</p>
     <a href="/Admin/Sets" aria-current="@Cur("sets")"><i class="fa fa-map-marker" aria-hidden="true"></i> Highlight sets</a>
+    <a href="/Admin/ClientSites" aria-current="@Cur("clientsites")"><i class="fa fa-link" aria-hidden="true"></i> Client sites</a>
     <a href="/Admin/Layers" aria-current="@Cur("layers")"><i class="fa fa-globe" aria-hidden="true"></i> Public map layers</a>
     <a href="/Admin/Grading" aria-current="@Cur("grading")"><i class="fa fa-list-ol" aria-hidden="true"></i> Grading table</a>
 

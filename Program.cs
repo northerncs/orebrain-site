@@ -189,6 +189,7 @@ app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) && ctx.Request.Headers.
 app.UseHttpsRedirection();
 app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/geo"), a => a.UseResponseCompression());
 app.UseStaticFiles();
+app.Use(OreBrain.Services.ClientSites.Middleware);   // a client's own domain: "/" shows its set's profile page (Admin › Client sites)
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -206,6 +207,7 @@ OreBrain.Services.SavedViews.MapSavedViews(app);         // /api/saved-views
 OreBrain.Services.PartnerTracking.Map(app);              // /t/o, /t/c (email opens and clicks), POST /api/track (kg-track.js)
 OreBrain.Services.UserRequests.MapUserRequests(app);     // POST /api/requests: the "? Ask" panel
 OreBrain.Services.HighlightSets.Map(app);                // POST /set/switch, GET /set-docs/{id} (walled off per set)
+OreBrain.Services.ClientSites.Map(app);                  // /m/{set} short link, /properties/{set}/{property}/3d (profile pages: Pages/Properties)
 OreBrain.Services.ReportPdfs.Map(app);                   // /api/report-pdfs/{file}: where the province's report PDFs are, for the pop-up viewer
 OreBrain.Services.PublicGeo.Map(app);                    // /api/geo/{bedrock|faults|mdi}, /api/geo/sources (public OGS layers for /map)
 OreBrain.Services.ShowingCard.Map(app);                  // /api/geo/mdi/{id}: the bigger card for one mine or showing (/map and /map/3d)

@@ -1,0 +1,117 @@
+@page "/properties/{slug}/{prop}"
+@inject OreBrain.Data.AppDbContext Db
+@inject IConfiguration Cfg
+@inject IWebHostEnvironment Env
+@using System.Text.Json
+@using Microsoft.EntityFrameworkCore
+@using OreBrain.Services
+@{
+    // One property's profile page (2026-12-23, Services/ClientSites.cs): what it is, where, its claim numbers and the hand-checked
+    // published results on or next to its ground (Data/Seed/known-results.json, each with report + page). No AI readings, no holders'
+    // names beyond the operator, no client documents. Same who-sees-it rule as the set page. "Open in 3D" needs a sign-in.
+    var slug = (RouteData.Values["slug"] as string ?? "").ToLowerInvariant();
+    var want = (RouteData.Values["prop"] as string ?? "").ToLowerInvariant();
+    var (set, published) = await ClientSites.OpenSetAsync(HttpContext, Db, slug);
+    var p = set is null ? null : (await Db.HighlightProperties.AsNoTracking().Include(x => x.Claims)
+        .Where(x => x.SetId == set.Id && !x.IsNeighbour).ToListAsync()).FirstOrDefault(x => ClientSites.Slug(x.Name) == want);
+    if (set is null || p is null)
+    {
+        if (User.Identity?.IsAuthenticated != true && await Db.HighlightSets.AnyAsync(s => s.Slug == slug))
+        { Response.Redirect("/Account/Login?ReturnUrl=" + Uri.EscapeDataString(Request.Path)); return; }
+        Response.StatusCode = 404; ViewData["Title"] = "Not found – Ore Brain";
+        <section class="wrap" style="padding:48px 0"><h2>Page not found</h2></section>
+        return;
+    }
+    var known = p.Outline is { IsEmpty: false } o ? await KnownResults.ForAsync(o, Env) : [];
+    var rows = known.Select(k => JsonSerializer.SerializeToElement(k)).ToList();
+    var onGround = rows.Where(r => r.GetProperty("km").GetDouble() == 0).ToList();
+    var nextDoor = rows.Where(r => r.GetProperty("km").GetDouble() > 0).ToList();
+    var claims = p.Claims.OrderBy(c => c.Kind).ThenBy(c => c.Number).ToList();
+    var shortName = p.Name.Split(" (")[0];
+    var canonical = ClientSites.CanonicalBase(Cfg) + "/properties/" + set.Slug + "/" + ClientSites.Slug(p.Name);
+    var facts = string.Join(", ", new[] { p.Commodity, p.Area }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    var desc = $"{shortName}, {(p.Operator is null ? "" : p.Operator + ", ")}{(facts.Length > 0 ? facts + ", " : "")}Ontario: {claims.Count} claim, lease or patent numbers"
+               + (onGround.Count > 0 ? $" and {onGround.Count} published result{(onGround.Count == 1 ? "" : "s")} with report and page" : "") + ".";
+    ViewData["Title"] = shortName + (p.Area is null ? "" : " – " + p.Area) + " – " + set.Name + " – Ore Brain";
+    string Rec(string id) => "https://www.geologyontario.mines.gov.on.ca/assessment/" + Uri.EscapeDataString(id);
+    var ld = new Dictionary<string, object?>
+    {
+        ["@context"] = "https://schema.org", ["@type"] = "Place", ["name"] = shortName, ["description"] = desc, ["url"] = canonical,
+        ["address"] = new Dictionary<string, object?> { ["@type"] = "PostalAddress", ["addressRegion"] = "ON", ["addressCountry"] = "CA" },
+    };
+    if (p.Lat is { } lat && p.Lon is { } lon) ld["geo"] = new Dictionary<string, object?> { ["@type"] = "GeoCoordinates", ["latitude"] = Math.Round(lat, 4), ["longitude"] = Math.Round(lon, 4) };
+}
+@section Head {
+  <link rel="canonical" href="@canonical">
+  <meta name="description" content="@desc">
+  <meta property="og:title" content="@shortName – @set.Name">
+  <meta property="og:description" content="@desc">
+  <meta property="og:url" content="@canonical">
+  <script type="application/ld+json">@Html.Raw(JsonSerializer.Serialize(ld).Replace("</", "<\\/"))</script>
+  <style>
+    .cp-hero { background:linear-gradient(160deg, var(--dark), #1f3344); color:#fff; padding:44px 0 40px; }
+    .cp-hero h1 { font-size:38px; margin:0 0 8px; } .cp-hero p { color:#d5e0e8; max-width:760px; margin:0 0 16px; font-size:17px; }
+    .cp-hero a.crumb { color:#cbd7e0; font-size:14px; }
+    .cp-tag { display:inline-block; background:var(--gold); color:#16232f; border-radius:3px; padding:1px 8px; font-size:12px; font-weight:700; margin:10px 0; }
+    .cp-body { padding:28px 0 48px; max-width:900px; } .cp-body h2 { font-size:22px; margin:28px 0 8px; }
+    .cp-facts { display:grid; grid-template-columns:max-content 1fr; gap:6px 18px; margin:0; } .cp-facts dt { color:var(--muted); }
+    .cp-res li { margin:0 0 10px; } .cp-res .src { color:var(--muted); font-size:13px; }
+    .cp-claims { columns:4 10em; font-size:14px; color:#3b4a57; }
+    .cp-foot { color:var(--muted); font-size:13px; margin-top:36px; }
+  </style>
+}
+<section class="cp-hero">
+  <div class="wrap">
+    <a class="crumb" href="/properties/@set.Slug">‹ @set.Name</a>
+    <h1>@shortName</h1>
+    <p>@(p.Blurb ?? string.Join(" · ", new[] { p.Operator, p.Commodity, p.Area, p.Stage }.Where(x => !string.IsNullOrWhiteSpace(x))))</p>
+    @if (!p.Confirmed) { <div><span class="cp-tag">DEMO – draft, still to check against filings</span></div> }
+    <a class="btn gold" href="/properties/@set.Slug/@ClientSites.Slug(p.Name)/3d"><i class="fa fa-cube" aria-hidden="true"></i> Open in 3D</a>
+    @if (User.Identity?.IsAuthenticated != true) { <span style="color:#cbd7e0;margin-left:8px;font-size:14px">sign-in needed</span> }
+  </div>
+</section>
+<section class="wrap cp-body">
+  <dl class="cp-facts">
+    @if (p.Operator is not null) { <dt>Operator</dt><dd>@p.Operator@(p.Ticker is null ? "" : " (" + p.Ticker + ")")</dd> }
+    @if (p.Commodity is not null) { <dt>Commodity</dt><dd>@p.Commodity</dd> }
+    @if (p.Area is not null) { <dt>Area</dt><dd>@p.Area, Ontario</dd> }
+    @if (p.Stage is not null) { <dt>Stage</dt><dd>@p.Stage</dd> }
+    @if (p.Lat is { } la && p.Lon is { } lo) { <dt>Centre</dt><dd>@la.ToString("0.000")° N, @Math.Abs(lo).ToString("0.000")° W</dd> }
+  </dl>
+
+  <h2>Published results on this ground</h2>
+  @if (onGround.Count == 0) { <p class="muted">None hand-checked yet.</p> }
+  else
+  {
+    <ul class="cp-res">
+    @foreach (var r in onGround)
+    {
+      <li><b>@r.GetProperty("what").GetString()</b> – @r.GetProperty("place").GetString()<br>
+        <span class="src">Source: <a href="@Rec(r.GetProperty("report").GetString()!)" rel="nofollow noopener" target="_blank">assessment report @r.GetProperty("report").GetString()</a>, page @r.GetProperty("page").GetInt32().
+        @(r.TryGetProperty("note", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "")</span></li>
+    }
+    </ul>
+  }
+  @if (nextDoor.Count > 0)
+  {
+    <h2>Next door (within @KnownResults.NearKm km, not this ground)</h2>
+    <ul class="cp-res">
+    @foreach (var r in nextDoor)
+    {
+      <li>@r.GetProperty("what").GetString() – @r.GetProperty("place").GetString(), @r.GetProperty("km").GetDouble() km away<br>
+        <span class="src">Source: <a href="@Rec(r.GetProperty("report").GetString()!)" rel="nofollow noopener" target="_blank">assessment report @r.GetProperty("report").GetString()</a>, page @r.GetProperty("page").GetInt32().</span></li>
+    }
+    </ul>
+  }
+  <p class="muted" style="font-size:13px">Figures are as printed in the province's assessment files. Not an NI 43-101 estimate; historic figures are not current resources.</p>
+
+  @if (claims.Count > 0)
+  {
+    <h2>Claim, lease and patent numbers (@claims.Count)</h2>
+    <div class="cp-claims">@foreach (var c in claims) { <div>@(c.Kind == "claim" ? "" : c.Kind + " ")@c.Number</div> }</div>
+    <p class="muted" style="font-size:13px">From Ontario's Mining Lands Administration System (MLAS). Check the live register before relying on them.</p>
+  }
+
+  <p class="cp-foot">Powered by <a href="https://orebrain.ca">Ore Brain</a> – every public exploration record in Ontario, on one map.
+    @if (!published) { <br><span>Only signed-in logins that may open this set can see this page.</span> }</p>
+</section>

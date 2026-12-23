@@ -34,6 +34,8 @@ public static class HighlightSets
         if (h.Items.TryGetValue(ItemKey, out var c)) return c as HighlightSet;
         var allowed = await AllowedAsync(h, db);
         var want = h.Request.Cookies[Cookie];
+        // on a client's own domain (Admin › Client sites) that client's set is held on, whatever the switch says
+        if (await ClientSites.SlugForHostAsync(h, db) is { } hostSlug && allowed.Any(s => s.Slug == hostSlug)) want = hostSlug;
         var set = allowed.FirstOrDefault(s => s.Slug == want) ?? allowed.FirstOrDefault(s => s.IsDefault) ?? allowed.FirstOrDefault();
         h.Items[ItemKey] = set;
         return set;

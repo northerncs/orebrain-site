@@ -1,0 +1,63 @@
+@page "/properties/{slug}"
+@inject OreBrain.Data.AppDbContext Db
+@inject IConfiguration Cfg
+@using Microsoft.EntityFrameworkCore
+@using OreBrain.Services
+@{
+    // A highlight set's profile page ("Promote your property", 2026-12-23; Services/ClientSites.cs): the set's own properties (never
+    // neighbours), each linking to its own page. Public only when Admin › Client sites marks the set Published; else only logins that
+    // may open the set. Canonical address = orebrain.ca, also when shown on a client's own domain. The site is still noindex.
+    var slug = (RouteData.Values["slug"] as string ?? "").ToLowerInvariant();
+    var (set, published) = await ClientSites.OpenSetAsync(HttpContext, Db, slug);
+    if (set is null)
+    {
+        if (User.Identity?.IsAuthenticated != true && await Db.HighlightSets.AnyAsync(s => s.Slug == slug))
+        { Response.Redirect("/Account/Login?ReturnUrl=" + Uri.EscapeDataString(Request.Path)); return; }
+        Response.StatusCode = 404; ViewData["Title"] = "Not found – Ore Brain";
+        <section class="wrap" style="padding:48px 0"><h2>Page not found</h2></section>
+        return;
+    }
+    var props = await Db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id && !p.IsNeighbour)
+        .OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToListAsync();
+    var canonical = ClientSites.CanonicalBase(Cfg) + "/properties/" + set.Slug;
+    var desc = $"{set.Name}: {props.Count} exploration propert{(props.Count == 1 ? "y" : "ies")} in Ontario"
+               + (props.Count > 0 ? " - " + string.Join(", ", props.Select(p => p.Name.Split(" (")[0])) : "")
+               + ". Public records, claims and results with sources, on Ore Brain.";
+    ViewData["Title"] = set.Name + " – Ontario exploration properties – Ore Brain";
+}
+@section Head {
+  <link rel="canonical" href="@canonical">
+  <meta name="description" content="@desc">
+  <meta property="og:title" content="@set.Name – Ontario exploration properties">
+  <meta property="og:description" content="@desc">
+  <meta property="og:url" content="@canonical">
+  <style>
+    .cp-hero { background:linear-gradient(160deg, var(--dark), #1f3344); color:#fff; padding:56px 0 48px; }
+    .cp-hero h1 { font-size:42px; margin:0 0 10px; } .cp-hero p { color:#d5e0e8; max-width:760px; margin:0; font-size:18px; }
+    .cp-tag { display:inline-block; background:var(--gold); color:#16232f; border-radius:3px; padding:1px 8px; font-size:12px; font-weight:700; margin-bottom:12px; }
+    .cp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; padding:36px 0 56px; }
+    .cp-card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 20px; text-decoration:none; color:inherit; display:block; }
+    .cp-card:hover { border-color:var(--gold); } .cp-card h2 { font-size:20px; margin:0 0 6px; } .cp-card p { margin:0; color:var(--muted); }
+    .cp-foot { color:var(--muted); font-size:13px; padding-bottom:40px; }
+  </style>
+}
+<section class="cp-hero">
+  <div class="wrap">
+    @if (!set.Confirmed) { <span class="cp-tag">DEMO – draft list, not checked with the company</span> }
+    <h1>@set.Name</h1>
+    <p>@(set.Blurb ?? $"{props.Count} exploration propert{(props.Count == 1 ? "y" : "ies")} in Ontario, with the public record for each: claims, past work and published results, every figure linked to its report page.")</p>
+  </div>
+</section>
+<section class="wrap">
+  <div class="cp-grid">
+  @foreach (var p in props)
+  {
+    <a class="cp-card" href="/properties/@set.Slug/@ClientSites.Slug(p.Name)">
+      <h2>@p.Name</h2>
+      <p>@string.Join(" · ", new[] { p.Commodity, p.Area, p.Stage }.Where(x => !string.IsNullOrWhiteSpace(x)))</p>
+    </a>
+  }
+  </div>
+  <p class="cp-foot">Powered by <a href="https://orebrain.ca">Ore Brain</a> – every public exploration record in Ontario, on one map.
+    @if (!published) { <br><span>Only signed-in logins that may open this set can see this page.</span> }</p>
+</section>
