@@ -25,6 +25,38 @@
   var u = new URLSearchParams(location.search);
   if (u.get('q')) { qIn.value = u.get('q'); if (u.get('r')) rIn.value = u.get('r'); go(false); }
 
+  // ---------- drop-a-pin map (#rk-pick): a click or drag writes "lat, lon" into the box; a typed lat/long moves the pin; the circle = the "Around a point" km ----------
+  (function () {
+    if (!window.L) return;
+    form.insertAdjacentHTML('beforeend', '<p class="rk-pick-hint muted">Or click the map to drop a pin (drag it to move it). The circle is the "Around a point" distance.</p><div id="rk-pick" aria-label="Map: click to drop a pin"></div>');
+    var el = document.getElementById('rk-pick');
+    var pick = L.map(el, { scrollWheelZoom: true }).setView([48.6, -82.5], 6);
+    var street = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(pick);
+    var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri' });
+    L.control.layers({ 'Map': street, 'Satellite': sat }, null, { position: 'topright' }).addTo(pick);
+    var pin = null, ring = null;
+    function km() { return (parseFloat(rIn.value) || 1) * 1000; }
+    function put(lat, lon, fromBox) {
+      var ll = L.latLng(lat, lon);
+      if (!pin) {
+        pin = L.marker(ll, { draggable: true }).addTo(pick);
+        pin.on('drag', function () { ring.setLatLng(pin.getLatLng()); });
+        pin.on('dragend', function () { var p = pin.getLatLng(); put(p.lat, p.lng); });
+        ring = L.circle(ll, { radius: km(), color: '#d9a441', weight: 2, fillOpacity: .1, interactive: false }).addTo(pick);
+      } else { pin.setLatLng(ll); ring.setLatLng(ll); }
+      if (!fromBox) qIn.value = lat.toFixed(5) + ', ' + lon.toFixed(5);
+    }
+    function fromBox(fit) {
+      var m = qIn.value.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/); if (!m) return;
+      var lat = +m[1], lon = +m[2]; if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || lat < 40) return; // claim numbers are not points
+      put(lat, lon, true); if (fit) pick.fitBounds(ring.getBounds().pad(1.5));
+    }
+    pick.on('click', function (e) { put(e.latlng.lat, e.latlng.lng); if (pick.getZoom() < 12) pick.setView(e.latlng, 13); });
+    rIn.addEventListener('change', function () { if (ring) ring.setRadius(km()); });
+    qIn.addEventListener('change', function () { fromBox(true); });
+    fromBox(true);
+  })();
+
   function holdersOf(pieces) {
     var by = {};
     pieces.forEach(function (p) {

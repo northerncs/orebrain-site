@@ -19,6 +19,8 @@
 .rk-pm { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:8px 0; font-size:14px; }
 .rk-pm ul { margin:4px 0 0; padding-left:18px; } .rk-pm h4 { margin:0; font-size:14px; }
 .rk-plus h4 { color:#1b7a3a; } .rk-minus h4 { color:#9a3a2a; }
+#rk-pick { height:340px; border:1px solid var(--line); border-radius:6px; margin:4px 0 0; cursor:crosshair; }
+.rk-pick-hint { margin:10px 0 0 !important; font-size:13px !important; }
 #rk-map { height:420px; border:1px solid var(--line); border-radius:6px; margin:10px 0; }
 .rk table { width:100%; border-collapse:collapse; font-size:13px; } .rk td, .rk th { text-align:left; padding:5px 6px; border-top:1px solid #e8ebee; vertical-align:top; }
 .rk th { font-weight:600; color:var(--muted); font-size:12px; border-top:0; }
