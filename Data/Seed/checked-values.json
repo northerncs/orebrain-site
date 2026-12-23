@@ -416,5 +416,11 @@
   {"report": "20000023468", "page": 120, "name": "24YDX037A / YDX069816", "was": "368.000", "note": "Checked by eye 2026-12-22: log prints 368.000 ppm Au, 123.5-124.2 m, in a narrow basaltic komatiite band; Figure 10 labels the hole 152.57 g/t over 1.45 m (p. 164). Certificate not checked."},
   {"report": "20000023731", "page": 429, "name": "NS-21-03 / 419540", "was": "93300", "note": "Checked by eye 2026-12-22: 99.50-99.94 m, Au ppb Final 93300 (93.3 g/t); the 2021 columns on the same row print 5050 ppb and 21.000 ppm, so the sheet disagrees with itself; certificate A21-09805 not checked."},
   {"report": "20000023487", "page": 227, "name": "MCC22-09 F464613", "was": "59.3", "note": "Checked by eye 2026-12-22: 393-394.5 m, >10.0 by the first method and 59.3 g/t by gravimetric finish."},
-  {"report": "20000023972", "page": 71, "name": "GA24-07 YDX041084", "was": "30.100", "note": "Checked by eye 2026-12-22: log, 139.7-140.0 m, 30.100 ppm Au; also 30.1 by Au-GRA22 on the certificate (p. 333)."}
+  {"report": "20000023972", "page": 71, "name": "GA24-07 YDX041084", "was": "30.100", "note": "Checked by eye 2026-12-22: log, 139.7-140.0 m, 30.100 ppm Au; also 30.1 by Au-GRA22 on the certificate (p. 333)."},
+  {"report": "20000023192", "page": 56, "name": "SLA-25-003 F677264", "was": "18.20", "note": "Checked by eye 2026-12-23: Table 5-3, 64.60-65.30 m; the best interval runs 10-18 g/t samples from 63.80 to 76.45 m."},
+  {"report": "20000023487", "page": 48, "name": "F463875 (MCC22-04)", "was": "35.6", "note": "Checked by eye 2026-12-23: 145.5-147 m; neighbours 2.45, 13.4 and 14.5 g/t over 142.5-148.5 m (certificate TM22276450)."},
+  {"report": "20000023972", "page": 99, "name": "GA24-11 YDX042229", "was": "24.900", "note": "Checked by eye 2026-12-23: log, 161.7-162.0 m; also 17.150 at 158-159 m and 7.420 at 160.8-161.7 m."},
+  {"report": "20000023468", "page": 142, "name": "24YDX040A YDX070593", "was": "17.750", "note": "Checked by eye 2026-12-23: log, 123.8-124.3 m; then 6.48, 6.05, 5.20, 2.21, 7.28 g/t to 128 m."},
+  {"report": "20000023286", "page": 11, "name": "TM-21-94", "was": "59.90", "note": "Checked by eye 2026-12-23: Table 1 (Phase 1), 16.00-17.50 m, inside 3.00 g/t over 45 m and 1.75 over 82.5 m; quoted in the 2024 report from the company's own 2021 drilling."},
+  {"report": "20000022775", "page": 81, "name": "MQD-22-072", "was": "1.76", "note": "Checked by eye 2026-12-23: Table 6, 514.00-575.00 m (61.00 m), inside 1.03 g/t over 152 m from 464 m."}
 ]
