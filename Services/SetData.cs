@@ -22,6 +22,7 @@ public static partial class SetData
         ("gridlines", "Grid and cut lines", "Surveys"),
         ("survey", "Survey lines, readings, anomalies, conductors", "Surveys"),
         ("picture", "Survey picture (gridded image: .zip with the image + its bounds)", "Surveys"),
+        ("readings", "Survey readings (CSV of points with a value, gridded into a picture here; can be merged)", "Surveys"),
         ("holes", "Drill holes (.zip of collars, surveys, assays CSV)", "Drilling"),
         ("planned", "Planned holes (.zip of collars CSV, or points)", "Drilling"),
         ("samples", "Samples with results (rock, soil, channel)", "Minerals"),
@@ -107,6 +108,7 @@ public static partial class SetData
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         if (ext == ".zip" && kind is "holes" or "planned" && HasCsv(path, "collar")) return ReadHoles(path, zone);
         if (ext == ".zip" && kind == "picture") return ReadPicture(path, zone);
+        if (kind == "readings") return ReadReadingsPicture(path, fileName, zone);   // gridded here (Services/SetDataGrid.cs, stage C)
         var raw = new List<(Geometry, string?, string?)>(); string fmt; int? fileZone = null; string? crs = null;
         switch (ext)
         {
@@ -352,9 +354,9 @@ public static partial class SetData
         var env2 = new Envelope(); foreach (var f in read.Features) env2.ExpandToInclude(f.Shape.EnvelopeInternal);
         var d = new SetDataset
         {
-            SetId = setId, Kind = Kinds.Any(k => k.Key == kind) ? kind : "shapes", Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(safe) : name.Trim(),
+            SetId = setId, Kind = kind == "readings" ? "picture" : Kinds.Any(k => k.Key == kind) ? kind : "shapes", Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(safe) : name.Trim(),
             Label = string.IsNullOrWhiteSpace(label) ? null : label.Trim(), Audience = audience == "admin" ? "admin" : "set",
-            Colour = HighlightSets.CleanColour(colour) ?? "#ffffff", Source = string.IsNullOrWhiteSpace(source) ? null : source.Trim(), ReadNote = read.Note,
+            Colour = HighlightSets.CleanColour(colour) ?? "#ffffff", Source = string.IsNullOrWhiteSpace(source) ? null : Trunc(source.Trim(), 400), ReadNote = Trunc(read.Note, 400),
             Count = read.Features.Count, W = env2.MinX, S = env2.MinY, E = env2.MaxX, N = env2.MaxY, CreatedBy = by,
         };
         d.Features = read.Features.Select(f => new SetFeature { Shape = f.Shape, Name = f.Name, Props = f.Props }).ToList();

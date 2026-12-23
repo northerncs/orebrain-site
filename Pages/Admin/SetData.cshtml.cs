@@ -16,6 +16,7 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
     public HighlightSet? Set { get; private set; }
     public List<SetDataset> Rows { get; private set; } = [];
     public int Zone { get; private set; } = 17;
+    public List<SetDataset> Mergeable { get; private set; } = [];
 
     async Task<bool> LoadAsync(int id)
     {
@@ -25,6 +26,7 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
         // the zone the set's own ground is in, as the form's default
         var o = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == id && !p.IsNeighbour && p.Outline != null).Select(p => p.Outline!.InteriorPoint).FirstOrDefaultAsync();
         if (o is not null) Zone = Utm.ZoneOf(o.X);
+        Mergeable = await SetData.MergeableAsync(db, id);
         return true;
     }
 
@@ -40,6 +42,19 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
             Flash = $"Loaded \"{d.Name}{(d.Label is null ? "" : " " + d.Label)}\": {d.ReadNote}.";
         }
         catch (InvalidDataException ex) { Flash = "Not loaded: " + ex.Message; }
+        return RedirectToPage(new { id });
+    }
+
+    /// <summary>Merge two or more readings surveys into a new picture beside them (stage C): each levelled to the first, then gridded together.</summary>
+    public async Task<IActionResult> OnPostMergeAsync(int id, int[] ids, string? name, string? label, CancellationToken ct)
+    {
+        if (!await LoadAsync(id)) return NotFound();
+        try
+        {
+            var d = await SetData.MergeAsync(db, env, id, ids, name, label, User.Identity?.Name, ct);
+            Flash = $"Merged into \"{d.Name} {d.Label}\" ({(d.Audience == "admin" ? "Admins only, like a source" : "this set's logins")}): {d.ReadNote}.";
+        }
+        catch (InvalidDataException ex) { Flash = "Not merged: " + ex.Message; }
         return RedirectToPage(new { id });
     }
 

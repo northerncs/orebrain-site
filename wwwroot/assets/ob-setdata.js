@@ -123,6 +123,7 @@
               var r = f.geometry.coordinates[0], w = Math.min(r[0][0], r[2][0]), e = Math.max(r[0][0], r[2][0]), so = Math.min(r[0][1], r[2][1]), no = Math.max(r[0][1], r[2][1]);
               L.imageOverlay('/api/setdata/' + d.id + '/image', [[so, w], [no, e]], { pane: 'setpic', opacity: .75, interactive: false }).addTo(g);
             });
+            var kel = document.getElementById('sdk' + d.id); if (kel && fc.features[0]) kel.innerHTML = picKey(fc.features[0].properties.p);
             return;
           }
           var holes = d.kind === 'holes' || d.kind === 'planned';
@@ -164,7 +165,7 @@
       });
       var what = { holes: 'holes', planned: 'planned holes', samples: 'samples', showings: 'showings', picture: 'picture', points: 'points' }[d.kind] || 'shapes';
       return { id: 'sd' + d.id, label: esc(title(d)), layer: g, on: d.kind === 'gridlines', menu: MENU[d.kind] || 'other',
-        key: '<div><i class="sw" style="background:' + d.colour + '"></i>' + d.count.toLocaleString() + ' ' + what + '</div>' + (d.kind === 'samples' || d.kind === 'holes' ? '<small>Coloured by gold:</small>' + bandKey() : '') +
+        key: '<div><i class="sw" style="background:' + d.colour + '"></i>' + d.count.toLocaleString() + ' ' + what + '</div>' + (d.kind === 'samples' || d.kind === 'holes' ? '<small>Coloured by gold:</small>' + bandKey() : '') + (d.kind === 'picture' ? '<span id="sdk' + d.id + '"></span>' : '') +
           (d.source ? '<small>' + esc(d.source) + '</small>' : '') };
     });
     // one group per rail menu that has data (Map/Index.cshtml concats .groups; the old single group stays for pages that don't)
@@ -187,10 +188,14 @@
       host.querySelectorAll('[data-sd]').forEach(function (box) {
         var id = box.getAttribute('data-sd');
         function sync() {
+          var kk = host.querySelector('[data-sdk="' + id + '"]'); if (kk) kk.style.display = box.checked ? '' : 'none';
           if (groups[id]) { groups[id].visible = box.checked; ob3.draw(); return; }
           if (!box.checked) return;
           groups[id] = new THREE.Group(); ob3.world.add(groups[id]);
-          get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)'; ob3.draw(); });
+          get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
+            if (el && fc.kind === 'picture' && fc.features[0] && !host.querySelector('[data-sdk="' + id + '"]')) {   // the colour key under the tick, not in it
+              var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.style.margin = '0 0 8px 24px'; kd.innerHTML = picKey(fc.features[0].properties.p);
+              el.parentNode.insertAdjacentElement('afterend', kd); } ob3.draw(); });
         }
         box.addEventListener('change', sync); sync();
       });
@@ -274,6 +279,15 @@
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     var pm = new THREE.Points(geo, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: false }));
     pm.renderOrder = 9; grp.add(pm); return shown;
+  }
+  // ---- a gridded survey's colour key (stage C: readings and merges carry a legend of values at ranks, and the method, levelling included)
+  function picKey(p) {
+    if (!p || !p.legend) return '';
+    function fv(v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (+v.toPrecision(3)).toString(); }
+    var u = p.unit ? ' ' + esc(p.unit) : '', L = p.legend;
+    return '<div style="height:8px;margin:4px 0 1px;border-radius:2px;background:linear-gradient(90deg,' + L.map(function (x) { return x.colour + ' ' + (x.p * 100) + '%'; }).join(',') + ')"></div>' +
+      '<small style="display:flex;justify-content:space-between"><span>' + fv(L[1].value) + '</span><span>' + fv(L[3].value) + '</span><span>' + fv(L[5].value) + u + '</span></small>' +
+      '<small>5%, middle and 95% of the gridded area' + (p.merge ? '. <b>Merged</b>: ' : ': ') + esc(p.method || '') + '</small>';
   }
   // ---- 3D survey picture: the image draped on the ground (a 64 x 64 grid of ground heights + 1.5 m)
   function picture3d(fc, grp, ob3) {

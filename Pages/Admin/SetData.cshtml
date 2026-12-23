@@ -48,10 +48,26 @@
   }
   else { <p class="muted">Nothing loaded yet.</p> }
 
+  <h3 id="merge">Merge surveys</h3>
+  @if (Model.Mergeable.Count < 2) { <p class="muted">Load two or more surveys as <i>Survey readings</i> (e.g. drone magnetics 2021 and 2022) to merge them.</p> }
+  else
+  {
+    <p class="muted" style="max-width:820px">Grids the picked surveys together into a new picture beside them, so each can be shown on its own, merged, or both.
+      Surveys from different years read at different base levels: each is shifted to the <b>first picked</b> by the median difference where both cover the same 25 m squares; the shift is written on the merge.
+      The merge is "Admins only" if any survey in it is.</p>
+    <form method="post" asp-page-handler="Merge" style="display:grid;gap:8px;max-width:700px">
+      @foreach (var d in Model.Mergeable) { <label><input type="checkbox" name="ids" value="@d.Id"> @d.Name @d.Label <small class="muted">(@d.ReadNote?.Split(';')[0])</small></label> }
+      <label>Name <input name="name" maxlength="160" placeholder="e.g. Drone magnetics" style="width:100%"></label>
+      <label>Label <input name="label" maxlength="60" placeholder="e.g. 2021 + 2022 (left empty: made from the labels)" style="width:100%"></label>
+      <div><button class="btn gold sm" type="submit">Merge</button></div>
+    </form>
+  }
+
   <h3>Load a file</h3>
   <form method="post" asp-page-handler="Upload" enctype="multipart/form-data" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;max-width:900px">
     <label style="grid-column:1/-1"><b>File</b> <span class="muted">GeoJSON, KML / KMZ, a zipped shapefile (.zip holding .shp, .dbf, .prj), ASCII DXF, or CSV with x/y (or lon/lat) columns and an optional line column (a points CSV keeps its other columns, e.g. au_ppb).
       <b>Drill holes:</b> a .zip of CSVs named *collar* (hole, x, y, elev, length, azimuth, dip, year, company), *survey* (hole, depth, azimuth, dip), *assay* (hole, from, to, then element/value/unit, or a column per element such as au_ppb), *interval* (hole, from, to, code, description).
+      <b>Survey readings:</b> a CSV (or a .zip with one) of easting, northing (or lon, lat) and a value column (value, total_field_nt, tmi ...; else the last number column): gridded into a coloured picture here, and kept so it can be merged.
       <b>Survey picture:</b> a .zip with one .png/.jpg/.webp (north up, longitude / latitude) and a .json {"bounds": [west, south, east, north]}.</span><br>
       <input type="file" name="file" required accept=".geojson,.json,.kml,.kmz,.zip,.dxf,.csv,.txt"></label>
     <label><b>Kind</b><br><select name="kind">@foreach (var (k, t, m) in SetData.Kinds) { <option value="@k">@t – @m</option> }</select></label>
