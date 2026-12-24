@@ -1,0 +1,37 @@
+@page "/map/ranks"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@{
+    // Every property in Ontario, ranked (FIRST DRAFT, 2026-12-24, Graham: "a chart of every piece of property and rankings").
+    // Data: Services/AllReports.cs (/api/ranks, reports made ahead). Drawing: wwwroot/assets/ob-ranks.js. Same gate as Rank my property.
+    ViewData["Title"] = "Every property, ranked – Ore Brain";
+    var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    var isAdmin = User.IsInRole(OreBrain.Data.Seeder.AdminRole);
+    var allowed = OreBrain.Services.RankProperty.Allowed(User, env);
+}
+@section Head {
+  <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
+  <link rel="stylesheet" href="~/assets/ob-ranks.css" asp-append-version="true">
+}
+<div class="wrap rks">
+  <h1>Every property in Ontario, ranked <span class="rk-draft">FIRST DRAFT</span></h1>
+  @if (!allowed)
+  {
+    <p>This is still a first draft and is open to Ore Brain's own team only for now.</p>
+  }
+  else
+  {
+    <p class="muted">Each company's ground (touching claims, blocks within about 500 m joined), and each private holder's block (never named), with the same report as
+      <a href="/map/rank">Rank my property</a>. Ground over about 24 km across is cut into ~20 km parts named by where they sit; its top row shows the best part. Two letters:
+      <b>what's been found</b> (best graded mineral record on or within 1 km) and <b>what the geology offers</b> (rock, faults and contacts alone).</p>
+    @if (isAdmin)
+    {
+      <div id="rks-admin" class="rks-admin" data-admin="1"></div>
+    }
+    <div id="rks-out" aria-live="polite"><p class="rk-wait">Loading the list…</p></div>
+  }
+</div>
+@section Scripts {
+  @if (allowed) {
+  <script src="~/assets/ob-ranks.js" asp-append-version="true"></script>
+  }
+}

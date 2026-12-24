@@ -176,7 +176,7 @@ function obClaims(map, o) {
     var head = '<b><span class="ob-who-sw" style="background:' + h.colour + '"></span>' + esc(h.type === 'private' ? 'Private holder' : h.name) + '</b>' +
       '<p style="margin:4px 0">This group: ' + num(e.layer.feature.properties.ha) + ' ha.<br>' + facts(h) + '</p>' +
       (h.type === 'private' ? '' : '<p style="margin:4px 0"><button type="button" class="btn sm" data-who-a="only" data-h="' + i + '">Show only this holder</button>' + (h.box ? ' <button type="button" class="btn sm" data-who-a="all" data-h="' + i + '">All its ground</button>' : '') + '</p>');
-    var spot = !window.obRankOK ? '' : '<p style="margin:8px 0 0"><a href="/map/rank?q=' + e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
+    var spot = !window.obRankOK ? '' : '<p style="margin:8px 0 0"><a href="/map/rank?lat=' + e.latlng.lat.toFixed(5) + '&lon=' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
     var pop = L.popup({ maxWidth: 330 }); pop._obLayer = e.layer;
     pop.setLatLng(e.latlng).setContent(body('<small>Asking the province which claim this is…</small>')).openOn(map);
     function body(mid) { return '<div class="ob-pop">' + head + '<h4 style="margin:10px 0 4px;font-size:13px">At this spot</h4>' + mid + spot + o.cite('holders') + '</div>'; }

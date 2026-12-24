@@ -65,7 +65,7 @@
             '<td>' + esc(r.township || '') + '<div class="rk-note">' + esc(r.district || '') + '</div></td>' +
             '<td class="nw"><span class="rk-chip rk-g' + r.grade + '">' + r.grade + '</span> ' + r.score + '<div class="rk-note">potential ' + r.potential + ', practical ' + r.practical + '</div></td>' +
             '<td>' + esc(LAND[r.land] || r.land || '') + '</td>' +
-            '<td class="nw"><a href="/map/rank?q=' + r.lat + ',' + r.lon + '&r=1">Rank 1 km round it</a><br><a href="/map?at=' + r.lat + ',' + r.lon + '">Map</a></td></tr>';
+            '<td class="nw"><a href="/map/rank?lat=' + r.lat + '&lon=' + r.lon + '&r=1">Rank 1 km round it</a><br><a href="/map?at=' + r.lat + ',' + r.lon + '">Map</a></td></tr>';
         });
         out.innerHTML = h + '</tbody></table>';
       })

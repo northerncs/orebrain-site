@@ -1,0 +1,32 @@
+/* Every property in Ontario, ranked (Pages/Map/Ranks.cshtml, ob-ranks.js) */
+.rks h1 { margin-bottom:4px; }
+.rks-admin { background:#fff8e6; border:1px solid #e8d49a; border-radius:6px; padding:8px 12px; margin:10px 0; line-height:1.7; }
+.rks-sum { margin:10px 0 6px; }
+.rks-strip { display:flex; align-items:center; gap:4px; margin:4px 0; flex-wrap:wrap; }
+.rks-strip-l { width:170px; font-size:13px; color:#4b5563; }
+.rks-bar { position:relative; width:120px; height:26px; border:1px solid #d1d5db; background:#f8fafc; border-radius:4px; text-align:left; padding:0 6px; font-size:12px; cursor:pointer; overflow:hidden; }
+.rks-bar i { position:absolute; left:0; top:0; bottom:0; opacity:.28; }
+.rks-bar b { position:relative; } .rks-bar.on { outline:2px solid #111827; }
+.rks-f { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0 8px; }
+.rks-f input[type=search] { min-width:260px; padding:5px 8px; } .rks-f input[type=number] { width:80px; } .rks-f select { padding:5px; }
+.rks-tw { overflow-x:auto; }
+.rks-t { border-collapse:collapse; width:100%; font-size:13px; }
+.rks-t th { text-align:left; border-bottom:2px solid #d1d5db; white-space:nowrap; position:sticky; top:0; background:#fff; }
+.rks-t th button { background:none; border:0; font:inherit; font-weight:600; cursor:pointer; padding:4px 2px; }
+.rks-t td { border-bottom:1px solid #eef0f3; padding:4px 6px; vertical-align:top; }
+.rks-t .num { text-align:right; }
+.rks-t tr:hover td { background:#fafbfc; }
+.rks-l { white-space:nowrap; } .rks-rec { font-size:11px; color:#6b7280; white-space:normal; max-width:190px; }
+.rks-geo { background-image:repeating-linear-gradient(45deg, rgba(255,255,255,.22) 0 3px, transparent 3px 6px); }
+.rks-none { color:#9aa3ad; }
+.rks-priv { color:#4b5563; }
+.rks-whole td { background:#fbf8ef; }
+.rks-tag { color:#8a6d1a; }
+.rks-parts { background:none; border:1px solid #c9b26a; border-radius:4px; cursor:pointer; font-size:12px; padding:1px 6px; }
+.rks-err { color:#9a3a2a; text-decoration:underline dotted; cursor:help; }
+.rks-grid { display:inline-grid; gap:2px; margin:6px 0 2px; }
+.rks-cell { display:flex; text-decoration:none; } .rks-cell span { display:inline-block; width:18px; height:22px; line-height:22px; text-align:center; color:#fff; font-size:11px; font-weight:700; }
+.rks-cell:hover { outline:2px solid #111827; } .rks-empty { width:36px; height:22px; background:#f3f4f6; }
+.rks-gnote { font-size:11px; color:#6b7280; margin:0; }
+.rks-whole { background:#fbf8ef; border:1px solid #eadfb8; border-radius:6px; padding:8px 12px; margin:10px 0; }
+.rks-note { font-size:12px; margin-top:14px; }
