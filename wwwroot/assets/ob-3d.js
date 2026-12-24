@@ -872,7 +872,10 @@
     function setDepth(m) {
       m = Math.max(0, Math.min(+dz.max, Math.round(m / 10) * 10)); depth.m = m; dz.value = m;
       var on = m > 0, gm = ground.material;
-      sheet.visible = on; sheet.position.y = -m; cross.visible = on; sheet.material.opacity = $('ob3-fade').checked ? .92 : .55;
+      // (2026-12-24, Graham: "Not sure the repeat of the ground is the best idea of the depth slider": no copy of the ground picture any more.
+      // As kirklandgold.com: the set's 3D models answer the depth (a depth slice follows it, shells are outlined where they meet it, ob-setdata.js)
+      // and the holes are marked where they cross it.)
+      sheet.visible = false; cross.visible = on; if (window.obSetDataDepth) obSetDataDepth(m);
       $('ob3-cdep').hidden = !on; $('ob3-cdepv').textContent = m + ' m';
       groundLook();
       depth.pos = []; depth.hole = [];
@@ -881,12 +884,13 @@
         depth.pos.push(seg[j] + (seg[j + 3] - seg[j]) * t, seg[j + 1] - m, seg[j + 2] + (seg[j + 5] - seg[j + 2]) * t); depth.hole.push(segHole[j / 6]);
       }
       crossG.setAttribute('position', new THREE.Float32BufferAttribute(depth.pos, 3)); crossG.computeBoundingSphere();
-      $('ob3-dlab').innerHTML = on ? m + ' m<small>' + depth.hole.length.toLocaleString() + (depth.hole.length === 1 ? ' hole reaches' : ' holes reach') + ' it</small>' : '<small>Drag down to look below the ground</small>';
+      $('ob3-dlab').innerHTML = on ? m + ' m deep<small>' + depth.hole.length.toLocaleString() + (depth.hole.length === 1 ? ' public hole reaches' : ' public holes reach') + ' it</small>' : '<small>Drag down to look below the ground</small>';
       draw();
     }
     function depthStep(n) { stopPlay(); setDepth(depth.m + n * +dz.step); }
     function stopPlay() { if (depth.play) { clearInterval(depth.play); depth.play = 0; $('ob3-dplay').textContent = '▶'; } }
     dz.oninput = function () { stopPlay(); setDepth(+dz.value); };
+    $('ob3-fade').parentNode.style.display = 'none';   // (Fade below dimmed the ground-picture sheet, which is gone: 2026-12-24)
     $('ob3-fade').onchange = function () { setDepth(depth.m); }; $('ob3-dclear').onclick = function () { stopPlay(); setDepth(0); };
     $('ob3-dplay').onclick = function () {
       if (depth.play) { stopPlay(); return; }
@@ -1029,7 +1033,7 @@
       var x = out.getContext('2d'); x.fillStyle = '#1b2430'; x.fillRect(0, 0, w, h); x.drawImage(canvas, 0, 0);
       var g = Math.round(96 * k); try { x.drawImage(gz, Math.round(12 * k), h - g - Math.round(12 * k), g, g); } catch (e) { }
       x.fillStyle = '#fff'; x.fillRect(0, h, w, foot);
-      var what = [NAME]; if (depth.m) what.push(depth.m + ' m below the ground (surface picture moved down)'); if (cut.ab) what.push('section ' + Math.round(cut.L) + ' m long, ' + Math.round(cut.half * 2) + ' m wide');
+      var what = [NAME]; if (depth.m) what.push(depth.m + ' m below the ground'); if (cut.ab) what.push('section ' + Math.round(cut.L) + ' m long, ' + Math.round(cut.half * 2) + ' m wide');
       what.push('heights ×' + VEX); what.push(new Date().toISOString().slice(0, 10));
       x.fillStyle = '#16232f'; x.font = '600 ' + Math.round(14 * k) + 'px system-ui,sans-serif'; x.fillText('Ore Brain 3D – ' + what.join(' · '), Math.round(12 * k), h + Math.round(21 * k));
       x.fillStyle = '#5b6670'; x.font = Math.round(11 * k) + 'px system-ui,sans-serif';

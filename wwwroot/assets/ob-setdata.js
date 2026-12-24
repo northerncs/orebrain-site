@@ -46,7 +46,7 @@
 
   // ---- richer kinds (2026-12-23, Kirkland Gold sample import; any client's uploads read the same way: Services/SetDataReaders.cs)
   // the rail menu of each kind (Services/SetData.cs Kinds keeps the same list)
-  var MENU = { gridlines: 'surveys', survey: 'surveys', picture: 'surveys', holes: 'drilling', planned: 'drilling', photos: 'drilling', samples: 'minerals', showings: 'minerals',
+  var MENU = { gridlines: 'surveys', survey: 'surveys', picture: 'surveys', model: 'surveys', holes: 'drilling', planned: 'drilling', photos: 'drilling', samples: 'minerals', showings: 'minerals',
     geology: 'geology', targets: 'targets', land: 'land', access: 'access', shapes: 'other', points: 'other' };
   // gold bands, g/t (the same as the property pack's tubes, ob-pack.js)
   var BANDS = [[10, '#7b2cff', '10 g/t and up'], [3, '#ff3b30', '3 – 10 g/t'], [1, '#ff9f1a', '1 – 3 g/t'], [.5, '#ffe14d', '0.5 – 1 g/t'], [.1, '#9fc3d6', '0.1 – 0.5 g/t']];
@@ -267,7 +267,7 @@
   // ---- 3D drill holes: the desurveyed path (stations [depth, east m, north m, down m] from the collar) as a line, gold intervals as tubes coloured by grade
   // (the property pack's look, ob-pack.js), seen through the ground faintly; hole names small at the collar
   function holes3d(fc, grp, ob3) {
-    var pts = [], tubes = [], shown = 0, planned = fc.kind === 'planned';
+    var pts = [], tubes = [], shown = 0, planned = fc.kind === 'planned', runs = [];
     function along(path, dd) {   // position at depth dd, straight between stations
       for (var i = 1; i < path.length; i++) if (dd <= path[i][0] || i === path.length - 1) {
         var a = path[i - 1], b = path[i], t = b[0] > a[0] ? Math.min(1, Math.max(0, (dd - a[0]) / (b[0] - a[0]))) : 0;
@@ -280,10 +280,19 @@
       var q = ob3.xz(c), y0 = ob3.at(q[0], q[1]); if (y0 == null) return; shown++;
       var path = p.path || [[0, 0, 0, 0], [p.length || 30, 0, 0, p.length || 30]];
       function P(o) { return new THREE.Vector3(q[0] + o[0], y0 - o[2], q[1] - o[1]); }
-      for (var i = 1; i < path.length; i++) { var a = P(path[i - 1].slice(1)), b = P(path[i].slice(1)); pts.push(a.x, a.y, a.z, b.x, b.y, b.z); }
+      for (var i = 1; i < path.length; i++) { var a = P(path[i - 1].slice(1)), b = P(path[i].slice(1)); pts.push(a.x, a.y, a.z, b.x, b.y, b.z); runs.push([a, b, y0]); }
       holeGold(p).forEach(function (s) { if (s[2] >= .1 && band(s[2])) tubes.push({ a: P(along(path, s[0])), b: P(along(path, s[1])), c: band(s[2])[1] }); });
       if (fc.features.length <= 200 && f.properties.name) { var sp = txt(String(f.properties.name), false); sp.center.set(-.05, .5); sp.position.set(q[0], y0 + 6, q[1]); grp.add(sp); mine.push(sp); }
     });
+    // where each hole crosses the depth bar's depth (metres below its own collar, as the public holes): a ringed dot
+    var xg = new THREE.BufferGeometry(), xp = new THREE.Points(xg, new THREE.PointsMaterial({ size: 10, sizeAttenuation: false, color: 0x00e5ff, depthTest: false, transparent: true, map: typeof disc === 'function' ? disc() : null, alphaTest: .4 }));
+    xp.renderOrder = 12; xp.visible = false; grp.add(xp);
+    DEPTH.on.push(function () {
+      var d = [], m = DEPTH.m; xp.visible = m > 0; if (!(m > 0)) { ob3.draw(); return; }
+      runs.forEach(function (r) { var y = r[2] - m, a = r[0], b = r[1]; if ((a.y - y) * (b.y - y) > 0 || a.y === b.y) return; var t = (y - a.y) / (b.y - a.y); d.push(a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t); });
+      xg.setAttribute('position', new THREE.Float32BufferAttribute(d, 3)); xg.computeBoundingSphere(); ob3.draw();
+    });
+    DEPTH.on[DEPTH.on.length - 1]();
     var col = new THREE.Color(fc.colour || '#ffffff'), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     var mat = planned ? new THREE.LineDashedMaterial({ color: col, dashSize: 8, gapSize: 6 }) : new THREE.LineBasicMaterial({ color: col });
     var line = new THREE.LineSegments(geo, mat); if (planned) line.computeLineDistances(); grp.add(line);
@@ -367,6 +376,9 @@
     }
     return shown;
   }
+  // ---- the depth bar (ob-3d.js setDepth calls obSetDataDepth(m), 2026-12-24): models and the set's holes answer it; m = metres below the ground
+  var DEPTH = { m: 0, on: [] };
+  window.obSetDataDepth = function (m) { DEPTH.m = +m || 0; DEPTH.on.forEach(function (fn) { try { fn(); } catch (e) { } }); };
   function model3d(fc, grp, ob3) {
     var fs = fc.features.map(function (f) { var p = f.properties.p || {}; var r = f.geometry.coordinates[0];
       return { n: p.slice != null ? 's' + p.slice : p.shell, slice: p.slice, box: [Math.min(r[0][0], r[2][0]), Math.min(r[0][1], r[2][1]), Math.max(r[0][0], r[2][0]), Math.max(r[0][1], r[2][1])],
@@ -376,7 +388,11 @@
     function of(g) { return fs.filter(function (f) { return f.group === g; }).sort(function (a, b) { return (a.level || 0) - (b.level || 0); }); }
     function opts() {
       var g = ui.querySelector('[data-g]').value, list = of(g), sel = ui.querySelector('[data-l]');
-      sel.innerHTML = '<option value="all">All ' + list.length + ' levels</option>' + list.map(function (f, i) { return '<option value="' + f.n + '"' + (i === (list[0] && list[0].slice != null ? list.length - 1 : Math.floor(list.length / 2)) ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('');
+      var sl = list[0] && list[0].slice != null;
+      // (2026-12-24, Graham: "You are missing all the 3d model under the ground"; as kirklandgold.com: the whole bodies at once, weak / medium / strong
+      // nested and seen through each other; depth slices follow the depth bar)
+      sel.innerHTML = (sl ? '<option value="depth" selected>Follow the depth bar</option>' : list.length >= 3 ? '<option value="wms" selected>Weak, medium and strong (3 of ' + list.length + ' levels)</option>' : '') +
+        '<option value="all"' + (!sl && list.length < 3 ? ' selected' : '') + '>All ' + list.length + ' levels</option>' + list.map(function (f) { return '<option value="' + f.n + '">' + esc(f.name) + '</option>'; }).join('');
     }
     function load(f) {
       if (meshes[f.n]) return Promise.resolve(meshes[f.n]);
@@ -409,17 +425,53 @@
       });
     }
     function show() {
-      var g = ui.querySelector('[data-g]').value, l = ui.querySelector('[data-l]').value, want = of(g).filter(function (f) { return l === 'all' || String(f.n) === l; });
+      var g = ui.querySelector('[data-g]').value, l = ui.querySelector('[data-l]').value, list = of(g), want, wms = WMS(list);
+      if (l === 'wms') want = wms.map(function (w) { return w.f; });
+      else if (l === 'depth') { var y = depthY(list); want = [list.reduce(function (b, f) { return Math.abs(f.level - ob3.base - y) < Math.abs(b.level - ob3.base - y) ? f : b; }, list[list.length - 1])]; }
+      else want = list.filter(function (f) { return l === 'all' || String(f.n) === l; });
+      if (!want.length || !want[0]) return;
+      shownNow = want; mode = l;
       Object.keys(meshes).forEach(function (k) { meshes[k].visible = false; });
       var note = ui.querySelector('[data-note]'); note.textContent = 'Loading…';
-      Promise.all(want.map(function (f) { return load(f).then(function (m) { m.visible = true; }); })).then(function () {
+      Promise.all(want.map(function (f) { return load(f).then(function (m) { m.visible = true; var w = l === 'wms' && wms.filter(function (x) { return x.f === f; })[0]; tint(m, f, w); }); })).then(function () {
+        if (shownNow !== want) return; outline();
         var lo = Math.min.apply(null, want.map(function (f) { return f.bottom; })), hi = Math.max.apply(null, want.map(function (f) { return f.top; }));
         var sl = want.filter(function (f) { return f.slice != null; }).length, what = sl ? sl + ' slice' + (sl === 1 ? '' : 's') : want.length + ' shell' + (want.length === 1 ? '' : 's');
         function asl(v) { v = Math.round(v); return v < 0 ? -v + ' m below sea level' : v + ' m above sea level'; }
-        note.textContent = what + (lo === hi ? ' at ' + asl(lo) : ', ' + asl(lo) + ' to ' + asl(hi)) + '. Under the ground: use Ground see-through or the depth bar to look in.';
+        note.textContent = (l === 'wms' ? 'Weak (blue), medium (pink) and strong (yellow): ' + wms.map(function (w) { return esc(w.f.name); }).join(', ') + '. ' : '') + what + (lo === hi ? ' at ' + asl(lo) : ', ' + asl(lo) + ' to ' + asl(hi)) +
+          (l === 'depth' ? '. Drag the depth bar to step through them.' : '. Seen through the ground; the depth bar draws where they meet that depth.');
         ob3.draw();
       }).catch(function (e) { note.textContent = e === 'zone' ? 'This model is in another UTM zone than this view.' : 'The model didn\'t load.'; });
     }
+    var shownNow = null, mode = '', cutG = new THREE.Group(); grp.add(cutG);
+    function WMS(list) {   // three of the levels, as kirklandgold.com's weak / medium / strong shells (for 10 levels: the 2nd, 5th and 8th)
+      if (list.length < 3 || list[0].slice != null) return [];
+      return [[1 / 9, '#3949ab', .3], [4 / 9, '#d81b60', .42], [7 / 9, '#ffb300', .75]].map(function (w) { return { f: list[Math.round((list.length - 1) * w[0])], col: w[1], op: w[2] }; });
+    }
+    function tint(m, f, w) {   // weak / medium / strong: their own colours, more solid inward; otherwise the file's colours
+      if (f.slice != null || !m.children[0].geometry.getAttribute('color')) return;
+      var c = new THREE.Color(w ? w.col : f.col), base = m.userData.base || (m.userData.base = m.children[0].geometry.getAttribute('color').array.slice()), arr = m.children[0].geometry.getAttribute('color'), f0 = new THREE.Color(f.col);
+      for (var i = 0; i < arr.count; i++) { var k = (base[i * 3] + base[i * 3 + 1] + base[i * 3 + 2]) / Math.max(.001, f0.r + f0.g + f0.b); arr.setXYZ(i, c.r * k, c.g * k, c.b * k); }
+      arr.needsUpdate = true; m.children[0].material.opacity = w ? w.op : .6; m.children[1].material.opacity = w ? w.op * .4 : .22;
+      m.userData.line = w ? w.col : f.col;
+    }
+    function depthY(list) {   // the depth bar's depth as a scene height: metres below the ground at the model's middle (0 = the shallowest level)
+      var b = list[0].box, q = ob3.xz([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]), g = ob3.at(q[0], q[1]); if (g == null) g = 0;
+      return DEPTH.m > 0 ? g - DEPTH.m : 1e9;
+    }
+    function outline() {   // where the shown shells meet the depth bar's depth, in each shell's colour (as kirklandgold.com's viewer-cuts)
+      while (cutG.children.length) { var o = cutG.children.pop(); o.geometry.dispose(); o.material.dispose(); }
+      if (!(DEPTH.m > 0) || !shownNow || mode === 'depth') return;
+      var y = depthY(shownNow), pos = [], col = [];
+      shownNow.forEach(function (f) { var m = meshes[f.n]; if (!m || f.slice != null) return; var g = m.children[0].geometry, p = g.getAttribute('position').array, ix = g.index.array, c = new THREE.Color(m.userData.line || f.col).lerp(new THREE.Color('#fff'), .15);
+        function pt(i, j) { var t = (y - p[i * 3 + 1]) / (p[j * 3 + 1] - p[i * 3 + 1]); pos.push(p[i * 3] + (p[j * 3] - p[i * 3]) * t, y, p[i * 3 + 2] + (p[j * 3 + 2] - p[i * 3 + 2]) * t); col.push(c.r, c.g, c.b); }
+        for (var t = 0; t < ix.length; t += 3) { var a = ix[t], b = ix[t + 1], e = ix[t + 2], sa = p[a * 3 + 1] > y, sb = p[b * 3 + 1] > y, se = p[e * 3 + 1] > y;
+          if (sa === sb && sb === se) continue; if (sa !== sb) pt(a, b); if (sb !== se) pt(b, e); if (se !== sa) pt(e, a); } });
+      if (!pos.length) return;
+      var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      var ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false })); ls.renderOrder = 9; cutG.add(ls);
+    }
+    DEPTH.on.push(function () { if (!grp.visible) return; if (mode === 'depth') show(); else outline(); });
     ui.innerHTML = (gnames.length > 1 || gnames[0] ? '<select data-g style="max-width:100%">' + gnames.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select> ' : '<select data-g hidden><option></option></select>') +
       '<select data-l style="max-width:100%"></select><br><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
     var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
