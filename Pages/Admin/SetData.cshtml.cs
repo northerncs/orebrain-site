@@ -100,6 +100,16 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
     }
 
     /// <summary>Merge two or more readings surveys into a new picture beside them (stage C): each levelled to the first, then gridded together.</summary>
+    // more photos into a photos dataset (a big set goes in as several uploads under the size limit; Services/SetDataPhotos.cs)
+    public async Task<IActionResult> OnPostAddPhotosAsync(int id, int ds, IFormFile? file, int zone, CancellationToken ct)
+    {
+        if (!await LoadAsync(id)) return NotFound();
+        if (file is null || file.Length == 0) { Flash = "Pick a file first."; return RedirectToPage(new { id }); }
+        try { var d = await SetData.AddPhotosAsync(db, env, id, ds, file, zone, ct); Flash = $"Added to \"{d.Name}\": {d.ReadNote}."; }
+        catch (InvalidDataException ex) { Flash = "Not added: " + ex.Message; }
+        return RedirectToPage(new { id });
+    }
+
     public async Task<IActionResult> OnPostMergeAsync(int id, int[] ids, string? name, string? label, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();
@@ -132,7 +142,7 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
         db.SetDatasets.Remove(d); await db.SaveChangesAsync();
         if (d.FileName is not null) { var f = Path.Combine(SetData.Folder(env, id), d.FileName); if (System.IO.File.Exists(f)) System.IO.File.Delete(f); }
         var dir = SetData.Folder(env, id);   // a survey picture's image too
-        if (Directory.Exists(dir)) foreach (var img in Directory.GetFiles(dir, $"{d.Id}-image.*").Concat(Directory.GetFiles(dir, $"{d.Id}-shell-*.bin")).Concat(Directory.GetFiles(dir, $"{d.Id}-slice-*"))) System.IO.File.Delete(img);
+        if (Directory.Exists(dir)) foreach (var img in Directory.GetFiles(dir, $"{d.Id}-image.*").Concat(Directory.GetFiles(dir, $"{d.Id}-shell-*.bin")).Concat(Directory.GetFiles(dir, $"{d.Id}-slice-*")).Concat(Directory.GetFiles(dir, $"{d.Id}-photo-*")).Concat(Directory.GetFiles(dir, $"{d.Id}-add-*"))) System.IO.File.Delete(img);
         Flash = $"Deleted \"{d.Name}\" and its file.";
         return RedirectToPage(new { id });
     }

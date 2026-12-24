@@ -31,6 +31,7 @@ public static partial class SetData
         ("targets", "Targets", "Targets"),
         ("land", "Land (claim blocks, boundaries)", "Land"),
         ("access", "Access (trails, roads, pads, camps)", "Access"),
+        ("photos", "Photos and core photos (.zip of pictures + a CSV: file, x, y, caption; hole, from, to for core)", "Drilling"),
         ("model", "3D model (shells: .zip of .obj in UTM, or kirklandgold.com's .bin + index.json)", "Surveys"),
         ("shapes", "Other lines and shapes", "Other"),
         ("points", "Other points and labels", "Other"),
@@ -98,6 +99,17 @@ public static partial class SetData
             return Results.File(f, Path.GetExtension(f).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", _ => "image/webp" });
         }).RequireAuthorization("DataRoom");
 
+        // a photo (s=t thumbnail, else the 1600 px web copy), through the same access check (Services/SetDataPhotos.cs)
+        app.MapGet("/api/setdata/{id:int}/photo/{n:int}", async (int id, int n, string? s, HttpContext h, AppDbContext db, IWebHostEnvironment env) =>
+        {
+            var d = await db.SetDatasets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (d is null || d.Hidden || d.Kind != "photos" || n < 0 || !await HighlightSets.CanSeeDocsAsync(h, db, d.SetId) || (d.Audience != "set" && !IsAdmin(h))) return Results.NotFound();
+            var f = Path.Combine(Folder(env, d.SetId), $"{d.Id}-photo-{n}-{(s == "t" ? "t" : "w")}.jpg");
+            if (!File.Exists(f)) return Results.NotFound();
+            h.Response.Headers.CacheControl = "private, max-age=86400";
+            return Results.File(f, "image/jpeg");
+        }).RequireAuthorization("DataRoom");
+
         // a survey picture's image, through the same access check (never from wwwroot)
         app.MapGet("/api/setdata/{id:int}/image", async (int id, HttpContext h, AppDbContext db, IWebHostEnvironment env) =>
         {
@@ -124,7 +136,7 @@ public static partial class SetData
 
     // ---- reading a file
     public sealed record Read(List<(Geometry Shape, string? Name, string? Props)> Features, string Note, (byte[] Bytes, string Ext)? Image = null)
-    { public List<byte[]>? Shells { get; init; } public List<(byte[] Bytes, string Ext)>? Slices { get; init; } }   // a 3D model's shells (Services/SetDataModels.cs)
+    { public List<byte[]>? Shells { get; init; } public List<(byte[] Bytes, string Ext)>? Slices { get; init; } public List<(byte[] Web, byte[] Thumb)>? Photos { get; init; } }   // a 3D model's shells (Services/SetDataModels.cs)
 
     /// <summary>Reads the file into lon/lat shapes (multi-shapes split into one feature each). zone = the UTM zone to use when the file gives none.</summary>
     public static Read ReadFile(string path, string fileName, int zone, string kind = "shapes")
@@ -133,6 +145,7 @@ public static partial class SetData
         if (ext == ".zip" && kind is "holes" or "planned" && HasCsv(path, "collar")) return ReadHoles(path, zone);
         if (ext == ".zip" && kind is "holes" && !HasShp(path)) throw new InvalidDataException("A drill-hole .zip needs a CSV with \"collar\" in its file name (and surveys / assays / intervals CSVs beside it).");
         if (ext == ".zip" && kind == "picture") return ReadPicture(path, zone);
+        if (kind == "photos") return ext == ".zip" ? ReadPhotos(path, zone) : throw new InvalidDataException("Photos come as a .zip of pictures with a CSV saying where each was taken.");   // Services/SetDataPhotos.cs
         if (ext == ".zip" && kind == "model") return ReadModel(path, zone);   // 3D shells (Services/SetDataModels.cs, stage D)
         if (kind == "readings") return ReadReadingsPicture(path, fileName, zone);   // gridded here (Services/SetDataGrid.cs, stage C)
         var raw = new List<(Geometry, string?, string?)>(); string fmt; int? fileZone = null; string? crs = null;
@@ -393,6 +406,7 @@ public static partial class SetData
         db.SetDatasets.Add(d);
         await db.SaveChangesAsync(ct);
         d.FileName = $"{d.Id}-{safe}";
+        if (read.Photos is { } ph) await WritePhotosAsync(dir, d.Id, ph, 0, ct);   // web copy + thumbnail per photo, served by /api/setdata/{id}/photo/{n}
         if (read.Slices is { } sl) for (int i = 0; i < sl.Count; i++) await File.WriteAllBytesAsync(Path.Combine(dir, $"{d.Id}-slice-{i}{sl[i].Ext}"), sl[i].Bytes, ct);
         if (read.Shells is { } sh) for (int i = 0; i < sh.Count; i++) await File.WriteAllBytesAsync(Path.Combine(dir, $"{d.Id}-shell-{i}.bin"), sh[i], ct);
         if (read.Image is { } im) await File.WriteAllBytesAsync(Path.Combine(dir, $"{d.Id}-image{im.Ext}"), im.Bytes, ct);   // a survey picture, served by /api/setdata/{id}/image

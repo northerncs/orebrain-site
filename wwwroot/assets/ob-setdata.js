@@ -46,7 +46,7 @@
 
   // ---- richer kinds (2026-12-23, Kirkland Gold sample import; any client's uploads read the same way: Services/SetDataReaders.cs)
   // the rail menu of each kind (Services/SetData.cs Kinds keeps the same list)
-  var MENU = { gridlines: 'surveys', survey: 'surveys', picture: 'surveys', holes: 'drilling', planned: 'drilling', samples: 'minerals', showings: 'minerals',
+  var MENU = { gridlines: 'surveys', survey: 'surveys', picture: 'surveys', holes: 'drilling', planned: 'drilling', photos: 'drilling', samples: 'minerals', showings: 'minerals',
     geology: 'geology', targets: 'targets', land: 'land', access: 'access', shapes: 'other', points: 'other' };
   // gold bands, g/t (the same as the property pack's tubes, ob-pack.js)
   var BANDS = [[10, '#7b2cff', '10 g/t and up'], [3, '#ff3b30', '3 – 10 g/t'], [1, '#ff9f1a', '1 – 3 g/t'], [.5, '#ffe14d', '0.5 – 1 g/t'], [.1, '#9fc3d6', '0.1 – 0.5 g/t']];
@@ -72,6 +72,30 @@
   function propsHtml(p, skip) {
     var out = []; for (var k in p) { if ((skip || []).indexOf(k) >= 0 || p[k] == null || typeof p[k] === 'object') continue; out.push('<tr><th>' + esc(k.replace(/_/g, ' ')) + '</th><td>' + esc(p[k]) + '</td></tr>'); if (out.length >= 14) break; }
     return out.length ? '<table class="ob-sd-props">' + out.join('') + '</table>' : '';
+  }
+  // ---- photos (2026-12-23, kind "photos": Services/SetDataPhotos.cs): photos taken at the same spot (~10 m) share one marker; the card shows their thumbnails,
+  // a click opens the 1,600 px copy. Both come through /api/setdata/{id}/photo/{n} (the set's access check).
+  function photoSpots(fc) {
+    var by = {}, out = [];
+    fc.features.forEach(function (f) {
+      if (f.geometry.type !== 'Point') return; var c = f.geometry.coordinates, k = c[0].toFixed(4) + ',' + c[1].toFixed(4);
+      if (!by[k]) out.push(by[k] = { at: c, list: [] }); by[k].list.push(f);
+    });
+    out.forEach(function (s) { s.list.sort(function (a, b) { var p = a.properties.p || {}, q = b.properties.p || {}; return (+p.from || 0) - (+q.from || 0) || String(a.properties.name).localeCompare(b.properties.name); }); });
+    return out;
+  }
+  function photoThumbs(id, list) {
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin:6px 0">' + list.map(function (f) {
+      var p = f.properties.p || {}, src = '/api/setdata/' + id + '/photo/' + p.photo, sub = [p.taken, p.picket].filter(Boolean).join(' · ');
+      return '<a href="' + src + '" target="_blank" rel="noopener" title="' + esc(f.properties.name || '') + '" style="text-decoration:none;color:inherit"><img src="' + src + '?s=t" loading="lazy" alt="' + esc(f.properties.name || 'photo') +
+        '" style="width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#e4e6ea;display:block"><small style="display:block;line-height:1.2;margin-top:2px">' + esc(f.properties.name || '') + (sub ? '<br><span style="color:#7a7f87">' + esc(sub) + '</span>' : '') + '</small></a>';
+    }).join('') + '</div>';
+  }
+  function photoCard(s, d) {
+    var f0 = s.list[0].properties, p0 = f0.p || {}, hole = s.list.every(function (f) { return (f.properties.p || {}).hole === p0.hole; }) ? p0.hole : null;
+    return '<h3>' + esc(hole ? hole + ': ' + s.list.length + ' core photo' + (s.list.length > 1 ? 's' : '') : s.list.length > 1 ? s.list.length + ' photos here' : f0.name || 'Photo') + '</h3><p>' + esc(title(d)) + '</p>' +
+      (hole ? '<p class="fine">At the collar; the metres are along the hole. Click a photo for the large copy.</p>' : '<p class="fine">Click a photo for the large copy.</p>') + photoThumbs(d.id, s.list) +
+      (d.source ? '<p class="fine">Source: ' + esc(d.source) + '</p>' : '') + '<p class="fine">This set\'s own data: shown only to its logins.</p>';
   }
   function holeCard(n, p, d) {
     var g = holeGold(p).sort(function (a, b) { return b[2] - a[2]; }), best = g.slice(0, 6);
@@ -126,6 +150,15 @@
             var kel = document.getElementById('sdk' + d.id); if (kel && fc.features[0]) kel.innerHTML = picKey(fc.features[0].properties.p);
             return;
           }
+          if (d.kind === 'photos') {   // one camera marker per spot, the count beside it when several (photoCard)
+            photoSpots(fc).forEach(function (s) {
+              var n = s.list.length, ic = L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: '<div title="' + n + ' photo' + (n > 1 ? 's' : '') + '" style="width:22px;height:22px;border-radius:50%;background:' + d.colour +
+                ';border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;position:relative"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/></svg>' +
+                  (n > 1 ? '<b style="position:absolute;left:17px;top:-7px;font:700 10px/14px system-ui;background:#fff;color:#222;border-radius:7px;padding:0 4px;box-shadow:0 0 0 1px rgba(0,0,0,.25)">' + n + '</b>' : '') + '</div>' });
+              L.marker([s.at[1], s.at[0]], { icon: ic, pane: 'setdata', keyboard: false }).on('click', function (e) { L.DomEvent.stopPropagation(e); L.popup({ maxWidth: 480 }).setLatLng(e.latlng).setContent(photoCard(s, d)).openOn(map); }).addTo(g);
+            });
+            return;
+          }
           var holes = d.kind === 'holes' || d.kind === 'planned';
           L.geoJSON(fc, {
             pane: 'setdata',
@@ -163,7 +196,7 @@
           setTimeout(tidy, 0);
         }).catch(function () { loaded = false; });
       });
-      var what = { holes: 'holes', planned: 'planned holes', samples: 'samples', showings: 'showings', picture: 'picture', points: 'points' }[d.kind] || 'shapes';
+      var what = { photos: 'photos', holes: 'holes', planned: 'planned holes', samples: 'samples', showings: 'showings', picture: 'picture', points: 'points' }[d.kind] || 'shapes';
       return { id: 'sd' + d.id, label: esc(title(d)), layer: g, on: d.kind === 'gridlines', menu: MENU[d.kind] || 'other',
         key: '<div><i class="sw" style="background:' + d.colour + '"></i>' + d.count.toLocaleString() + ' ' + what + '</div>' + (d.kind === 'samples' || d.kind === 'holes' ? '<small>Coloured by gold:</small>' + bandKey() : '') + (d.kind === 'picture' ? '<span id="sdk' + d.id + '"></span>' : '') +
           (d.source ? '<small>' + esc(d.source) + '</small>' : '') };
@@ -313,7 +346,27 @@
   }
   // ---- 3D model (stage D): shells under the ground, one group and level at a time (a choice under the tick), each fetched when first shown.
   // Shading is worked out here (no lights added to the scene); a faint copy shows where the ground hides it (as ob-pack.js's gold).
-  var LIGHT = new THREE.Vector3(.4, .8, .45).normalize();
+  var LIGHT = window.THREE ? new THREE.Vector3(.4, .8, .45).normalize() : null;   // only the 3D page loads three.js (on /map this line threw)
+  // photos in 3D: a dot per spot in the dataset's colour (no click in 3D), the spots and their thumbnails under the tick
+  function photos3d(fc, grp, ob3) {
+    var spots = photoSpots(fc), pos = [], shown = 0;
+    spots.forEach(function (s) { var q = ob3.xz(s.at), y = ob3.at(q[0], q[1]); if (y == null) return; s.here = true; shown++; pos.push(q[0], y + 3, q[1]); });
+    if (pos.length) {
+      var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      var pm = new THREE.Points(geo, new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, color: new THREE.Color(fc.colour || '#26a69a'), depthTest: false, transparent: true, map: typeof disc === 'function' ? disc() : null, alphaTest: .4 }));
+      pm.renderOrder = 10; grp.add(pm);
+    }
+    var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
+    if (tick && !host.querySelector('[data-sdk="' + fc.id + '"]')) {
+      var ui = document.createElement('div'); ui.className = 'fine'; ui.setAttribute('data-sdk', fc.id); ui.style.margin = '2px 0 8px 12px';
+      ui.innerHTML = spots.filter(function (s) { return s.here; }).map(function (s) {
+        var f0 = s.list[0].properties, p0 = f0.p || {};
+        return '<details><summary>' + esc(p0.hole ? p0.hole + ', ' + s.list.length + ' core photos' : s.list.length > 1 ? s.list.length + ' photos: ' + (f0.name || '') : f0.name || 'Photo') + '</summary>' + photoThumbs(fc.id, s.list) + '</details>';
+      }).join('') + (fc.source ? '<p class="fine">' + esc(fc.source) + '</p>' : '');
+      var row = tick.closest('label') || tick.parentNode; row.insertAdjacentElement('afterend', ui);
+    }
+    return shown;
+  }
   function model3d(fc, grp, ob3) {
     var fs = fc.features.map(function (f) { var p = f.properties.p || {}; var r = f.geometry.coordinates[0];
       return { n: p.slice != null ? 's' + p.slice : p.shell, slice: p.slice, box: [Math.min(r[0][0], r[2][0]), Math.min(r[0][1], r[2][1]), Math.max(r[0][0], r[2][0]), Math.max(r[0][1], r[2][1])],
@@ -382,6 +435,7 @@
     if (fc.kind === 'samples') return samples3d(fc, grp, ob3);
     if (fc.kind === 'picture') return picture3d(fc, grp, ob3);
     if (fc.kind === 'model') return model3d(fc, grp, ob3);
+    if (fc.kind === 'photos') return photos3d(fc, grp, ob3);
     var pts = [], dash = [], step = 10, shown = 0, col = new THREE.Color(fc.colour || '#ffffff'), st = stations(fc);   // (st.top: names in one row along the grid's top, as /map)
     function lay(line, out) {   // ground heights every ~10 m, smoothed (moving average over 9 samples), 3 m up; gaps where the ground ends
       var run = [];

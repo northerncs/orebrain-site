@@ -38,6 +38,13 @@
               <label><input type="checkbox" name="hidden" value="true" checked="@d.Hidden"> Hidden (kept, not shown)</label>
               <button class="btn sm" type="submit">Save</button>
             </form>
+            @if (d.Kind == "photos")
+            {
+              <form method="post" asp-page-handler="AddPhotos" enctype="multipart/form-data" style="display:grid;gap:6px;margin-top:6px">
+                <input type="hidden" name="ds" value="@d.Id"><label>Add more photos (.zip + CSV, same columns) <input type="file" name="file" accept=".zip" required></label>
+                <label>UTM zone (if x / y are UTM) <input type="number" name="zone" value="17" min="15" max="18" style="width:5em"></label>
+                <button class="btn sm" type="submit">Add photos</button></form>
+            }
             <form method="post" asp-page-handler="Delete" onsubmit="return confirm('Delete &quot;@d.Name&quot; and its file? This cannot be undone.')" style="margin-top:6px">
               <input type="hidden" name="ds" value="@d.Id"><button class="btn sm" type="submit">Delete</button></form>
           </details></td>

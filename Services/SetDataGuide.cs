@@ -69,6 +69,14 @@ public static partial class SetData
             new("bounds", "bounds_ll = [[south, west], [north, east]]", true, "in the .json: [west, south, east, north] in longitude / latitude"),
             new("title, unit, legend", "", false, "optional in the .json: shown with the picture"),
         ], "A picture in UTM has to be warped to longitude / latitude first (any GIS: export as EPSG:4326)."),
+        ["photos"] = new("A .zip of pictures (.jpg, .png ...) and one CSV saying where each was taken. Up to 1,500 photos and 60 MB an upload; add more to the same dataset later.",
+        [
+            new("file", "filename, photo, image, picture", true, "the picture's file name in the zip"),
+            new("x, y", "easting, northing (or lon / lat, longitude / latitude)", true, "where it was taken, UTM NAD83 or longitude / latitude; a core photo goes at its hole's collar"),
+            new("caption", "name, title, description, label", false, "shown under the photo"),
+            new("taken", "date", false, "when it was taken"),
+            new("hole, from, to", "hole_id; from_m, to_m", false, "for core photos: the hole and the metres the boxes cover"),
+        ], "Pictures are made smaller here (1,600 px) and their GPS and camera tags are dropped. Other columns are kept and shown with the photo."),
         ["model"] = new("A .zip of .obj shells (vertices in UTM easting, northing, elevation above sea level; one shell per file), and/or depth-slice pictures.",
         [
             new("index.json shells", "[{\"file\", \"name\", \"colour\", \"group\", \"level\"}]", false, "names, colours and groups for the .obj files (the level picker works per group)"),
@@ -165,6 +173,19 @@ public static partial class SetData
                 var (s0, w0) = Utm.To(e0 - 300, n0 - 300, zone); var (s1, w1) = Utm.To(e0 + 300, n0 + 300, zone);
                 var j = new JsonObject { ["bounds"] = new JsonArray(Math.Round(w0, 6), Math.Round(s0, 6), Math.Round(w1, 6), Math.Round(s1, 6)), ["title"] = "EXAMPLE picture, made up" };
                 return (Zip(("example.png", EncodePngRgba(W, H, px)), ("bounds.json", Utf8(j.ToJsonString()))), "example-picture.zip", "application/zip");
+            }
+            case "photos":
+            {
+                Bitmap(out var a, 200, 133, (x, y) => ((byte)(90 + x / 3), (byte)(110 + y / 2), (byte)150));
+                Bitmap(out var b, 200, 133, (x, y) => ((byte)(60 + (x / 25 % 2) * 120), (byte)(60 + (x / 25 % 2) * 100), (byte)70));
+                string csv = $"file,x,y,caption,taken,hole,from,to\nexample-outcrop.png,{e0 - 120},{n0 + 80},EXAMPLE outcrop photo,2024-07-14,,,\nexample-core.png,{e0 + 60},{n0 - 40},EXAMPLE core boxes 1-4,2024-08-02,EX-24-001,12.0,30.5\n";
+                return (Zip(("photos.csv", Utf8(csv)), ("example-outcrop.png", a), ("example-core.png", b)), "example-photos.zip", "application/zip");
+                static void Bitmap(out byte[] png, int w, int h, Func<int, int, (byte, byte, byte)> f)
+                {
+                    var px = new byte[w * h * 4];
+                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var (r, g, bl) = f(x, y); int k = (y * w + x) * 4; px[k] = r; px[k + 1] = g; px[k + 2] = bl; px[k + 3] = 255; }
+                    png = EncodePngRgba(w, h, px);
+                }
             }
             case "model":
             {
