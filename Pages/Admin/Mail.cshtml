@@ -1,0 +1,40 @@
+@page
+@model OreBrain.Pages.Admin.MailModel
+@{
+    // Admin › Mail (2026-12-24, Graham): the mail password as a database setting (Services/MailSettings.cs, encrypted), plus a test send.
+    ViewData["Title"] = "Mail – Admin – Ore Brain";
+}
+<section class="wrap admin">
+  <h2>Mail <small class="muted">how the site sends email</small></h2>
+  <p class="muted">Used for the free-report emails, lead notices and contact-form notices. Sent through Mailgun (sending domain mg.orebrain.ca).</p>
+  @if (Model.Note is not null) { <p class="@(Model.Ok ? "ok" : "err")" style="padding:8px 12px;border-radius:6px;background:@(Model.Ok ? "#eef7ee" : "#fdecea")">@Model.Note</p> }
+
+  <table class="grid" style="max-width:640px">
+    <tr><th>Mail server</th><td>@(string.IsNullOrEmpty(Model.Host) ? "not set" : $"{Model.Host} (port {Model.Port})")</td></tr>
+    <tr><th>Login</th><td>@(string.IsNullOrEmpty(Model.Login) ? "not set" : Model.Login)</td></tr>
+    <tr><th>From</th><td>@Model.From</td></tr>
+    <tr><th>Notices go to</th><td>@Model.To</td></tr>
+    <tr><th>Password</th><td>
+      @if (OreBrain.Services.MailSettings.Unreadable) { <b style="color:var(--red)">Stored, but this machine can't read it</b> <span class="muted">(set on another machine: enter it again here)</span> }
+      else if (OreBrain.Services.MailSettings.Password is not null) { <b>Set</b> <span class="muted">@OreBrain.Services.MailSettings.SetUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") @(OreBrain.Services.MailSettings.SetBy is { } b ? "by " + b : "")</span> }
+      else if (Model.FromConfig) { <b>Set on the server</b> <span class="muted">(environment variable Smtp__Password)</span> }
+      else { <b style="color:var(--red)">Not set</b> <span class="muted">– no email goes out until it is.</span> }
+    </td></tr>
+    <tr><th>Sending</th><td>@(Model.Ready ? "Ready" : "Off")</td></tr>
+  </table>
+  <p class="muted" style="font-size:13px">Server, login and addresses are in appsettings.json. The password is kept here, encrypted with this machine's own key, so a copy of the database can't be read elsewhere: enter it once on each machine.</p>
+
+  <form method="post" asp-page-handler="Save" style="margin-top:18px;max-width:640px" autocomplete="off">
+    <h3 style="margin:0 0 6px">Mailgun SMTP password</h3>
+    <p class="muted" style="margin:0 0 8px">From Mailgun › Sending › Domain settings › mg.orebrain.ca › SMTP Credentials (the login above). Mailgun shows a new password only once.</p>
+    <input type="password" name="password" autocomplete="new-password" style="font:inherit;padding:8px 10px;width:100%;max-width:420px" aria-label="SMTP password">
+    <div style="margin-top:8px"><button class="btn gold" type="submit">Save password</button>
+      @if (OreBrain.Services.MailSettings.Password is not null || OreBrain.Services.MailSettings.Unreadable) { <button class="btn" type="submit" name="clear" value="1" onclick="return confirm('Remove the stored mail password? Emails stop until a new one is saved.')">Remove it</button> }</div>
+  </form>
+
+  <form method="post" asp-page-handler="Test" style="margin-top:22px;max-width:640px">
+    <h3 style="margin:0 0 6px">Send a test email</h3>
+    <input type="email" name="to" value="@Model.To" required style="font:inherit;padding:8px 10px;width:100%;max-width:420px" aria-label="Send the test to">
+    <div style="margin-top:8px"><button class="btn" type="submit" @(Model.Ready ? "" : "disabled")>Send test</button></div>
+  </form>
+</section>

@@ -12,6 +12,8 @@
         "/admin/people" => "people",
         "/admin/requests" => "requests",
         "/admin/enquiries" => "enquiries",
+        "/admin/leads" => "leads",
+        "/admin/mail" => "mail",
         "/admin/site" => "site",
         "/admin/security" => "security",
         "/admin/activity" => "activity",
@@ -36,6 +38,7 @@
     <a href="/Admin/People" aria-current="@Cur("people")"><i class="fa fa-users" aria-hidden="true"></i> People</a>
     <a href="/Admin/Requests" aria-current="@Cur("requests")"><i class="fa fa-question-circle-o" aria-hidden="true"></i> Requests @if (c.NewRequests > 0) { <span class="adm-b" title="new questions and feature requests">@Badge(c.NewRequests)</span> }</a>
     <a href="/Admin/Leads" aria-current="@Cur("leads")"><i class="fa fa-user-plus" aria-hidden="true"></i> Leads</a>
+    <a href="/Admin/Mail" aria-current="@Cur("mail")"><i class="fa fa-paper-plane-o" aria-hidden="true"></i> Mail</a>
     <a href="/Admin/Enquiries" aria-current="@Cur("enquiries")"><i class="fa fa-envelope-o" aria-hidden="true"></i> Enquiries @if (c.Enquiries > 0) { <span class="adm-b" title="contact-form messages not yet handled">@Badge(c.Enquiries)</span> }</a>
 
     <p class="adm-group">Clients</p>

@@ -120,6 +120,7 @@ builder.Services.AddRazorPages(o =>
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);   // used only for /api/geo (public layers, no secrets in them)
 var app = builder.Build();
 OreBrain.Services.PartnerTracking.UseProtector(app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>());
+OreBrain.Services.MailSettings.Init(app.Services);   // the mail password: a database setting, Admin › Mail (encrypted)
 
 Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "App_Data"));
 await Seeder.RunAsync(app.Services, app.Environment, cfg);

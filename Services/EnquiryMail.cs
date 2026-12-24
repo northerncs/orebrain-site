@@ -7,15 +7,18 @@ namespace OreBrain.Services;
 /// <summary>
 /// Emails the owners when the contact form saves an enquiry. Settings in the "Smtp" section:
 /// Host, Port (587), User, Password, From, To (info@orebrain.ca), EnableSsl (true).
-/// The password never goes in appsettings.json (it is published): use user-secrets on this PC and
-/// appsettings.Production.json on the server. With no Host set, nothing is sent – the enquiry is still saved and
+/// The password never goes in appsettings.json (it is published): it is a database setting, typed in on Admin › Mail and kept
+/// encrypted (<see cref="MailSettings"/>); Smtp:Password from configuration (an environment variable) is used only when none is stored. With no Host set, nothing is sent – the enquiry is still saved and
 /// listed under Admin → Enquiries, which stays the record either way.
 /// </summary>
 public class EnquiryMail(IConfiguration cfg, ILogger<EnquiryMail> log, IWebHostEnvironment env)
 {
     /// <summary>Sends only once the host, sender and password are all set (the password comes from user-secrets / the server).</summary>
-    public bool Configured => !string.IsNullOrWhiteSpace(cfg["Smtp:Host"]) && !string.IsNullOrWhiteSpace(cfg["Smtp:Password"])
+    public bool Configured => !string.IsNullOrWhiteSpace(cfg["Smtp:Host"]) && !string.IsNullOrWhiteSpace(Password)
                               && !string.IsNullOrWhiteSpace(cfg["Smtp:User"]);
+
+    /// <summary>Admin › Mail's stored password first, then configuration.</summary>
+    string? Password => MailSettings.Password ?? cfg["Smtp:Password"];
 
     /// <summary>Why the last <see cref="SendTextAsync"/> didn't send: "not set up" or the mail server's error message (never the
     /// password). Partner applications write it into their mail log so Admin can see what went wrong.</summary>
@@ -43,7 +46,7 @@ public class EnquiryMail(IConfiguration cfg, ILogger<EnquiryMail> log, IWebHostE
             foreach (var a in list) msg.To.Add(a);
             if (html is not null) msg.AlternateViews.Add(HtmlView(html, pictures));
             using var smtp = new SmtpClient(s["Host"], s.GetValue("Port", 587)) { EnableSsl = s.GetValue("EnableSsl", true) };
-            if (!string.IsNullOrEmpty(s["User"])) smtp.Credentials = new NetworkCredential(s["User"], s["Password"]);
+            if (!string.IsNullOrEmpty(s["User"])) smtp.Credentials = new NetworkCredential(s["User"], Password);
             await smtp.SendMailAsync(msg);
             LastError = null;
             return true;
@@ -115,7 +118,7 @@ public class EnquiryMail(IConfiguration cfg, ILogger<EnquiryMail> log, IWebHostE
             Address(msg, s, e.Email, e.Name);
             msg.AlternateViews.Add(HtmlView(html));
             using var smtp = new SmtpClient(s["Host"], s.GetValue("Port", 587)) { EnableSsl = s.GetValue("EnableSsl", true) };
-            if (!string.IsNullOrEmpty(s["User"])) smtp.Credentials = new NetworkCredential(s["User"], s["Password"]);
+            if (!string.IsNullOrEmpty(s["User"])) smtp.Credentials = new NetworkCredential(s["User"], Password);
             await smtp.SendMailAsync(msg);
         }
         catch (Exception ex)
