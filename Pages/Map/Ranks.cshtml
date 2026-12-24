@@ -9,6 +9,7 @@
     var allowed = OreBrain.Services.RankProperty.Allowed(User, env);
 }
 @section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
   <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
   <link rel="stylesheet" href="~/assets/ob-ranks.css" asp-append-version="true">
 }
@@ -27,11 +28,15 @@
     {
       <div id="rks-admin" class="rks-admin" data-admin="1"></div>
     }
+    <div id="rks-mapwrap" class="rks-mapwrap" hidden><div class="rks-maphead"><b>On the map</b> <span id="rks-mapn" class="muted"></span>
+      <span class="rks-mapsw">Colour by <label><input type="radio" name="rks-by" value="found" checked> what's been found</label> <label><input type="radio" name="rks-by" value="geo"> what the geology offers</label></span></div>
+      <div id="rks-map"></div><p class="rks-gnote">The same properties as the list below (its filters apply). Dot size = area; huge ones show as their ~20 km parts. Click a dot for its letters and report.</p></div>
     <div id="rks-out" aria-live="polite"><p class="rk-wait">Loading the list…</p></div>
   }
 </div>
 @section Scripts {
   @if (allowed) {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
   <script src="~/assets/ob-ranks.js" asp-append-version="true"></script>
   }
 }

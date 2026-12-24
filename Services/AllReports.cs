@@ -62,6 +62,8 @@ public static class AllReports
         public int Shows { get; set; }
         public double? Heat { get; set; }
         public int Pieces { get; set; }
+        public int? Due6 { get; set; }               // claims due within 6 months of the report (from the claim list; first 400 pieces)
+        public string? NextDue { get; set; }
         public List<object[]>? Grid { get; set; }     // a master: [r, c, part, found, geo, key, rank, geoPct]
         public int Parts { get; set; }
         public int Rows { get; set; }
@@ -222,6 +224,10 @@ public static class AllReports
         r.Holes = (int?)d["drilling"]?["on"]?["count"] ?? 0; r.Near = (int?)d["drilling"]?["near"]?["count"] ?? 0;
         r.Files = (int?)d["work"]?["files"] ?? 0; r.ReadFiles = (int?)d["work"]?["readCount"] ?? 0;
         r.Shows = (int?)d["records"]?["on"] ?? 0; r.Pieces = (int?)d["tenure"]?["count"] ?? 0;
+        var made = ((DateTime?)d["made"] ?? DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var soon = ((DateTime?)d["made"] ?? DateTime.UtcNow).AddDays(183).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var dues = (d["tenure"]?["pieces"] as JsonArray ?? []).Select(x => (string?)x?["due"]).Where(x => !string.IsNullOrEmpty(x) && string.CompareOrdinal(x, made) >= 0).Order(StringComparer.Ordinal).ToList();
+        r.Due6 = dues.Count(x => string.CompareOrdinal(x, soon) <= 0); r.NextDue = dues.FirstOrDefault();
         r.Heat = (int?)d["heat"]?["cells"] > 0 ? (double?)d["heat"]?["best"] : null;
         r.Town ??= (string?)d["township"];
     }
@@ -239,7 +245,7 @@ public static class AllReports
             var bg = done.Where(p => p.GeoPct is not null).OrderByDescending(p => p.GeoPct).FirstOrDefault();
             w.Geo = bg?.Geo; w.GeoPct = bg?.GeoPct; w.Fam = bg?.Fam;
             w.Holes = done.Sum(p => p.Holes); w.Near = done.Sum(p => p.Near); w.Files = done.Sum(p => p.Files); w.ReadFiles = done.Sum(p => p.ReadFiles);
-            w.Shows = done.Sum(p => p.Shows); w.Pieces = done.Sum(p => p.Pieces); w.Heat = done.Max(p => p.Heat);
+            w.Shows = done.Sum(p => p.Shows); w.Pieces = done.Sum(p => p.Pieces); w.Due6 = done.Sum(p => p.Due6 ?? 0); w.NextDue = done.Select(p => p.NextDue).Where(x => x is not null).Order(StringComparer.Ordinal).FirstOrDefault(); w.Heat = done.Max(p => p.Heat);
             w.Made = done.Count == parts.Count && done.Count > 0 ? done.Max(p => p.Made) : null;
             w.Grid = parts.OrderBy(p => p.R).ThenBy(p => p.C).Select(p => new object[] { p.R, p.C, p.Part ?? "", p.Found ?? "", p.Geo ?? "", p.Key, p.Rank ?? 0, p.GeoPct ?? 0 }).ToList();
         }
@@ -314,6 +320,19 @@ public static class AllReports
             foreach (var u in units)
                 if (old.TryGetValue(u.Row.Key, out var o) && o.Fp == u.Row.Fp && o.Made is not null && o.Err is null && u.Row.Kind != "whole" && File.Exists(ReportPath(env, o.Key)))
                 { Copy(o, u.Row); }
+            // summaries added later (claims due, 2026-12-24) are filled from the stored report, without making it again
+            var refill = units.Where(u => u.Row.Made is not null && u.Row.Kind != "whole" && u.Row.Due6 is null).ToList();
+            for (var i = 0; i < refill.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (i % 200 == 0) St.Current = $"updating stored summaries ({i:N0} of {refill.Count:N0})…";
+                try
+                {
+                    await using var f = File.OpenRead(ReportPath(env, refill[i].Row.Key)); await using var z = new GZipStream(f, CompressionMode.Decompress);
+                    if (await JsonNode.ParseAsync(z, cancellationToken: ct) is { } node) Fill(refill[i].Row, node);
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "All property reports: refill {Key}", refill[i].Row.Key); }
+            }
             var keep = units.Select(u => u.Row.Key).ToHashSet();
             foreach (var gone in old.Keys.Where(k => !keep.Contains(k))) { try { File.Delete(ReportPath(env, gone)); } catch { } }
             ix.Rows = units.Select(u => u.Row).ToList();
@@ -373,7 +392,7 @@ public static class AllReports
     static void Copy(Row o, Row r)
     {
         r.Made = o.Made; r.Secs = o.Secs; r.Found = o.Found; r.Rank = o.Rank; r.Of = o.Of; r.Top = o.Top; r.Basis = o.Basis; r.Rec = o.Rec; r.Geo = o.Geo; r.GeoPct = o.GeoPct; r.Fam = o.Fam;
-        r.Holes = o.Holes; r.Near = o.Near; r.Files = o.Files; r.ReadFiles = o.ReadFiles; r.Shows = o.Shows; r.Heat = o.Heat; r.Pieces = o.Pieces; r.Town ??= o.Town;
+        r.Holes = o.Holes; r.Near = o.Near; r.Files = o.Files; r.ReadFiles = o.ReadFiles; r.Shows = o.Shows; r.Heat = o.Heat; r.Pieces = o.Pieces; r.Due6 = o.Due6; r.NextDue = o.NextDue; r.Town ??= o.Town;
     }
 
     // ---------- web ----------
