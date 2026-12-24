@@ -405,7 +405,7 @@
       draw();
     }
     canvas.parentElement.addEventListener('pointerdown', function (e) {
-      if (e.target !== canvas || e.button !== 0 || cut.pick) return;
+      if (e.target !== canvas || e.button !== 0 || cut.pick || cLoad) return;
       var sp = cornerAt(e); if (!sp) return;
       e.stopImmediatePropagation(); e.preventDefault(); tourPause(); spin(false); anim++; downAt = null;
       var s = sp.userData.s;
@@ -414,7 +414,7 @@
     }, { capture: true });
     canvas.parentElement.addEventListener('pointermove', function (e) {
       if (cDrag) { if (e.pointerId === cDrag.id) { e.stopImmediatePropagation(); cDrag.rect = cornerRect(e); cornerShow(cDrag.rect, e); } return; }
-      if (e.target === canvas && !e.buttons && !tumble && !cut.pick && cornerAt(e)) {
+      if (e.target === canvas && !e.buttons && !tumble && !cut.pick && !cLoad && cornerAt(e)) {
         e.stopImmediatePropagation(); clearTimeout(curW); curW = 0; canvas.style.cursor = 'nwse-resize';
         tip.innerHTML = '<b>Drag to make the 3D area bigger or smaller</b><br><small>3 to 11 km a side</small>'; tip.hidden = false;
         var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top + 16) + 'px';
@@ -423,17 +423,70 @@
     function cornerEnd(e) {
       if (!cDrag || e.pointerId !== cDrag.id) return;
       var rc = cDrag.rect, moved = Math.hypot(e.clientX - cDrag.x0, e.clientY - cDrag.y0) > 4 && (Math.abs(rc[2] - rc[0] - W) > 50 || Math.abs(rc[3] - rc[1] - D) > 50);
-      cDrag = null; cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); tip.hidden = true; canvas.style.cursor = ''; draw();
-      if (!moved || e.type === 'pointercancel') return;
+      cDrag = null; tip.hidden = true; canvas.style.cursor = '';
+      if (moved && e.type !== 'pointercancel') { cornerGo(rc); return; }
+      cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); draw();
+    }
+    // Let go: the view stays as it is with the outline on it while the new area's ground and photos are made ready on the server (the slow part,
+    // 1-3 min the first time), then the page opens it from the cache with the same angle, zoom, depth and section where they still fit (cornerUrl).
+    var cLoad = null, cBusy = null;
+    function cornerBusy(text, cancel) {
+      if (!cBusy) {
+        cBusy = document.createElement('div'); cBusy.setAttribute('role', 'status');
+        cBusy.style.cssText = 'position:absolute;z-index:7;top:56px;left:50%;transform:translateX(-50%);background:#fff;color:#1d1d1b;border-left:4px solid #d9a23b;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:7px 12px;font-size:13px;max-width:80%;overflow:hidden';
+        canvas.parentElement.appendChild(cBusy);
+      }
+      cBusy.innerHTML = '<span></span> <button type="button" style="font:inherit;font-size:12px;margin-left:8px;border:1px solid #c8ced4;background:#f4f6f8;border-radius:4px;cursor:pointer;padding:1px 8px"></button>' +
+        (cancel ? '<i style="position:absolute;left:0;bottom:0;height:3px;width:30%;background:#d9a23b;animation:ob3-go 1.1s ease-in-out infinite"></i><style>@keyframes ob3-go{from{left:-30%}to{left:100%}}</style>' : '');
+      cBusy.querySelector('span').textContent = text; cBusy.querySelector('button').textContent = cancel ? 'Cancel' : 'Close';
+      cBusy.querySelector('button').onclick = cornerStop; cBusy.hidden = false;
+    }
+    function cornerStop() {
+      if (cLoad) cLoad.abort(); cLoad = null; if (cBusy) cBusy.hidden = true;
+      cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); draw();
+    }
+    function areaKey(search) { var q = new URLSearchParams(search); return q.get('box') ? 'box=' + q.get('box') : q.get('prop') ? 'prop=' + q.get('prop') : 'p=' + (q.get('p') || NAME); }
+    function cornerGo(rc) {
       var M = Math.max(rc[2] - rc[0], rc[3] - rc[1]), m = M >= 7250 ? M / 1.16 : M - 1000, pd = Math.max(500, m * .08);   // undo AreaOf's pad
       var xc = (rc[0] + rc[2]) / 2, zc = (rc[1] + rc[3]) / 2, f = function (v) { return v.toFixed(4); };
       var bx = [lonlat(rc[0] + pd, zc)[0], lonlat(xc, rc[3] - pd)[1], lonlat(rc[2] - pd, zc)[0], lonlat(xc, rc[1] + pd)[1]];   // edge middles (x east, z south): no growth from the grid's turn
-      var q = new URLSearchParams(location.search), keep = {};
-      ['look', 'vex', 'heat', 'hv'].forEach(function (k) { if (q.get(k)) keep[k] = q.get(k); });
-      var n = new URLSearchParams(); n.set('box', bx.map(f).join(','));
-      if (NAME) n.set('t', NAME); Object.keys(keep).forEach(function (k) { n.set(k, keep[k]); });
-      msg('Opening the new area… (a bigger area can take a minute the first time)'); location.href = location.pathname + '?' + n.toString().replace(/%2C/g, ',');
+      var box = bx.map(f).join(','), ac = new AbortController(), o = { credentials: 'same-origin', signal: ac.signal };
+      corners.forEach(function (sp) { sp.visible = false; }); draw(); cLoad = ac;
+      cornerBusy('Loading the new area… the first time can take 1-3 minutes', true);
+      fetch('/api/3d/scene?box=' + box, o).then(function (r) { if (!r.ok) throw new Error('scene ' + r.status); return r.json(); }).then(function (N) {
+        var photos = []; for (var j = 0; j < N.photos; j++) photos.push(fetch('/api/3d/photo/' + j + '?box=' + box, o).then(function (r) { return r.blob(); }).catch(function () { }));
+        return Promise.all([fetch('/api/3d/ground?box=' + box, o).then(function (r) { return r.ok ? r.arrayBuffer() : null; })].concat(photos)).then(function (got) {
+          if (cLoad !== ac) return;
+          writeUrl(); sessionStorage.setItem('ob3-prev', JSON.stringify({ to: 'box=' + box, url: location.href }));
+          cornerBusy('Opening the new area…', false); location.href = cornerUrl(N, got[0], box);
+        });
+      }).catch(function (err) {
+        if (ac.signal.aborted) return; console.error(err); cLoad = null;
+        cornerBusy('The new area didn\'t load. Try again, or a smaller area.', false);
+      });
     }
+    function cornerUrl(N, buf, box) {   // the new page's address: this view moved into the new area's own scene metres
+      var q = new URLSearchParams(location.search), n = new URLSearchParams(); n.set('box', box); if (NAME) n.set('t', NAME);
+      ['look', 'vex', 'heat', 'hv', 'd'].forEach(function (k) { if (q.get(k)) n.set(k, q.get(k)); });
+      if (N.zone === S.zone) {
+        var W1 = (N.cols - 1) * N.cell, D1 = (N.rows - 1) * N.cell, nb = 0, s = state(), tg = controls.target;
+        if (buf) { var H1 = new Uint16Array(buf), lo1 = 65535; for (var j = 0; j < N.cols * N.rows; j++) if (H1[j] && H1[j] < lo1) lo1 = H1[j]; nb = lo1 < 65535 ? lo1 / 10 : 0; }
+        var dx = N.e0 + W1 / 2 - S.e0 - W / 2, dz = N.n0 + D1 / 2 - S.n0 - D / 2, f1 = function (x) { return Math.round(x * 10) / 10; };
+        n.set('cam', [f1(s.b), f1(s.t), Math.round(s.r), Math.round(tg.x - dx), Math.round(tg.y + (base - (buf ? nb : 0)) * VEX), Math.round(tg.z + dz)].join(','));
+      }
+      var inside = function (v) { for (var j = 0; j + 1 < v.length; j += 2) if (!(v[j] > N.box[0] && v[j] < N.box[2] && v[j + 1] > N.box[1] && v[j + 1] < N.box[3])) return false; return v.length === 4; };
+      var c = (q.get('cut') || '').split(',').map(Number);
+      if (inside(c)) { n.set('cut', q.get('cut')); if (q.get('cw')) n.set('cw', q.get('cw')); if (inside((q.get('mark') || '').split(',').map(Number))) n.set('mark', q.get('mark')); }
+      return location.pathname + '?' + n.toString().replace(/%2C/g, ',');
+    }
+    // "↶ Previous area": after a resize, one click back to the area (and view) you came from; again = forward. Only on the area a resize opened.
+    (function () {
+      var pv = null; try { pv = JSON.parse(sessionStorage.getItem('ob3-prev') || 'null'); } catch (x) { }
+      var bar = document.querySelector('.ob3-btns'); if (!pv || !bar || pv.to !== areaKey(location.search)) return;
+      var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = '↶ Previous area'; bt.title = 'Back to the area and view you had before the last resize';
+      bt.onclick = function () { writeUrl(); sessionStorage.setItem('ob3-prev', JSON.stringify({ to: areaKey(new URL(pv.url, location.href).search), url: location.href })); location.href = pv.url; };
+      bar.appendChild(bt);
+    })();
     window.addEventListener('pointerup', cornerEnd); window.addEventListener('pointercancel', cornerEnd);
 
     // a left drag on the dark space around the ground turns (sideways) and tilts (up and down), level, never upside down
