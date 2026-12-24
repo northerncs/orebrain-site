@@ -357,7 +357,9 @@
     }, { capture: true, passive: false });
     // ---- drag corners (2026-12-24, Graham: "draggable corners to make the 3D bigger/smaller"): a gold dot on each corner of the block; drag one
     // and an outline shows the new area (the far corner stays put); let go and the page opens that area. Same 10 km cap as ?box= (Terrain.ParseBox).
-    var CMAX = 9800, CMIN = 300, corners = [], cDrag = null, cTop = (hi - lo) / 10;
+    // The server pads a box (Terrain.AreaOf: 8%, at least 500 m, each side; at least 3 km across), so the outline here is the padded block and
+    // the box sent is that block less the pad (unpad), which comes back as the same block. CMAX = a 9.9 km box padded.
+    var CMAX = 11480, CMIN = 3000, corners = [], cDrag = null, cTop = (hi - lo) / 10;
     (function () {
       var cv = document.createElement('canvas'); cv.width = cv.height = 64; var x = cv.getContext('2d');
       x.beginPath(); x.arc(32, 32, 22, 0, 7); x.fillStyle = '#f2b631'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#fff'; x.stroke();
@@ -390,7 +392,7 @@
       [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].forEach(function (q, j) { p.setXYZ(j, q[0], y, q[1]); }); p.needsUpdate = true; cLine.visible = true;
       corners.forEach(function (sp) { sp.visible = sp === cDrag.sp; }); cDrag.sp.position.set(cDrag.s[0] > 0 ? rc[2] : rc[0], y, cDrag.s[1] > 0 ? rc[3] : rc[1]);
       var km = function (m) { return (m / 1000).toFixed(m < 10000 ? 1 : 0); }, wd = rc[2] - rc[0], dp = rc[3] - rc[1];
-      tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? '10 km a side is the most · ' : '') + 'let go to open this area</small>';
+      tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? 'the largest it can be · ' : '') + 'let go to open this area</small>';
       tip.hidden = false; var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top - 44) + 'px';
       draw();
     }
@@ -406,7 +408,7 @@
       if (cDrag) { if (e.pointerId === cDrag.id) { e.stopImmediatePropagation(); cDrag.rect = cornerRect(e); cornerShow(cDrag.rect, e); } return; }
       if (e.target === canvas && !e.buttons && !tumble && !cut.pick && cornerAt(e)) {
         e.stopImmediatePropagation(); clearTimeout(curW); curW = 0; canvas.style.cursor = 'nwse-resize';
-        tip.innerHTML = '<b>Drag to make the 3D area bigger or smaller</b><br><small>up to 10 km a side</small>'; tip.hidden = false;
+        tip.innerHTML = '<b>Drag to make the 3D area bigger or smaller</b><br><small>3 to 11 km a side</small>'; tip.hidden = false;
         var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top + 16) + 'px';
       }
     }, { capture: true });
@@ -415,11 +417,12 @@
       var rc = cDrag.rect, moved = Math.hypot(e.clientX - cDrag.x0, e.clientY - cDrag.y0) > 4 && (Math.abs(rc[2] - rc[0] - W) > 50 || Math.abs(rc[3] - rc[1] - D) > 50);
       cDrag = null; cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); tip.hidden = true; canvas.style.cursor = ''; draw();
       if (!moved || e.type === 'pointercancel') return;
-      var ll = [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].map(function (q) { return lonlat(q[0], q[1]); });
-      var lons = ll.map(function (q) { return q[0]; }), lats = ll.map(function (q) { return q[1]; }), f = function (v) { return v.toFixed(4); };
+      var M = Math.max(rc[2] - rc[0], rc[3] - rc[1]), m = M >= 7250 ? M / 1.16 : M - 1000, pd = Math.max(500, m * .08);   // undo AreaOf's pad
+      var xc = (rc[0] + rc[2]) / 2, zc = (rc[1] + rc[3]) / 2, f = function (v) { return v.toFixed(4); };
+      var bx = [lonlat(rc[0] + pd, zc)[0], lonlat(xc, rc[3] - pd)[1], lonlat(rc[2] - pd, zc)[0], lonlat(xc, rc[1] + pd)[1]];   // edge middles (x east, z south): no growth from the grid's turn
       var q = new URLSearchParams(location.search), keep = {};
       ['look', 'vex', 'heat', 'hv'].forEach(function (k) { if (q.get(k)) keep[k] = q.get(k); });
-      var n = new URLSearchParams(); n.set('box', [Math.min.apply(null, lons), Math.min.apply(null, lats), Math.max.apply(null, lons), Math.max.apply(null, lats)].map(f).join(','));
+      var n = new URLSearchParams(); n.set('box', bx.map(f).join(','));
       if (NAME) n.set('t', NAME); Object.keys(keep).forEach(function (k) { n.set(k, keep[k]); });
       msg('Opening the new area… (a bigger area can take a minute the first time)'); location.href = location.pathname + '?' + n.toString().replace(/%2C/g, ',');
     }
