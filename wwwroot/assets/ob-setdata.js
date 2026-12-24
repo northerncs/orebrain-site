@@ -105,7 +105,7 @@
         });
     }
     map.on('zoomend', function () { zoomCls(); setTimeout(tidy, 0); }); zoomCls();
-    var rows = LIST.map(function (d) {
+    var rows = LIST.filter(function (d) { return d.kind !== 'model'; }).map(function (d) {   // 3D models: the 3D view only
       var g = L.layerGroup(), loaded = false;
       g.on('add', function () {
         if (loaded) return; loaded = true;
@@ -311,11 +311,77 @@
     });
     return shown;
   }
+  // ---- 3D model (stage D): shells under the ground, one group and level at a time (a choice under the tick), each fetched when first shown.
+  // Shading is worked out here (no lights added to the scene); a faint copy shows where the ground hides it (as ob-pack.js's gold).
+  var LIGHT = new THREE.Vector3(.4, .8, .45).normalize();
+  function model3d(fc, grp, ob3) {
+    var fs = fc.features.map(function (f) { var p = f.properties.p || {}; var r = f.geometry.coordinates[0];
+      return { n: p.slice != null ? 's' + p.slice : p.shell, slice: p.slice, box: [Math.min(r[0][0], r[2][0]), Math.min(r[0][1], r[2][1]), Math.max(r[0][0], r[2][0]), Math.max(r[0][1], r[2][1])],
+        name: f.properties.name, col: p.colour || fc.colour || '#d7191c', group: p.group || '', level: p.level, top: p.top, bottom: p.bottom }; });
+    var gnames = []; fs.forEach(function (f) { if (gnames.indexOf(f.group) < 0) gnames.push(f.group); });
+    var meshes = {}, ui = document.createElement('div'); ui.className = 'fine'; ui.setAttribute('data-sdk', fc.id); ui.style.margin = '2px 0 8px 24px';
+    function of(g) { return fs.filter(function (f) { return f.group === g; }).sort(function (a, b) { return (a.level || 0) - (b.level || 0); }); }
+    function opts() {
+      var g = ui.querySelector('[data-g]').value, list = of(g), sel = ui.querySelector('[data-l]');
+      sel.innerHTML = '<option value="all">All ' + list.length + ' levels</option>' + list.map(function (f, i) { return '<option value="' + f.n + '"' + (i === (list[0] && list[0].slice != null ? list.length - 1 : Math.floor(list.length / 2)) ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('');
+    }
+    function load(f) {
+      if (meshes[f.n]) return Promise.resolve(meshes[f.n]);
+      if (f.slice != null) return new Promise(function (ok, no) {   // a depth slice: the picture flat at its elevation (true depth: the height slider stretches it with everything)
+        new THREE.TextureLoader().load('/api/setdata/' + fc.id + '/slice/' + f.slice, function (tex) {
+          var N = 24, pos = [], uv = [], idx = [], y = f.level - ob3.base;
+          for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) { var q = ob3.xz([f.box[0] + (f.box[2] - f.box[0]) * i / N, f.box[3] - (f.box[3] - f.box[1]) * j / N]); pos.push(q[0], y, q[1]); uv.push(i / N, 1 - j / N); }
+          for (j = 0; j < N; j++) for (i = 0; i < N; i++) { var a = j * (N + 1) + i; idx.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+          var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+          var m = new THREE.Group();
+          m.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false })));
+          m.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth })));
+          m.children.forEach(function (c) { c.renderOrder = 4; }); grp.add(m); meshes[f.n] = m; ok(m);
+        }, undefined, function () { no('slice'); });
+      });
+      return fetch('/api/setdata/' + fc.id + '/shell/' + f.n, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(r.status); }).then(function (buf) {
+        var dv = new DataView(buf), zone = dv.getInt32(0, true), nv = dv.getUint32(4, true), nt = dv.getUint32(8, true), e0 = dv.getFloat64(16, true), n0 = dv.getFloat64(24, true);
+        if (zone !== ob3.zone) throw 'zone';
+        var v = new Float32Array(buf, 32, nv * 3), pos = new Float32Array(nv * 3);
+        for (var i = 0; i < nv; i++) { var q = ob3.utmXZ(e0 + v[i * 3], n0 + v[i * 3 + 1]); pos[i * 3] = q[0]; pos[i * 3 + 1] = v[i * 3 + 2] - ob3.base; pos[i * 3 + 2] = q[1]; }
+        var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, 32 + nv * 12, nt * 3), 1)); geo.computeVertexNormals();
+        var nrm = geo.getAttribute('normal'), c = new THREE.Color(f.col), cols = new Float32Array(nv * 3), n3 = new THREE.Vector3();
+        for (i = 0; i < nv; i++) { n3.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)); var k = .45 + .55 * Math.abs(n3.dot(LIGHT)); cols[i * 3] = c.r * k; cols[i * 3 + 1] = c.g * k; cols[i * 3 + 2] = c.b * k; }
+        geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        var m = new THREE.Group();
+        var front = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false }));
+        var hid = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth }));
+        front.renderOrder = 4; hid.renderOrder = 4; m.add(front); m.add(hid); grp.add(m); meshes[f.n] = m; return m;
+      });
+    }
+    function show() {
+      var g = ui.querySelector('[data-g]').value, l = ui.querySelector('[data-l]').value, want = of(g).filter(function (f) { return l === 'all' || String(f.n) === l; });
+      Object.keys(meshes).forEach(function (k) { meshes[k].visible = false; });
+      var note = ui.querySelector('[data-note]'); note.textContent = 'Loading…';
+      Promise.all(want.map(function (f) { return load(f).then(function (m) { m.visible = true; }); })).then(function () {
+        var lo = Math.min.apply(null, want.map(function (f) { return f.bottom; })), hi = Math.max.apply(null, want.map(function (f) { return f.top; }));
+        var sl = want.filter(function (f) { return f.slice != null; }).length, what = sl ? sl + ' slice' + (sl === 1 ? '' : 's') : want.length + ' shell' + (want.length === 1 ? '' : 's');
+        function asl(v) { v = Math.round(v); return v < 0 ? -v + ' m below sea level' : v + ' m above sea level'; }
+        note.textContent = what + (lo === hi ? ' at ' + asl(lo) : ', ' + asl(lo) + ' to ' + asl(hi)) + '. Under the ground: use Ground see-through or the depth bar to look in.';
+        ob3.draw();
+      }).catch(function (e) { note.textContent = e === 'zone' ? 'This model is in another UTM zone than this view.' : 'The model didn\'t load.'; });
+    }
+    ui.innerHTML = (gnames.length > 1 || gnames[0] ? '<select data-g style="max-width:100%">' + gnames.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select> ' : '<select data-g hidden><option></option></select>') +
+      '<select data-l style="max-width:100%"></select><br><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
+    var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
+    if (tick) tick.parentNode.insertAdjacentElement('afterend', ui);
+    ui.querySelector('[data-g]').addEventListener('change', function () { opts(); show(); });
+    ui.querySelector('[data-l]').addEventListener('change', show);
+    opts(); show();
+    return fs.length;
+  }
   function size(ob3) { var k = .019, v = ob3.vex(); mine.forEach(function (sp) { sp.scale.set(k * sp.userData.cw, k * sp.userData.ch / v, 1); }); }
   function build(fc, grp, ob3) {
     if (fc.kind === 'holes' || fc.kind === 'planned') return holes3d(fc, grp, ob3);
     if (fc.kind === 'samples') return samples3d(fc, grp, ob3);
     if (fc.kind === 'picture') return picture3d(fc, grp, ob3);
+    if (fc.kind === 'model') return model3d(fc, grp, ob3);
     var pts = [], dash = [], step = 10, shown = 0, col = new THREE.Color(fc.colour || '#ffffff'), st = stations(fc);   // (st.top: names in one row along the grid's top, as /map)
     function lay(line, out) {   // ground heights every ~10 m, smoothed (moving average over 9 samples), 3 m up; gaps where the ground ends
       var run = [];

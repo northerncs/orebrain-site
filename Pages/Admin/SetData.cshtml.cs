@@ -78,7 +78,7 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
         db.SetDatasets.Remove(d); await db.SaveChangesAsync();
         if (d.FileName is not null) { var f = Path.Combine(SetData.Folder(env, id), d.FileName); if (System.IO.File.Exists(f)) System.IO.File.Delete(f); }
         var dir = SetData.Folder(env, id);   // a survey picture's image too
-        if (Directory.Exists(dir)) foreach (var img in Directory.GetFiles(dir, $"{d.Id}-image.*")) System.IO.File.Delete(img);
+        if (Directory.Exists(dir)) foreach (var img in Directory.GetFiles(dir, $"{d.Id}-image.*").Concat(Directory.GetFiles(dir, $"{d.Id}-shell-*.bin")).Concat(Directory.GetFiles(dir, $"{d.Id}-slice-*"))) System.IO.File.Delete(img);
         Flash = $"Deleted \"{d.Name}\" and its file.";
         return RedirectToPage(new { id });
     }
