@@ -108,6 +108,7 @@ builder.Services.AddMemoryCache();
 OreBrain.Services.SignInSecurity.AddSignInRateLimit(builder);   // 10 POSTs per 15 min per connection under /Account
 builder.Services.AddSingleton<OreBrain.Services.Tours>();       // guided tours (App_Data\tours.json)
 builder.Services.AddSingleton<OreBrain.Services.EnquiryMail>(); // notices to Smtp:To
+builder.Services.AddHostedService<OreBrain.Services.ClaimSyncService>(); // daily MLAS claims sync (Services/ClaimSync.cs)
 // TODO (Modify): the MLAS claims watch (Services/ClaimWatch.cs, parked as _todo/ClaimWatch.cs.txt) is copied but not compiled – it needs the highlight-set claim lists
 // to watch instead of kirklandgold.com's own claims. Add AddHostedService<ClaimWatchService>() once it reads them.
 

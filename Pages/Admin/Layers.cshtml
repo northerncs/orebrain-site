@@ -45,7 +45,12 @@
 
   <h2 style="margin-top:2rem">Claim search list</h2>
   <p class="muted">The list behind <a href="/claims/search">Claim search</a>: every claim, lease, patent and licence from MLAS with its holders, dates, township and districts.
-    Build it again before showing it to anyone (claims lapse and change hands daily). Takes a few minutes; the old list stays searchable meanwhile.</p>
+    Takes a few minutes; the old list stays searchable meanwhile.</p>
+  <p><b>Daily sync:</b> this list and the holder map are rebuilt from MLAS every day from 2 am Eastern (or as soon as the site runs, if over a day old).
+    If MLAS answers with over 10% fewer pieces than we hold, nothing is replaced. Two failures in a row email the owners, once a day.</p>
+  @{ var syncRuns = (OreBrain.Services.ClaimSync.Load(HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>())["runs"] as System.Text.Json.Nodes.JsonArray)?.OfType<System.Text.Json.Nodes.JsonObject>().Reverse().Take(7).ToList() ?? []; }
+  @if (syncRuns.Count == 0) { <p class="muted">No daily sync has run yet.</p> }
+  else { <ul class="muted">@foreach (var sr in syncRuns) { <li>@OreBrain.Services.ClaimSync.Describe(sr)</li> }</ul> }
   @if (Model.Sources.FirstOrDefault(s => s.Key == OreBrain.Services.ClaimSearch.SourceKey) is { } cs)
   {
     <p>Last built @(cs.RetrievedUtc?.ToString("yyyy-MM-dd HH:mm 'UTC'")), @cs.Rows.ToString("N0") pieces.</p>
