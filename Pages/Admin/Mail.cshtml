@@ -19,18 +19,20 @@
       else if (OreBrain.Services.MailSettings.Password is not null) { <b>Set</b> <span class="muted">@OreBrain.Services.MailSettings.SetUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") @(OreBrain.Services.MailSettings.SetBy is { } b ? "by " + b : "")</span> }
       else if (Model.FromConfig) { <b>Set on the server</b> <span class="muted">(environment variable Smtp__Password)</span> }
       else { <b style="color:var(--red)">Not set</b> <span class="muted">– no email goes out until it is.</span> }
+      <form method="post" asp-page-handler="Save" autocomplete="off" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+        <input type="password" name="password" autocomplete="new-password" placeholder="Paste the Mailgun SMTP password here" style="font:inherit;padding:8px 10px;flex:1;min-width:240px;border:2px solid #e3b23c;border-radius:6px" aria-label="SMTP password">
+        <button class="btn gold" type="submit">Save password</button>
+      </form>
     </td></tr>
     <tr><th>Sending</th><td>@(Model.Ready ? "Ready" : "Off")</td></tr>
   </table>
   <p class="muted" style="font-size:13px">Server, login and addresses are in appsettings.json. The password is kept here, encrypted with this machine's own key, so a copy of the database can't be read elsewhere: enter it once on each machine.</p>
 
-  <form method="post" asp-page-handler="Save" style="margin-top:18px;max-width:640px" autocomplete="off">
-    <h3 style="margin:0 0 6px">Mailgun SMTP password</h3>
-    <p class="muted" style="margin:0 0 8px">From Mailgun › Sending › Domain settings › mg.orebrain.ca › SMTP Credentials (the login above). Mailgun shows a new password only once.</p>
-    <input type="password" name="password" autocomplete="new-password" style="font:inherit;padding:8px 10px;width:100%;max-width:420px" aria-label="SMTP password">
-    <div style="margin-top:8px"><button class="btn gold" type="submit">Save password</button>
-      @if (OreBrain.Services.MailSettings.Password is not null || OreBrain.Services.MailSettings.Unreadable) { <button class="btn" type="submit" name="clear" value="1" onclick="return confirm('Remove the stored mail password? Emails stop until a new one is saved.')">Remove it</button> }</div>
-  </form>
+  <div style="margin-top:12px;max-width:640px">
+    <p class="muted" style="margin:0 0 8px">The password comes from Mailgun › Send › Domain settings › mg.orebrain.ca › SMTP Credentials (the login above). Mailgun shows a new password only once.</p>
+    @if (OreBrain.Services.MailSettings.Password is not null || OreBrain.Services.MailSettings.Unreadable) {
+      <form method="post" asp-page-handler="Save"><button class="btn" type="submit" name="clear" value="1" onclick="return confirm('Remove the stored mail password? Emails stop until a new one is saved.')">Remove the stored password</button></form> }
+  </div>
 
   <form method="post" asp-page-handler="Test" style="margin-top:22px;max-width:640px">
     <h3 style="margin:0 0 6px">Send a test email</h3>
