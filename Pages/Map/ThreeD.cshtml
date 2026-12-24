@@ -20,6 +20,7 @@
     var ownData = set is null ? [] : await OreBrain.Services.SetData.VisibleAsync(HttpContext, Db, set.Id);   // the set's own grid lines etc. (ob-setdata.js)
 }
 @section Head {
+  <link rel="stylesheet" href="~/assets/ob-rail-icons.css" asp-append-version="true">  @* coloured rail icons, KG layout (2026-12-23) *@
   <style>
     .ob3-wrap { display:flex; height:calc(100vh - 56px); min-height:480px; }
     .ob3-view { --dw:54px; position:relative; flex:1; min-width:0; background:#1b2430; overflow:hidden; }
@@ -101,6 +102,13 @@
       /* phones: the panel is a drawer over the view; a card stays a bottom sheet even while the drawer is shut, and steps aside while it is open */
       .ob3-side { position:absolute; z-index:1150; left:0; top:46px; height:70vh; width:min(86vw, 340px); box-sizing:border-box; box-shadow:6px 0 24px rgba(0,0,0,.2); }
       .ob3-side.shut { display:block; visibility:hidden; } .ob3-side.shut #ob3-card { visibility:visible; } .ob3-side:not(.shut) #ob3-card { visibility:hidden; } }
+    .ob3-mhide { display:none !important; }
+    /* KG-style switches for the 3D Layers rows (Graham 2026-12-23, "KG toggle better") */
+    .ob3-side [data-sec="layers"] > label:has(> input[type=checkbox]) { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #f0f1f3; }
+    .ob3-side [data-sec="layers"] > label > input[type=checkbox] { order:2; margin-left:auto; appearance:none; -webkit-appearance:none; flex:0 0 40px; width:40px; height:22px; border-radius:11px; background:#d5d8dd; position:relative; cursor:pointer; transition:background .15s; }
+    .ob3-side [data-sec="layers"] > label > input[type=checkbox]::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition:left .15s; }
+    .ob3-side [data-sec="layers"] > label > input[type=checkbox]:checked { background:#e3b23c; } .ob3-side [data-sec="layers"] > label > input[type=checkbox]:checked::after { left:20px; }
+    .ob3-side [data-sec="layers"] > label > input[type=checkbox]:disabled { opacity:.45; cursor:default; }
   </style>
 }
 @if (name is null)
@@ -115,6 +123,15 @@ else
       <a href="/map"><span class="ic" aria-hidden="true">←</span>Map</a>
       <span class="ob-rail-div" aria-hidden="true"></span>
       <button type="button" data-v="prop"><span class="ic" aria-hidden="true">◆</span>Property</button>
+      @* the map's menus, kept in 3D (Graham 2026-12-23: "The side menu has items disapear"): each shows its part of Layers + this set's own layers of that menu *@
+      <button type="button" data-v="m:targets"><span class="ic" aria-hidden="true">◎</span>Targets</button>
+      <button type="button" data-v="m:minerals"><span class="ic" aria-hidden="true">✦</span>Minerals</button>
+      <button type="button" data-v="m:drilling"><span class="ic" aria-hidden="true">↧</span>Drilling</button>
+      <button type="button" data-v="m:surveys"><span class="ic" aria-hidden="true">▤</span>Surveys</button>
+      <button type="button" data-v="m:geology"><span class="ic" aria-hidden="true">≡</span>Geology</button>
+      <button type="button" data-v="m:land"><span class="ic" aria-hidden="true">▦</span>Land</button>
+      <button type="button" data-v="m:base"><span class="ic" aria-hidden="true">◫</span>Base maps</button>
+      <span class="ob-rail-div" aria-hidden="true"></span>
       <button type="button" data-v="layers"><span class="ic" aria-hidden="true">≡</span>Layers</button>
       <button type="button" data-v="view"><span class="ic" aria-hidden="true">◎</span>View</button>
       <span class="ob-rail-div" aria-hidden="true"></span>
@@ -136,20 +153,20 @@ else
       @if (ownData.Count > 0) { <div id="ob3-setdata"></div> }
       </div>
       <div data-sec="layers" hidden>
-      <h3>Ground</h3>
-      <label><input type="radio" name="look" value="photo" disabled> Aerial photo <span class="fine" id="ob3-photo-note">loading…</span></label>
-      <label><input type="radio" name="look" value="relief" checked> Bare ground (relief)</label>
-      <label><input type="radio" name="look" value="geology"> Bedrock geology</label>
-      <div class="key" id="ob3-key" hidden></div>
-      <h3>Show</h3>
-      <label><input type="checkbox" id="l-ground" checked> Property outlines</label>
-      <label><input type="checkbox" id="l-holes" checked> Drill holes <span class="fine" id="ob3-holes-n"></span></label>
-      <label><input type="checkbox" id="l-mdi" checked> Mines and showings</label>
-      <label><input type="checkbox" id="l-faults" checked> Faults</label>
-      <label><input type="checkbox" id="l-roads" checked> Roads and places <span class="fine">(Esri)</span></label>
-      <label><input type="checkbox" id="l-claims"> Claims (who holds what) <span class="fine" id="ob3-claims-note"></span></label>
-      <label class="off"><input type="checkbox" id="l-heat" disabled> Where to look <span class="ob3-draft">FIRST DRAFT</span> <span class="fine" id="ob3-heat-note"></span></label>
-      <div class="key" id="ob3-heat-key" hidden>
+      <h3 data-m="base geology">Ground</h3>
+      <label data-m="base"><input type="radio" name="look" value="photo" disabled> Aerial photo <span class="fine" id="ob3-photo-note">loading…</span></label>
+      <label data-m="base geology"><input type="radio" name="look" value="relief" checked> Bare ground (relief)</label>
+      <label data-m="geology"><input type="radio" name="look" value="geology"> Bedrock geology</label>
+      <div class="key" id="ob3-key" data-m="geology" hidden></div>
+      <h3 data-m="targets minerals drilling geology land base">Show</h3>
+      <label data-m="land"><input type="checkbox" id="l-ground" checked> Property outlines</label>
+      <label data-m="drilling"><input type="checkbox" id="l-holes" checked> Drill holes <span class="fine" id="ob3-holes-n"></span></label>
+      <label data-m="minerals"><input type="checkbox" id="l-mdi" checked> Mines and showings</label>
+      <label data-m="geology"><input type="checkbox" id="l-faults" checked> Faults</label>
+      <label data-m="base"><input type="checkbox" id="l-roads" checked> Roads and places <span class="fine">(Esri)</span></label>
+      <label data-m="land"><input type="checkbox" id="l-claims"> Claims (who holds what) <span class="fine" id="ob3-claims-note"></span></label>
+      <label class="off" data-m="targets"><input type="checkbox" id="l-heat" disabled> Where to look <span class="ob3-draft">FIRST DRAFT</span> <span class="fine" id="ob3-heat-note"></span></label>
+      <div class="key" id="ob3-heat-key" data-m="targets" hidden>
         <label><input type="radio" name="heatview" value="all" checked> All evidence</label>
         <label><input type="radio" name="heatview" value="geo"> Geology only</label>
         <label><input type="radio" name="heatview" value="geos"> Geology + showings, no drilling</label>
@@ -163,6 +180,7 @@ else
         <div class="fine">Rank is on geology only. Nearby = public drill records within 500 m.</div></div>
         <div class="fine">Untick a colour to hide its squares. Click a coloured square to see why it scores.</div>
       </div>
+      <p class="fine" id="ob3-m-none" hidden>Nothing for this menu in 3D yet: <a href="/map">the 2D map</a> has it.</p>
       </div>
       <div data-sec="view" hidden>
       <h3>View</h3>
@@ -228,11 +246,20 @@ else
     (function () {
       var side = document.querySelector('.ob3-side'), card = document.getElementById('ob3-card'), btns = document.querySelectorAll('.ob-rail [data-v]'),
           phone = window.matchMedia('(max-width:760px)'), view = 'layers', open = true;
-      try { var r = (localStorage.getItem('ob3-rail') || '').split('|'); if (/^(prop|layers|view)$/.test(r[0])) view = r[0]; open = r[1] !== 'shut'; } catch (e) { }
+      try { var r = (localStorage.getItem('ob3-rail') || '').split('|'); if (/^(prop|layers|view|m:\w+)$/.test(r[0])) view = r[0]; open = r[1] !== 'shut'; } catch (e) { }
       if (phone.matches) open = false;
       function render() {
         side.classList.toggle('shut', !open); document.body.classList.toggle('ob-pop-open', open);
-        side.querySelectorAll('[data-sec]').forEach(function (d) { d.hidden = d.getAttribute('data-sec') !== view; });
+        var menu = /^m:/.test(view) ? view.slice(2) : null, sec = menu ? 'layers' : view;
+        side.querySelectorAll('[data-sec]').forEach(function (d) { d.hidden = d.getAttribute('data-sec') !== sec; });
+        var lay = side.querySelector('[data-sec="layers"]'), own = document.getElementById('ob3-setdata'), ownN = 0;
+        lay.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('ob3-mhide', !!menu && x.getAttribute('data-m').split(' ').indexOf(menu) < 0); });
+        if (own) {   // this set's own layers: under the menu while one is open, back in Property otherwise
+          var home = side.querySelector('[data-sec="prop"]'), none = document.getElementById('ob3-m-none');
+          if (menu) lay.insertBefore(own, none); else if (own.parentNode !== home) home.appendChild(own);
+          if (window.obSetData3dMenu) ownN = obSetData3dMenu(menu);
+        }
+        document.getElementById('ob3-m-none').hidden = !menu || ownN > 0 || !!lay.querySelector('[data-m]:not(.ob3-mhide):not(h3):not(.key)');
         btns.forEach(function (b) { var on = open && b.getAttribute('data-v') === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
         if (!phone.matches) try { localStorage.setItem('ob3-rail', view + '|' + (open ? 'open' : 'shut')); } catch (e) { }
       }
