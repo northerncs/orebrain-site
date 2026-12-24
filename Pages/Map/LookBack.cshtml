@@ -1,0 +1,60 @@
+@page "/map/lookback"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "Admin")]
+@inject IWebHostEnvironment Web
+@{
+    // Look-back map (2026-12-24, Graham: "Build it"): Ore Brain's map as it would have looked in 2000, and where the finds came after.
+    // Data: Grading.LookBack (Services/Grading.cs, owned by "Table imports to database"; never edit it here). Drawing: wwwroot/assets/ob-lookback.js.
+    // Admins only and test server only until Graham says otherwise. Shows the map, the plain numbers and the limits line: nothing on how the grading is built.
+    ViewData["Title"] = "Looking back from 2000 – Ore Brain";
+    var book = await OreBrain.Services.Grading.LoadAsync(Web);
+    var data = book is null ? null : OreBrain.Services.Grading.LookBack(book, OreBrain.Services.Grading.Current(Web).Table);
+    var json = data is null ? "null" : System.Text.Json.JsonSerializer.Serialize(data);
+}
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <style>
+    .lb { max-width:1200px; margin:0 auto; padding:18px 20px 40px; }
+    .lb h1 { margin:0 0 4px; } .lb .sub { color:#5b6270; margin:0 0 14px; font-size:16px; }
+    .lb-tabs { display:inline-flex; border:1px solid #d5d8dd; border-radius:10px; overflow:hidden; margin:0 0 12px; }
+    .lb-tabs button { font:600 14px system-ui,sans-serif; padding:7px 16px; border:0; background:#fff; cursor:pointer; color:#333; }
+    .lb-tabs button.on { background:#171e28; color:#f2b631; }
+    .lb-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin:0 0 10px; }
+    .lb-card { border:1px solid #e2e4e8; border-radius:12px; padding:12px 14px; background:#fff; }
+    .lb-card b.big { display:block; font-size:30px; line-height:1.1; color:#8a1c1c; }
+    .lb-card .vs { color:#6b717b; font-size:13px; }
+    .lb-limits { color:#5b6270; font-size:13px; margin:4px 0 12px; }
+    #lb-map { height:600px; border-radius:12px; border:1px solid #d5d8dd; }
+    .lb-key { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:13px; margin:8px 0 18px; color:#333; }
+    .lb-key i { display:inline-block; width:12px; height:12px; border-radius:50%; vertical-align:-2px; margin-right:5px; box-shadow:0 0 0 1px rgba(0,0,0,.35); }
+    .lb-key i.find { width:14px; height:14px; background:#00e5ff; box-shadow:0 0 0 2px #111; }
+    .lb table { border-collapse:collapse; width:100%; font-size:14px; } .lb th, .lb td { text-align:left; padding:5px 8px; border-bottom:1px solid #eceef1; }
+    .lb th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:#6b717b; }
+  </style>
+}
+<div class="lb">
+  <h1>Looking back from 2000</h1>
+  <p class="sub">Ore Brain's map as it would have looked in 2000, and where the finds came after.</p>
+  @if (data is null)
+  {
+    <p>The look-back isn't ready: the grading has to be worked out first (Admin › Grading table).</p>
+  }
+  else
+  {
+    <div class="lb-tabs" role="tablist"><button type="button" class="on" data-f="all metals">All metals</button><button type="button" data-f="gold">Gold</button></div>
+    <div class="lb-cards" id="lb-cards"></div>
+    <p class="lb-limits" id="lb-limits"></p>
+    <div id="lb-map" role="application" aria-label="Map of showings graded as of 2000, with the finds made after"></div>
+    <div class="lb-key">
+      <span><i style="background:#b2182b"></i>Top 10% in 2000</span><span><i style="background:#ef8a62"></i>Top 10–25%</span><span><i style="background:#fddb5c"></i>Top 25–50%</span><span><i style="background:#9aa0a8"></i>Lower half</span>
+      <span><i class="find"></i>Found after 2000 (click for its record)</span>
+    </div>
+    <h2 id="lb-list-h">The finds made after 2000</h2>
+    <table><thead><tr><th>Record</th><th>Metal</th><th>First drilled</th><th>Where it stood in 2000</th></tr></thead><tbody id="lb-list"></tbody></table>
+    <p class="lb-limits">Each record links to the province's Mineral Deposit Inventory. "Found after 2000" = now a deposit or prospect, first drilled in 2000 or later.</p>
+    <script id="lb-data" type="application/json">@Html.Raw(json)</script>
+  }
+</div>
+@section Scripts {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-lookback.js" asp-append-version="true"></script>
+}
