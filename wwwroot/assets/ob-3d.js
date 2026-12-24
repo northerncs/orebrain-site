@@ -250,7 +250,7 @@
 
     // ---- camera, drawing only when something moved
     var labelsOn = true, queued = false, urlSoon = function () { };   // (urlSoon: the link follows the view, set near the end)
-    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); tidy(); renderer.render(scene, camera); compass(); urlSoon(); }); }
+    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); if (corners && !cDrag) placeCorners(); tidy(); renderer.render(scene, camera); compass(); urlSoon(); }); }
     function tidy() {   // names that would cover one already shown wait until you zoom in; mines before deposits
       var h = canvas.clientHeight, w = canvas.clientWidth, used = [], v = new THREE.Vector3(), f = .024 * h / 2 / Math.tan(camera.fov * Math.PI / 360);
       // a section's labels first (2026-12-22: zoomed out, the "N m" height labels ran into each other): A, B and Target always, then the
@@ -355,6 +355,76 @@
       tourPause(); var d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       spin(false); zoomAt(Math.exp(Math.max(-200, Math.min(200, d)) * .00075), e.clientX, e.clientY);
     }, { capture: true, passive: false });
+    // ---- drag corners (2026-12-24, Graham: "draggable corners to make the 3D bigger/smaller"): a gold dot on each corner of the block; drag one
+    // and an outline shows the new area (the far corner stays put); let go and the page opens that area. Same 10 km cap as ?box= (Terrain.ParseBox).
+    var CMAX = 9800, CMIN = 300, corners = [], cDrag = null, cTop = (hi - lo) / 10;
+    (function () {
+      var cv = document.createElement('canvas'); cv.width = cv.height = 64; var x = cv.getContext('2d');
+      x.beginPath(); x.arc(32, 32, 22, 0, 7); x.fillStyle = '#f2b631'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#fff'; x.stroke();
+      var mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), sizeAttenuation: false, depthTest: false, transparent: true });
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (s) { var sp = new THREE.Sprite(mat); sp.scale.set(.035, .035, 1); sp.renderOrder = 10; sp.userData.s = s; scene.add(sp); corners.push(sp); });
+    })();
+    var cLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(function () { return new THREE.Vector3(); })),
+      new THREE.LineBasicMaterial({ color: 0xf2b631, depthTest: false, transparent: true }));
+    cLine.renderOrder = 9; cLine.visible = false; scene.add(cLine);
+    function placeCorners() {   // (called each frame: follows the height slider)
+      corners.forEach(function (sp) { var x = sp.userData.s[0] * W / 2, z = sp.userData.s[1] * D / 2; sp.position.set(x, (at(x, z) || 0) * VEX + 2, z); });
+    }
+    function cornerAt(e) {   // the corner dot under the pointer, if any
+      var b = canvas.getBoundingClientRect(), r = e.pointerType === 'touch' ? 26 : 14, best = null;
+      corners.forEach(function (sp) {
+        var v = sp.position.clone().project(camera); if (v.z > 1) return;
+        var d = Math.hypot((v.x + 1) / 2 * b.width - (e.clientX - b.left), (1 - v.y) / 2 * b.height - (e.clientY - b.top)); if (d < r) { r = d; best = sp; }
+      });
+      return best;
+    }
+    function cornerRect(e) {   // the new block in scene metres while dragging: the far corner fixed, sizes kept between CMIN and CMAX
+      var ray = rayAt(e.clientX, e.clientY), y = cDrag.y; if (Math.abs(ray.direction.y) < 1e-6) return cDrag.rect;
+      var t = (y - ray.origin.y) / ray.direction.y; if (t <= 0) return cDrag.rect;
+      var px = ray.origin.x + ray.direction.x * t, pz = ray.origin.z + ray.direction.z * t, fx = cDrag.fx, fz = cDrag.fz, sx = cDrag.s[0], sz = cDrag.s[1];
+      var w = Math.max(CMIN, Math.min(CMAX, (px - fx) * sx)), d = Math.max(CMIN, Math.min(CMAX, (pz - fz) * sz));
+      return [Math.min(fx, fx + sx * w), Math.min(fz, fz + sz * d), Math.max(fx, fx + sx * w), Math.max(fz, fz + sz * d)];
+    }
+    function cornerShow(rc, e) {
+      var p = cLine.geometry.attributes.position, y = cDrag.y;
+      [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].forEach(function (q, j) { p.setXYZ(j, q[0], y, q[1]); }); p.needsUpdate = true; cLine.visible = true;
+      corners.forEach(function (sp) { sp.visible = sp === cDrag.sp; }); cDrag.sp.position.set(cDrag.s[0] > 0 ? rc[2] : rc[0], y, cDrag.s[1] > 0 ? rc[3] : rc[1]);
+      var km = function (m) { return (m / 1000).toFixed(m < 10000 ? 1 : 0); }, wd = rc[2] - rc[0], dp = rc[3] - rc[1];
+      tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? '10 km a side is the most · ' : '') + 'let go to open this area</small>';
+      tip.hidden = false; var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top - 44) + 'px';
+      draw();
+    }
+    canvas.parentElement.addEventListener('pointerdown', function (e) {
+      if (e.target !== canvas || e.button !== 0 || cut.pick) return;
+      var sp = cornerAt(e); if (!sp) return;
+      e.stopImmediatePropagation(); e.preventDefault(); tourPause(); spin(false); anim++; downAt = null;
+      var s = sp.userData.s;
+      cDrag = { sp: sp, s: s, id: e.pointerId, fx: -s[0] * W / 2, fz: -s[1] * D / 2, y: Math.max(cTop, sp.position.y / VEX) * VEX + 4, x0: e.clientX, y0: e.clientY, rect: [-W / 2, -D / 2, W / 2, D / 2] };
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) { } canvas.style.cursor = 'grabbing';
+    }, { capture: true });
+    canvas.parentElement.addEventListener('pointermove', function (e) {
+      if (cDrag) { if (e.pointerId === cDrag.id) { e.stopImmediatePropagation(); cDrag.rect = cornerRect(e); cornerShow(cDrag.rect, e); } return; }
+      if (e.target === canvas && !e.buttons && !tumble && !cut.pick && cornerAt(e)) {
+        e.stopImmediatePropagation(); clearTimeout(curW); curW = 0; canvas.style.cursor = 'nwse-resize';
+        tip.innerHTML = '<b>Drag to make the 3D area bigger or smaller</b><br><small>up to 10 km a side</small>'; tip.hidden = false;
+        var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top + 16) + 'px';
+      }
+    }, { capture: true });
+    function cornerEnd(e) {
+      if (!cDrag || e.pointerId !== cDrag.id) return;
+      var rc = cDrag.rect, moved = Math.hypot(e.clientX - cDrag.x0, e.clientY - cDrag.y0) > 4 && (Math.abs(rc[2] - rc[0] - W) > 50 || Math.abs(rc[3] - rc[1] - D) > 50);
+      cDrag = null; cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); tip.hidden = true; canvas.style.cursor = ''; draw();
+      if (!moved || e.type === 'pointercancel') return;
+      var ll = [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].map(function (q) { return lonlat(q[0], q[1]); });
+      var lons = ll.map(function (q) { return q[0]; }), lats = ll.map(function (q) { return q[1]; }), f = function (v) { return v.toFixed(4); };
+      var q = new URLSearchParams(location.search), keep = {};
+      ['look', 'vex', 'heat', 'hv'].forEach(function (k) { if (q.get(k)) keep[k] = q.get(k); });
+      var n = new URLSearchParams(); n.set('box', [Math.min.apply(null, lons), Math.min.apply(null, lats), Math.max.apply(null, lons), Math.max.apply(null, lats)].map(f).join(','));
+      if (NAME) n.set('t', NAME); Object.keys(keep).forEach(function (k) { n.set(k, keep[k]); });
+      msg('Opening the new area… (a bigger area can take a minute the first time)'); location.href = location.pathname + '?' + n.toString().replace(/%2C/g, ',');
+    }
+    window.addEventListener('pointerup', cornerEnd); window.addEventListener('pointercancel', cornerEnd);
+
     // a left drag on the dark space around the ground turns (sideways) and tilts (up and down), level, never upside down
     var tumble = null;
     canvas.parentElement.addEventListener('pointerdown', function (e) {
