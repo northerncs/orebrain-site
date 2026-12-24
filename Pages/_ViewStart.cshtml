@@ -1,3 +1,4 @@
 ﻿@{
-    Layout = "_Layout";
+    // /embed/... pages sit inside a CMS page's frame: no header or menu (Services/CmsConnect.cs).
+    Layout = Context.Request.Path.StartsWithSegments("/embed") ? "_EmbedLayout" : "_Layout";
 }

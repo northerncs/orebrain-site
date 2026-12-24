@@ -112,10 +112,15 @@ builder.Services.AddHostedService<OreBrain.Services.ClaimSyncService>(); // dail
 // TODO (Modify): the MLAS claims watch (Services/ClaimWatch.cs, parked as _todo/ClaimWatch.cs.txt) is copied but not compiled – it needs the highlight-set claim lists
 // to watch instead of kirklandgold.com's own claims. Add AddHostedService<ClaimWatchService>() once it reads them.
 
+// Web Management (our CMS) connection: sign-in pass, the CMS site's header and footer, /embed pages (Services/CmsConnect.cs). Off without Bridge:AppKey.
+OreBrain.Services.CmsConnect.Add(builder);
+
 builder.Services.AddRazorPages(o =>
 {
     o.Conventions.AuthorizeFolder("/DataRoom", "DataRoom");
     o.Conventions.AuthorizeFolder("/Admin", "Admin");
+    o.Conventions.AllowAnonymousToPage("/Admin/Bridge");   // the CMS's signed one-time pass is the proof
+    o.Conventions.AddPageRoute("/Demo", "embed/demo");     // the public demo, framed inside a CMS page (_EmbedLayout)
 });
 
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);   // used only for /api/geo (public layers, no secrets in them)
@@ -125,14 +130,15 @@ OreBrain.Services.MailSettings.Init(app.Services);   // the mail password: a dat
 
 Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "App_Data"));
 await Seeder.RunAsync(app.Services, app.Environment, cfg);
+await OreBrain.Services.CmsConnect.EnsureTablesAsync(app.Services);   // bridge_passes / bridge_allowed, only when connected to the CMS
 await OreBrain.Services.PersonNames.ScrubAsync(app.Services, app.Logger);   // showings named after a person lose the name (rule: never show people)
 
 // Behind Cloudflare: trust X-Forwarded-Proto only (never -For, which would let anyone dodge the sign-in limits), and only from Cloudflare's own
 // addresses (https://www.cloudflare.com/ips, 2026-12-22), so a caller going straight to the server can't claim https. Use Full (strict) with an Origin Certificate.
 var forwarded = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto };
-forwarded.KnownNetworks.Clear(); forwarded.KnownProxies.Clear();
+forwarded.KnownIPNetworks.Clear(); forwarded.KnownProxies.Clear();
 foreach (var net in "173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32".Split(' '))
-    forwarded.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(net));
+    forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(net));
 app.UseForwardedHeaders(forwarded);
 
 // No browser login box: IIS adds a Windows login request to any 401, so the site answers 403 instead.
@@ -163,13 +169,14 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
-// Security headers on every answer: only our own pages may frame ours.
+// Security headers on every answer: only our own pages may frame ours, except /embed pages inside the CMS site (Embed:FrameAncestors).
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;
     h.XContentTypeOptions = "nosniff";
-    h.XFrameOptions = "SAMEORIGIN";
-    h.ContentSecurityPolicy = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'";
+    var frames = OreBrain.Services.CmsConnect.FrameAncestors(ctx, cfg);
+    if (frames == "'self'") h.XFrameOptions = "SAMEORIGIN";
+    h.ContentSecurityPolicy = $"frame-ancestors {frames}; object-src 'none'; base-uri 'self'";
     h["Content-Security-Policy-Report-Only"] = "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src-attr 'none'; object-src 'none'; base-uri 'self'";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
     h["Permissions-Policy"] = "camera=(), microphone=(), payment=(), usb=()";
@@ -192,6 +199,7 @@ app.UseHttpsRedirection();
 app.UseWhen(c => c.Request.Path.StartsWithSegments("/api/geo"), a => a.UseResponseCompression());
 app.UseStaticFiles();
 app.Use(OreBrain.Services.ClientSites.Middleware);   // a client's own domain: "/" shows its set's profile page (Admin › Client sites)
+app.Use(OreBrain.Services.CmsConnect.MovedPages);    // with Cms:SiteUrl: "/terms", "/contact" live on the CMS site, "/" = the map
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -228,6 +236,7 @@ OreBrain.Services.AskBrain.Map(app);                     // /api/ask (Ask the Br
 OreBrain.Services.FindPlace.Map(app);                    // /api/find (the /map search box: townships and mine / showing names)
 OreBrain.Services.RankProperty.Map(app);                 // /api/rank (Rank my property: claim numbers or a lat/long -> evaluation report from our tables; /map/rank)
 OreBrain.Services.ShortList.Map(app);                    // /api/shortlist (/map layer "Short-listed areas": our two area short lists, Admins only)
+OreBrain.Services.CmsConnect.Map(app);                 // /health, and with the CMS: /connected/ping, /connected/summary
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.
 app.MapGet("/healthz", async (AppDbContext db, HttpContext http) =>
 {

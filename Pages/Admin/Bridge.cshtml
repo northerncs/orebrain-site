@@ -1,0 +1,12 @@
+@page
+@model OreBrain.Pages.Admin.BridgeModel
+@{
+    // Only shown when a sign-in from the CMS is refused; a good pass goes straight on to the map (Bridge.cshtml.cs).
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Sign in from the CMS – Ore Brain";
+}
+<section class="wrap narrow">
+  <h2>Sign in from the CMS</h2>
+  <p>@Model.Problem</p>
+  <p><a class="btn gold" href="/Account/Login?manual=1">Sign in to Ore Brain</a></p>
+</section>

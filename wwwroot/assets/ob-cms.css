@@ -1,0 +1,4 @@
+/* Only while a page wears the CMS site's header and footer (_Layout, Services/CmsConnect.cs): keep Ore Brain's own bar tidy under
+   the CMS's menu. The CMS's own CSS comes first; these few rules win back Ore Brain's look where the two clash. */
+body.wm-wrapped header.top { position: static; }
+body.wm-wrapped main { display: block; }

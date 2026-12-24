@@ -1,0 +1,26 @@
+@{
+    // Pages framed inside a CMS page (/embed/..., Services/CmsConnect.cs). No header, menu, tracking or sign-in links: only the page itself.
+    // Links open in the whole window (base target), and ob-embed.js tells the CMS page how tall the frame must be.
+    var ss = OreBrain.Services.SiteSettings.Now;
+}
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<base target="_top">
+<title>@(ViewData["Title"] as string ?? ss.SiteName)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="~/assets/ob.css" asp-append-version="true">
+@await RenderSectionAsync("Head", required: false)
+</head>
+<body class="ob-embed">
+@await RenderSectionAsync("Banner", required: false)
+<main>
+@RenderBody()
+</main>
+@await RenderSectionAsync("Scripts", required: false)
+<script src="~/assets/ob-embed.js" asp-append-version="true"></script>
+</body>
+</html>

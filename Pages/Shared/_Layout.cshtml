@@ -16,9 +16,13 @@
     var siteName = set?.Name ?? ss.SiteName;
     var title = (ViewData["Title"] as string ?? ss.SiteName).Replace(ss.SiteName, set is null ? ss.SiteName : $"{set.Name} · {ss.SiteName}");
     var back = Context.Request.Path + Context.Request.QueryString;
+    // The CMS site's header, menu and footer round the ordinary pages, while Ore Brain is a connected app with "Site template" ticked in
+    // Web Management (Services/CmsConnect.cs). Never round the full-screen map / 3D pages or Admin. Null = Ore Brain's own frame only.
+    var tpl = OreBrain.Services.CmsConnect.Wraps(Context) && Context.RequestServices.GetService<NCS.Apps.Common.SiteTemplate>() is { } st
+        ? await st.GetAsync() : null;
 }
 <!doctype html>
-<html lang="en-CA">
+<html lang="en-CA" class="@(tpl?.HtmlClass)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -31,9 +35,11 @@
 {
   <style>:root { --dark:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourMain) ?? "#16232f"); --gold:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourAccent) ?? "#d9a441"); --nbr:@(OreBrain.Services.HighlightSets.CleanColour(set.ColourNeighbour) ?? "#3d8bd9"); }</style>
 }
+@if (tpl is not null) { @Html.Raw(tpl.Head) <link rel="stylesheet" href="~/assets/ob-cms.css" asp-append-version="true"> }
 @await RenderSectionAsync("Head", required: false)
 </head>
-<body>
+<body class="@(tpl is not null ? (tpl.BodyClass + " wm-wrapped").Trim() : null)">
+@if (tpl is not null) { @Html.Raw(tpl.Top) }
 <header class="top">
   <div class="wrap top-in">
     @if (set is null)
@@ -82,6 +88,7 @@
 <main>
 @RenderBody()
 </main>
+@if (tpl is not null) { @Html.Raw(tpl.Bottom) }
 @if (!isAdmin) { <script src="~/assets/kg-track.js" asp-append-version="true" defer></script> }@* visitors and partners (never Admins): what they look at *@
 <script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
 @if (canDataRoom) { <script src="~/assets/kg-pdfview.js" asp-append-version="true" defer></script> }@* report PDFs in a pop-up, at the cited page (data-report / data-page links) *@
