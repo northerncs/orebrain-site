@@ -166,11 +166,24 @@ public static class Deals
                 foreach (var (a, _) in await Mlas.QueryAsync(1, "HOLDER", "TENURE_NUMBER_ID IN (" + string.Join(",", ids.Select(i => $"'{i}'")) + ")", null, false, ct))
                     if (Regex.Match(Regex.Replace(Mlas.Str(a, "HOLDER"), @"\s+", " "), @"^\(100\) ([^()]+)$") is { Success: true } m && PublicGeo.IsCompany(m.Groups[1].Value)) { names[c] = m.Groups[1].Value.Trim(); break; }
             }
+            // still no name (leases and patents only, e.g. client 10001303 by Omega and McGarry): the province's exploration plans and permits (layer 24) list their holders by
+            // number too, so say which named company it shares them with. A fact off the record, not a claim about who owns whom (2026-12-23 demo walk-through)
+            var partners = new Dictionary<string, string>();
+            foreach (var c in targets.SelectMany(t => t.Clients?.Split(',') ?? []).Distinct().Where(c => !people.Contains(c) && !names.ContainsKey(c) && c.All(char.IsDigit)).ToList())
+            {
+                var with = (await Mlas.QueryAsync(24, "TENURE_HOLDER", $"TENURE_HOLDER LIKE '%{c}%'", null, false, ct))
+                    .SelectMany(x => Mlas.Str(x.Attr, "TENURE_HOLDER").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                    .Where(o => o != c && !people.Contains(o)).GroupBy(o => o).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
+                var named = with.Select(o => names.GetValueOrDefault(o)).Where(n => n is not null).Distinct().Take(2).ToList();
+                if (named.Count == 0)   // the partner may hold nothing in the belt: its name from the companies list (Admin › Properties)
+                    named = await db.Companies.AsNoTracking().Where(x => with.Contains(x.MlasClient!) && x.Type == "company").Select(x => x.Name).Take(2).ToListAsync(ct);
+                if (named.Count > 0) partners[c] = string.Join(" and ", named!);
+            }
             foreach (var t in targets) t.Holder = t.Open ? null : Who(t.Clients?.Split(',') ?? []);
             string Who(string[] clients)
             {
                 if (clients.Length == 0) return "Holder not given in MLAS";
-                var l = clients.Select(c => people.Contains(c) ? "An individual" : names.GetValueOrDefault(c) ?? $"Holder shown only by number in MLAS (client {c})").Distinct().ToList();
+                var l = clients.Select(c => people.Contains(c) ? "An individual" : names.GetValueOrDefault(c) ?? $"Holder shown only by number in MLAS (client {c})" + (partners.TryGetValue(c, out var p) ? $", which shares its exploration permits with {p}" : "")).Distinct().ToList();
                 var s = string.Join(" and ", l);
                 return s.Length <= 400 ? s : s[..400];
             }

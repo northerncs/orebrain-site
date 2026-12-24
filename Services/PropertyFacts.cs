@@ -118,7 +118,13 @@ public static partial class PropertyFacts
             var prop = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(p => p.SetId == set.Id && p.Name == name);
             if (prop is null) return Results.NotFound();
             if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = Array.Empty<object>() });
-            return Results.Json(new { outline = true, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) });
+            // the card takes 7-11 s to work out (2026-12-23 demo walk-through), so keep it 10 minutes; a change to the outline or to any hand-made list it reads starts again
+            var key = $"{prop.Id}|{prop.MatchedUtc:O}|{ground.Area}|{Stamp(app.Environment)}";
+            if (CardCache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(10)) return Results.Json(hit.Card);
+            var card = new { outline = true, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) };
+            foreach (var old in CardCache.Where(x => DateTime.UtcNow - x.Value.At >= TimeSpan.FromMinutes(10)).Select(x => x.Key).ToList()) CardCache.TryRemove(old, out _);
+            CardCache[key] = (DateTime.UtcNow, card);
+            return Results.Json(card);
         }).RequireAuthorization("DataRoom");
 
         // Samples traced by hand to the spot they were taken (Data/Seed/sample-spots.json), each with its report pages. Development only until a person has checked them.
@@ -128,6 +134,16 @@ public static partial class PropertyFacts
             var file = Path.Combine(app.Environment.ContentRootPath, "Data", "Seed", "sample-spots.json");
             return tests && File.Exists(file) ? Results.File(file, "application/json") : Results.Json(Array.Empty<object>());
         }).RequireAuthorization("DataRoom");
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Card)> CardCache = new();
+
+    /// <summary>When the hand-made lists the card reads last changed (a new reading run is caught by the 10 minutes).</summary>
+    static string Stamp(IWebHostEnvironment env)
+    {
+        string[] files = [Path.Combine("App_Data", "held-reports.txt"), Path.Combine("Data", "Seed", "checked-values.json"), Path.Combine("Data", "Seed", "card-exclusions.json"),
+            Path.Combine("Data", "Seed", "whole-sample-assays.json"), Path.Combine("Data", "Seed", "known-results.json")];
+        return string.Join(",", files.Select(f => File.GetLastWriteTimeUtc(Path.Combine(env.ContentRootPath, f)).Ticks));
     }
 
     /// <summary>The card's reports for any piece of ground (a set's property, or "Rank my property"): facts read from reports whose work area touches it,
