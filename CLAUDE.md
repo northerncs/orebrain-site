@@ -1,11 +1,6 @@
 # OreBrain (Site) - notes for Claude sessions
 
-- **Stack:** ASP.NET Core 10 Razor Pages (net10.0, since 2026-12-24 branch `claude/cms-app`; was net8.0), EF Core 10 + Identity, SQL Server. Root namespace `OreBrain`.
-- **A Web Management connected app** (2026-12-24, Graham: "all the pages in the CMS and then the app can have the 3d viewer"): `Services/CmsConnect.cs` (read its header first), through
-  NCS.Apps.Common 1.8.0 (`nuget.config` adds the local `Visual Studio Claude\nuget-local` folder; the server needs the ASP.NET Core 10 hosting bundle). Off unless `Bridge:AppKey` is set. On: WM's button posts a pass to `/Admin/Bridge` (signs in the Ore Brain login with the same email,
-  never makes one; Admins only with `Bridge:AdminsMayUse`); `_Layout` wears the CMS site's header/footer (SiteTemplate) except /map*, /Admin, /embed; `Cms:SiteUrl` sends /terms and /contact to the CMS and
-  makes "/" = /map; `/embed/demo` (= /demo in `_EmbedLayout`, frameable by `Embed:FrameAncestors`); `/connected/ping`, `/connected/summary`, `/health`. Tables bridge_passes / bridge_allowed made at start.
-  Dev: orebrain.ca = dev WM site 330135 (pages Home, Contact, Terms, Map with the App block on), app "Ore Brain map" pointed at http://localhost:5319. Note: `..\Knowledge Base\2026-12-24-cms-connected-app.md`.
+- **Stack:** ASP.NET Core 8 Razor Pages (net8.0), EF Core 8 + Identity, SQL Server. Root namespace `OreBrain`.
 - **Git:** own repo, branch `main`. **Remote `origin` = private GitHub repo `northerncs/orebrain-site`** (SSH key in `D:\SQLBackups\orebrain\secrets`, Graham 2026-12-22); the nightly backup (`Tools/Backup/backup-nightly.ps1`, 4 am) pushes every branch. Commit only your own paths; don't push by hand unless Graham asks.
 - **Database:** `orebrain_dev` on the local default instance `.` (integrated security). Connection string is in
   `appsettings.Development.json` (no secret in it; Claude sessions see a private copy of %APPDATA%, so user-secrets
