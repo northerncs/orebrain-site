@@ -34,6 +34,14 @@ public class GradingModel(AppDbContext db, IWebHostEnvironment web) : PageModel
         return new JsonResult(Grading.List(book, t, family, land, q, Math.Clamp(take, 1, 500), by));
     }
 
+    /// <summary>The look-back map data (as of Grading.LookYear) for the look-back page; read-only.</summary>
+    public async Task<IActionResult> OnGetLookBackAsync()
+    {
+        Response.Headers.CacheControl = "private, no-store";
+        if (await Grading.LoadAsync(web) is not { } book) return new NoContentResult();
+        return new JsonResult(Grading.LookBack(book, Grading.Current(web).Table));
+    }
+
     public IActionResult OnPostSave(Dictionary<string, string> weights)
     {
         var w = new Dictionary<string, double>();

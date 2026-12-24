@@ -237,8 +237,16 @@ public static class Grading
                 {
                     var l = rs.ToList(); if (l.Count == 0) return (NotRead, "No report with text within 1 km");
                     var k = l.SelectMany(x => altered![x.Id]).Distinct().OrderBy(x => x).ToList();
-                    return (k.Count >= 2 ? 1 : k.Count == 1 ? .5 : 0, k.Count == 0 ? $"{l.Count} report{S(l.Count)} within 1 km, none naming gold-type alteration" : $"{l.Count} report{S(l.Count)} within 1 km name {string.Join(", ", k)} alteration");
+                    return (k.Count switch { >= 5 => 1, 4 => .8, 3 => .6, 2 => .35, 1 => .15, _ => 0 }, k.Count == 0 ? $"{l.Count} report{S(l.Count)} within 1 km, none naming gold-type alteration" : $"{l.Count} report{S(l.Count)} within 1 km name {string.Join(", ", k)} alteration");
                 }
+                // recent work: drilling, geochemistry or geophysics filed within 2 km in the 5 years before the grading (as of LookYear: LookYear-5 to LookYear-1)
+                var busy = files.Query(Box(lat, lon, 2)).Where(x => x.Year is not null && (x.Work.Contains("rilling") || x.Work.Contains("eochem") || x.Work.Contains("eophys")) && (x.P.Intersects(pt) || LineKm(x.P.Geometry, lat, lon) <= 2)).DistinctBy(x => x.Id).ToList();
+                (double V, string Why) Recent(int from, int to)
+                {
+                    int n = busy.Count(x => x.Year >= from && x.Year <= to);
+                    return (n >= 5 ? 1 : n >= 2 ? .6 : n == 1 ? .3 : 0, n == 0 ? $"No drilling, geochemistry or geophysics filed within 2 km in {from}-{to}" : $"{n} report{S(n)} with drilling, geochemistry or geophysics within 2 km in {from}-{to}");
+                }
+                v["recentwork"] = Recent(DateTime.UtcNow.Year - 5, DateTime.UtcNow.Year);
                 v["alteration"] = fam != "gold" ? (NotRead, "Only judged for gold so far") : altered is null ? (NotRead, "Report word search not loaded") : Altered(texts);
                 var best = lake.Query(Box(lat, lon, 3)).Where(x => Km(lat, lon, x.Lat, x.Lon) <= 3).Select(x => x.Pct).DefaultIfEmpty(-1).Max();
                 v["lakegold"] = fam != "gold" ? (NotRead, "Only judged for gold so far") : best < 0 ? (NotRead, "No lake-sediment or till sample within 3 km")
@@ -252,6 +260,7 @@ public static class Grading
                 then["drillmetal"] = oldNamed == 0 ? 0 : oldNamed < 5 ? .6 : 1;
                 then["room"] = old.Count == 0 || oldDeep == 0 ? .6 : oldDeep < 150 ? 1 : oldDeep < 300 ? .8 : oldDeep < 600 ? .4 : .1;
                 then["surveys"] = Kinds(cover.Where(x => x.Year < LookYear).Select(x => x.Work));
+                then["recentwork"] = Recent(LookYear - 5, LookYear - 1).V;
                 if (fam == "gold" && altered is not null) then["alteration"] = Altered(texts.Where(x => x.Year < LookYear)).V;
                 then["stage"] = then["grade"] = then["gettable"] = NotRead;   // the answer, too few reports, and today's title
 
@@ -491,6 +500,35 @@ public static class Grading
                 rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), potential = Math.Round(Part(r.S, Pot)), practical = Math.Round(Part(r.S, k => !Pot(k))), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page, r.S.Part,
                 parts = r.S.V.Select((v, i) => new { key = b.Keys[i], points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
             }),
+        };
+    }
+
+    /// <summary>For the look-back map page (2026-12-24): every look-back showing with its Potential grade as of LookYear and whether it became a later find
+    /// (a deposit or prospect first drilled in or after LookYear), plus the headline shares for all metals and for gold. Read-only; same population and score as List's "look".</summary>
+    public static object? LookBack(Book b, Table t)
+    {
+        if (b.LookYear == 0) return null;
+        var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
+        bool Pot(string k) => (t.Criteria.FirstOrDefault(c => c.Key == k)?.Score ?? "potential") != "practical";
+        string Letter(double v) => t.Grades.OrderByDescending(g => g.From).First(g => Math.Round(v) >= g.From).Letter;
+        double Sc(double[] vs) { double got = 0, of = 0; for (int i = 0; i < vs.Length; i++) if (vs[i] >= 0 && Pot(b.Keys[i])) { got += vs[i] * w[i]; of += w[i]; } return of == 0 ? 0 : got / of * 100; }
+        List<(Spot S, bool Yes, double Sc)> Pop(string? fam) => b.Spots.Where(s => s.Then is not null && (s.First is null || s.First >= b.LookYear) && (fam is null || s.Family == fam)
+                && (s.Status is "Deposit" or "Prospect" && s.First is not null || s.Status.EndsWith("Occurrence")))
+            .Select(s => (S: s, Yes: s.Status is "Deposit" or "Prospect" && s.First is not null, Sc: Sc(s.Then!))).OrderByDescending(x => x.Sc).ThenBy(x => x.S.Id, StringComparer.Ordinal).ToList();
+        object Head(string label, List<(Spot S, bool Yes, double Sc)> pop)
+        {
+            int found = pop.Count(x => x.Yes);
+            double In(double share) => found == 0 ? 0 : Math.Round(100.0 * pop.Take((int)Math.Ceiling(pop.Count * share)).Count(x => x.Yes) / found);
+            return new { family = label, showings = pop.Count, laterFinds = found, top10 = In(.1), top25 = In(.25), top50 = In(.5), chance = new { top10 = 10, top25 = 25, top50 = 50 } };
+        }
+        var all = Pop(null); var place = new Dictionary<string, double>();
+        foreach (var fam in all.Select(x => x.S.Family).Distinct()) { var f = Pop(fam); for (int i = 0; i < f.Count; i++) place[f[i].S.Id] = Math.Round(100.0 * (i + 1) / f.Count, 1); }
+        return new
+        {
+            asOf = b.LookYear, built = b.BuiltUtc,
+            headline = new[] { Head("all metals", all), Head("gold", Pop("gold")) },
+            limits = new { todaysVersions = new[] { "bedrock map", "list of known mines and showings" }, line = $"The bedrock map and the list of known mines are today's versions, not as of {b.LookYear}, so they flatter the result somewhat." },
+            spots = all.Select(x => new { id = x.S.Id, lat = x.S.Lat, lon = x.S.Lon, family = x.S.Family, score = Math.Round(x.Sc), letter = Letter(x.Sc), topPctInFamily = place[x.S.Id], isLaterFind = x.Yes, firstDrilled = x.Yes ? x.S.First : null, source = x.S.Link }),
         };
     }
 }

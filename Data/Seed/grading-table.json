@@ -61,6 +61,15 @@
       "source": "Mineral inventory (MDI)"
     },
     {
+      "key": "recentwork",
+      "group": "1. Surroundings",
+      "label": "Recent work filed nearby",
+      "weight": 5,
+      "why": "Where companies are spending on drilling, sampling and geophysics now. All metals.",
+      "levels": "Assessment reports with drilling, geochemistry or geophysics whose work area is within 2 km, dated in the last 5 years: five or more 100%, two to four 60%, one 30%, none 0%",
+      "source": "Assessment file index (AFRI), Ontario Geological Survey"
+    },
+    {
       "key": "rock",
       "group": "3. Geology",
       "label": "Right host rock for the metal",
@@ -120,7 +129,7 @@
       "label": "Alteration reported nearby",
       "weight": 8,
       "why": "Gold-bearing fluids change the rock around them. Reports that describe that change nearby point at a system. Gold only. Found by word search, no AI reading.",
-      "levels": "Kinds named in reports whose work area is within 1 km (carbonate/ankerite/iron carbonate, sericite, silicification, albitization, fuchsite/mariposite, pyritization): two or more kinds 100%, one 50%, none 0%. Mentions with \"no\", \"not\", \"weak\", \"minor\", \"trace\", \"absent\" and similar are not counted. No report with text within 1 km: left out of the score",
+      "levels": "Kinds named in reports whose work area is within 1 km (carbonate/ankerite/iron carbonate, sericite, silicification, albitization, fuchsite/mariposite, pyritization): five or more kinds 100%, four 80%, three 60%, two 35%, one 15%, none 0%. Mentions with \"no\", \"not\", \"weak\", \"minor\", \"trace\", \"absent\" and similar are not counted. No report with text within 1 km: left out of the score",
       "source": "Assessment reports (free word search) placed by the assessment file index (AFRI)"
     },
     {
