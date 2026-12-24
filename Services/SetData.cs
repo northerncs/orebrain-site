@@ -131,6 +131,7 @@ public static partial class SetData
     {
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         if (ext == ".zip" && kind is "holes" or "planned" && HasCsv(path, "collar")) return ReadHoles(path, zone);
+        if (ext == ".zip" && kind is "holes" && !HasShp(path)) throw new InvalidDataException("A drill-hole .zip needs a CSV with \"collar\" in its file name (and surveys / assays / intervals CSVs beside it).");
         if (ext == ".zip" && kind == "picture") return ReadPicture(path, zone);
         if (ext == ".zip" && kind == "model") return ReadModel(path, zone);   // 3D shells (Services/SetDataModels.cs, stage D)
         if (kind == "readings") return ReadReadingsPicture(path, fileName, zone);   // gridded here (Services/SetDataGrid.cs, stage C)
@@ -169,6 +170,8 @@ public static partial class SetData
             if (crs == "nad27") throw new InvalidDataException("The file says NAD27. Export it in NAD83 (or WGS84): NAD27 sits about 200 m off in Ontario.");
             var zz = fileZone ?? zone;
             if (zz is < 14 or > 18) throw new InvalidDataException("Pick the UTM zone (Ontario is 15, 16, 17 or 18).");
+            if (all.All(c => c.Y is >= 150_000 and <= 850_000 && c.X is >= 4_600_000 and <= 6_800_000))
+                throw new InvalidDataException("Easting and northing look the wrong way round (the x column holds numbers like 5,300,000, which are northings). Swap the column names.");
             if (all.Any(c => c.X is < 150_000 or > 850_000 || c.Y is < 4_600_000 or > 6_800_000))
                 throw new InvalidDataException("These numbers are neither longitude / latitude nor UTM in Ontario. A local grid (e.g. 3400E, 200N) has to be exported in UTM first.");
             foreach (var (g, _, _) in raw) { g.Apply(new ToLonLat(zz)); g.GeometryChanged(); }
@@ -178,6 +181,8 @@ public static partial class SetData
         var lines = feats.Count(f => f.Item1 is LineString); var pts = feats.Count(f => f.Item1 is Point); var polys = feats.Count(f => f.Item1 is Polygon);
         return new Read(feats, $"{fmt}, {note}: {string.Join(", ", new[] { (lines, "line"), (polys, "shape"), (pts, "point") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:N0} {x.Item2}{(x.Item1 == 1 ? "" : "s")}"))}");
     }
+
+    static bool HasShp(string zipPath) { using var z = ZipFile.OpenRead(zipPath); return z.Entries.Any(e => e.Name.EndsWith(".shp", StringComparison.OrdinalIgnoreCase)); }
 
     sealed class ToLonLat(int zone) : ICoordinateSequenceFilter
     {

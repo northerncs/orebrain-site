@@ -32,6 +32,60 @@ public class SetDataModel(AppDbContext db, IWebHostEnvironment env) : PageModel
 
     public async Task<IActionResult> OnGetAsync(int id) => await LoadAsync(id) ? Page() : NotFound();
 
+    // ---- stage F: sample files, and checking a file before it goes in (Services/SetDataGuide.cs)
+    public SetData.CheckResult? Check { get; private set; }
+    public string? CheckToken { get; private set; }
+    public string? CheckFile { get; private set; }
+    public (string Kind, string? Name, string? Label, string Audience, string Colour, string? Source, int Zone) Posted { get; private set; }
+
+    /// <summary>A made-up file of that kind, placed on this set's own ground, to show the columns.</summary>
+    public async Task<IActionResult> OnGetSampleAsync(int id, string kind)
+    {
+        if (!await LoadAsync(id) || !SetData.Guides.ContainsKey(kind)) return NotFound();
+        var c = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == id && !p.IsNeighbour && p.Outline != null).Select(p => p.Outline!.InteriorPoint).FirstOrDefaultAsync();
+        var (bytes, fileName, type) = SetData.Sample(kind, c?.Y ?? 48.15, c?.X ?? -80.0);
+        return File(bytes, type, fileName);
+    }
+
+    /// <summary>Reads the file as Load would, saves nothing in the database, and shows what would go in. The file waits (up to 2 hours) so "Load it" needs no second upload.</summary>
+    public async Task<IActionResult> OnPostCheckAsync(int id, IFormFile? file, string kind, string name, string? label, string audience, string colour, string? source, int zone, CancellationToken ct)
+    {
+        if (!await LoadAsync(id)) return NotFound();
+        if (file is null || file.Length == 0) { Flash = "Pick a file first."; return RedirectToPage(new { id }); }
+        var dir = SetData.Folder(env, id); Directory.CreateDirectory(dir);
+        foreach (var old in Directory.GetFiles(dir, "check-*")) if (System.IO.File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddHours(-2)) System.IO.File.Delete(old);
+        var safe = System.Text.RegularExpressions.Regex.Replace(Path.GetFileName(file.FileName), @"[^\w.\-]+", "_");
+        CheckToken = $"check-{Guid.NewGuid():N}__{safe}";
+        var path = Path.Combine(dir, CheckToken);
+        await using (var s = System.IO.File.Create(path)) await file.CopyToAsync(s, ct);
+        Check = await SetData.CheckAsync(db, id, path, safe, kind, zone, ct);
+        if (!Check.Ok) { System.IO.File.Delete(path); CheckToken = null; }
+        CheckFile = file.FileName;
+        Posted = (kind, name, label, audience, colour, source, zone);
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostLoadCheckedAsync(int id, string token, string kind, string name, string? label, string audience, string colour, string? source, int zone, CancellationToken ct)
+    {
+        if (!await LoadAsync(id)) return NotFound();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(token ?? "", @"^check-[0-9a-f]{32}__[\w.\-]+$")) return BadRequest();
+        var path = Path.Combine(SetData.Folder(env, id), token!);
+        if (!System.IO.File.Exists(path)) { Flash = "That checked file is gone (kept 2 hours): pick it again."; return RedirectToPage(new { id }); }
+        try
+        {
+            SetDataset d;
+            await using (var s = System.IO.File.OpenRead(path))
+            {
+                var f = new FormFile(s, 0, s.Length, "file", token![(token.IndexOf("__") + 2)..]);
+                d = await SetData.SaveAsync(db, env, id, f, kind, name, label, audience, colour, source, zone, User.Identity?.Name, ct);
+            }
+            Flash = $"Loaded \"{d.Name}{(d.Label is null ? "" : " " + d.Label)}\": {d.ReadNote}.";
+        }
+        catch (InvalidDataException ex) { Flash = "Not loaded: " + ex.Message; }
+        System.IO.File.Delete(path);
+        return RedirectToPage(new { id });
+    }
+
     public async Task<IActionResult> OnPostUploadAsync(int id, IFormFile? file, string kind, string name, string? label, string audience, string colour, string? source, int zone, CancellationToken ct)
     {
         if (!await LoadAsync(id)) return NotFound();

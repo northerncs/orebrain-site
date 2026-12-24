@@ -63,23 +63,66 @@
     </form>
   }
 
-  <h3>Load a file</h3>
+  <h3 id="load">Load a file</h3>
+  @if (Model.Check is { } ck)
+  {
+    var pz = Model.Posted;
+    <div class="note-box" role="status" style="max-width:900px;border-left:4px solid @(ck.Ok ? (ck.Warnings.Count == 0 ? "#2e7d32" : "#e0a000") : "#c62828")">
+      <b>Check of @Model.CheckFile as @SetData.KindText(pz.Kind):</b>
+      @if (!ck.Ok) { <p>It can't be loaded: @ck.Note</p> }
+      else
+      {
+        <p>Read as @ck.Note. @ck.Count.ToString("N0") shape@(ck.Count == 1 ? "" : "s")@(ck.Box is null ? "" : ", " + ck.Box).</p>
+        @foreach (var g in ck.Good) { <div>✓ @g</div> }
+        @foreach (var w in ck.Warnings) { <div>⚠ @w</div> }
+        <p class="muted" style="margin:.5em 0 0">Nothing is saved yet.</p>
+        <form method="post" asp-page-handler="LoadChecked" style="margin-top:6px">
+          <input type="hidden" name="token" value="@Model.CheckToken"><input type="hidden" name="kind" value="@pz.Kind"><input type="hidden" name="name" value="@pz.Name">
+          <input type="hidden" name="label" value="@pz.Label"><input type="hidden" name="audience" value="@pz.Audience"><input type="hidden" name="colour" value="@pz.Colour">
+          <input type="hidden" name="source" value="@pz.Source"><input type="hidden" name="zone" value="@pz.Zone">
+          <button class="btn gold sm" type="submit">Load it as "@(string.IsNullOrWhiteSpace(pz.Name) ? Model.CheckFile : pz.Name) @pz.Label" (@(pz.Audience == "admin" ? "Admins only" : "this set's logins"))</button>
+          <a href="#load" class="muted" style="margin-left:8px">or change the file or settings below and check again</a>
+        </form>
+      }
+    </div>
+  }
+  @{ var pk = Model.Check is null ? "gridlines" : Model.Posted.Kind; }
   <form method="post" asp-page-handler="Upload" enctype="multipart/form-data" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;max-width:900px">
-    <label style="grid-column:1/-1"><b>File</b> <span class="muted">GeoJSON, KML / KMZ, a zipped shapefile (.zip holding .shp, .dbf, .prj), ASCII DXF, or CSV with x/y (or lon/lat) columns and an optional line column (a points CSV keeps its other columns, e.g. au_ppb).
-      <b>Drill holes:</b> a .zip of CSVs named *collar* (hole, x, y, elev, length, azimuth, dip, year, company), *survey* (hole, depth, azimuth, dip), *assay* (hole, from, to, then element/value/unit, or a column per element such as au_ppb), *interval* (hole, from, to, code, description).
-      <b>Survey readings:</b> a CSV (or a .zip with one) of easting, northing (or lon, lat) and a value column (value, total_field_nt, tmi ...; else the last number column): gridded into a coloured picture here, and kept so it can be merged.
-      <b>3D model:</b> a .zip of .obj shells with vertices in UTM (easting, northing, elevation above sea level), one shell per file; an optional index.json [{"file": "a.obj", "name": "Amplitude ≥ 0.01", "colour": "#d7191c", "group": "Amplitude", "level": 0.01}]; depth slices = pictures listed as {"slices": [{"image": "ch_300.webp", "bounds": [w, s, e, n], "elev": 300, "group": "Chargeability"}]}.
-      <b>Survey picture:</b> a .zip with one .png/.jpg/.webp (north up, longitude / latitude) and a .json {"bounds": [west, south, east, north]}.</span><br>
-      <input type="file" name="file" required accept=".geojson,.json,.kml,.kmz,.zip,.dxf,.csv,.txt"></label>
-    <label><b>Kind</b><br><select name="kind">@foreach (var (k, t, m) in SetData.Kinds) { <option value="@k">@t – @m</option> }</select></label>
-    <label><b>Name</b><br><input name="name" maxlength="160" placeholder="e.g. Grid lines" style="width:100%"></label>
-    <label><b>Label</b> <span class="muted">(year or version)</span><br><input name="label" maxlength="60" placeholder="e.g. 1994–96" style="width:100%"></label>
-    <label><b>Colour</b><br><input type="color" name="colour" value="#ffffff"></label>
-    <label><b>Who sees it</b><br><select name="audience"><option value="set">This set's logins</option><option value="admin">Admins only</option></select></label>
+    <label style="grid-column:1/-1"><b>Kind</b><br><select name="kind" id="sd-kind" style="max-width:100%">@foreach (var (k, t, m) in SetData.Kinds) { <option value="@k" selected="@(k == pk)">@t – @m</option> }</select></label>
+    <label style="grid-column:1/-1"><b>File</b><br><input type="file" name="file" required accept=".geojson,.json,.kml,.kmz,.zip,.dxf,.csv,.txt"></label>
+    <div style="grid-column:1/-1" id="sd-guides">
+      @foreach (var (k, g) in SetData.Guides)
+      {
+        <div class="sd-guide" data-k="@k" style="@(k == pk ? "" : "display:none");border:1px solid #ddd;border-radius:6px;padding:8px 10px;background:#fafafa">
+          <div><b>@SetData.KindText(k):</b> @g.Files <a href="?handler=Sample&kind=@k" style="white-space:nowrap">Download a sample file</a>
+            <small class="muted">(made up, placed on this set's ground)</small></div>
+          <table class="table" style="width:100%;margin:6px 0 0;font-size:.9em">
+            <thead><tr><th>Column</th><th>Also read as</th><th></th><th>What it is</th></tr></thead>
+            <tbody>@foreach (var c in g.Cols) { <tr><td><code>@c.Name</code></td><td><small>@c.Also</small></td><td>@(c.Need ? "needed" : "")</td><td>@c.Means</td></tr> }</tbody>
+          </table>
+          @if (g.Tip is not null) { <div class="muted" style="margin-top:4px">@g.Tip</div> }
+        </div>
+      }
+      <div class="muted" style="margin-top:4px">Column names are matched without regard to case. Coordinates: UTM NAD83 (zone from the file, else the form) or longitude / latitude; NAD27 (about 200 m off) and local grids (3400E / 200N) are refused.</div>
+    </div>
+    <label><b>Name</b><br><input name="name" maxlength="160" placeholder="e.g. Grid lines" style="width:100%" value="@Model.Posted.Name"></label>
+    <label><b>Label</b> <span class="muted">(year or version)</span><br><input name="label" maxlength="60" placeholder="e.g. 1994–96" style="width:100%" value="@Model.Posted.Label"></label>
+    <label><b>Colour</b><br><input type="color" name="colour" value="@(Model.Posted.Colour ?? "#ffffff")"></label>
+    <label><b>Who sees it</b><br><select name="audience"><option value="set">This set's logins</option><option value="admin" selected="@(Model.Posted.Audience == "admin")">Admins only</option></select></label>
     <label><b>UTM zone</b> <span class="muted">(used only when the file is in UTM and doesn't say which zone)</span><br>
-      <select name="zone">@for (var z = 15; z <= 18; z++) { <option value="@z" selected="@(z == Model.Zone)">@z (NAD83)</option> }</select></label>
-    <label style="grid-column:1/-1"><b>Source</b> <span class="muted">(shown with it: who made it, which survey or report)</span><br><input name="source" maxlength="400" style="width:100%"></label>
-    <div style="grid-column:1/-1"><button class="btn gold sm" type="submit">Load</button>
-      <span class="muted">A local grid (e.g. 3400E / 200N) must be in UTM or lon/lat first; NAD27 files are refused (about 200 m off).</span></div>
+      @{ var zsel = Model.Check is null ? Model.Zone : Model.Posted.Zone; }
+      <select name="zone">@for (var z = 15; z <= 18; z++) { <option value="@z" selected="@(z == zsel)">@z (NAD83)</option> }</select></label>
+    <label style="grid-column:1/-1"><b>Source</b> <span class="muted">(shown with it: who made it, which survey or report)</span><br><input name="source" maxlength="400" style="width:100%" value="@Model.Posted.Source"></label>
+    <div style="grid-column:1/-1"><button class="btn sm" type="submit" formaction="?handler=Check">Check only</button>
+      <button class="btn gold sm" type="submit">Load</button>
+      <span class="muted">"Check only" reads the file and says what would go in and what looks wrong, without saving it.</span></div>
   </form>
+  <script>
+    (function () {
+      var k = document.getElementById('sd-kind');
+      function show() { document.querySelectorAll('.sd-guide').forEach(function (d) { d.style.display = d.dataset.k === k.value ? '' : 'none'; }); }
+      k.addEventListener('change', show);
+      @if (Model.Check is not null) { <text>document.getElementById('load').scrollIntoView();</text> }
+    })();
+  </script>
 </section>
