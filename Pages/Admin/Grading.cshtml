@@ -4,7 +4,6 @@
 @using OreBrain.Services
 @{ ViewData["Title"] = "Grading table – Admin – Ore Brain"; }
 @section Head {
-  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
   <style>
     .gr-n { width:76px; text-align:right; } .gr-g { background:#eef1f4; font-weight:700; } .gr-r { text-align:right !important; white-space:nowrap; }
     #gr-map { height:360px; border:1px solid var(--line); border-radius:6px; margin:10px 0; background:#dfe6ea; }
@@ -45,7 +44,7 @@
       "Finds later discoveries?" is a look-back test: every spot is scored again using only drill holes and reports dated before @Grading.LookYear and camps known by then.
       Spots first drilled in @Grading.LookYear or later that are now deposits or prospects are the later discoveries; the figure is how often one of them beat an ordinary showing on that line alone, as of @Grading.LookYear. 50% is a coin toss.
       Showings close by and the rock map are not dated, so they may know a little more than anyone did then. The gravity and lake-sediment lines are not dated either; "Alteration reported nearby" uses only reports from before then.</p>
-    <p class="muted"><b>Ground that can't be staked</b> is not given a low score. A showing in a First Nation reserve, a provincial park or conservation reserve, or on unheld land withdrawn from staking is marked "stopped" on its record and left out of the list; choose "Stopped" under Ground to see them. The boundaries are read fresh from the province at each grading (Ontario Parks and Protected Areas and First Nation reserves on Land Information Ontario, open data; withdrawals from MLAS).</p>
+    <p class="muted"><b>Ground that can't be staked</b> is not given a low score. A showing in a First Nation reserve, a provincial park or conservation reserve, or on unheld land withdrawn from staking is marked "stopped" on its record and left out of the list; choose "Stopped" under Ground on the results page to see them. The boundaries are read fresh from the province at each grading (Ontario Parks and Protected Areas and First Nation reserves on Land Information Ontario, open data; withdrawals from MLAS).</p>
     <p id="gr-look" role="status"></p>
     <p><button class="btn gold" type="submit">Save weights</button> <button class="btn" type="button" id="gr-std">Put back the standard weights</button>
       <small class="muted" id="gr-try" role="status">@(Model.Saved is null ? "Using the standard weights." : $"Weights saved {Model.Saved}.")</small></p>
@@ -54,28 +53,10 @@
   <h3>Not scored yet</h3>
   <ul>@foreach (var m in Model.Table.Missing) { <li><b>@m.Label.</b> @m.Why</li> }</ul>
 
-  <h2 style="margin-top:2rem">Best spots</h2>
-  @if (Model.Book is { } b)
-  {
-    <p class="muted">@b.Spots.Count.ToString("N0") showings graded @b.BuiltUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"); holders as of @b.HoldersUtc.ToString("yyyy-MM-dd"). Producing mines and quarries are left out.
-      Spots in a First Nation reserve, provincial park or conservation reserve, or on unheld land withdrawn from staking, are stopped and listed apart. Check title and land status again before acting.
-      @(b.Grades.Length > 0 ? $"Grades: {b.Grades}. Not checked by a person." : "")</p>
-    <div class="gr-f">
-      <label>Metal<select id="gr-family"><option value="">All</option>@foreach (var f in Grading.Families) { <option value="@f.Key">@f.Name</option> }</select></label>
-      <label>Ground<select id="gr-land"><option value="">All but stopped</option><option value="open">Open to stake</option><option value="held">Held</option><option value="grades">With gold grades read</option><option value="private">Private land with mining rights</option><option value="closed">Not open, or not checked</option><option value="stopped">Stopped</option></select></label>
-      <label>Rank by<select id="gr-by"><option value="">Overall score</option><option value="potential">Potential</option><option value="practical">Practical</option></select></label>
-      <label>Find a name, township or holder<input id="gr-q" type="search"></label>
-    </div>
-    <p id="gr-sumline" role="status">Loading…</p>
-    <div id="gr-map"></div>
-    <div class="tablewrap"><table class="grid" style="width:100%">
-      <thead><tr><th>Rank</th><th>Grade</th><th>Potential</th><th>Practical</th><th>Spot</th><th>Metals</th><th>Listed as</th><th>Who holds it</th></tr></thead><tbody id="gr-rows"></tbody></table></div>
-    <p><button class="btn" type="button" id="gr-next" hidden>Show more</button></p>
-  }
-  else { <p>Nothing graded yet.</p> }
+  <h3>Results</h3>
+  <p>@if (Model.Book is { } b) { <text>@b.Spots.Count.ToString("N0") showings graded @b.BuiltUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"). </text> } <a href="/Admin/GradingResults">See the ranked showings and the map</a> (they use the saved weights).</p>
   <form method="post" asp-page-handler="Build"><button class="btn" type="submit">Grade all the spots again</button> <small class="muted">Do this after reloading a public layer or the holder map. Takes a few minutes.</small></form>
 </section>
 @section Scripts {
-  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
   <script src="~/assets/ob-grading.js" asp-append-version="true"></script>
 }

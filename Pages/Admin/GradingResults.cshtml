@@ -1,0 +1,45 @@
+@page
+@model OreBrain.Pages.Admin.GradingResultsModel
+@using OreBrain.Services
+@{ ViewData["Title"] = "Grading results – Admin – Ore Brain"; }
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <style>
+    .gr-n { width:76px; text-align:right; } .gr-g { background:#eef1f4; font-weight:700; } .gr-r { text-align:right !important; white-space:nowrap; }
+    #gr-map { height:360px; border:1px solid var(--line); border-radius:6px; margin:10px 0; background:#dfe6ea; }
+    .gr-f { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:end; margin:10px 0; } .gr-f label { font-size:14px; font-weight:600; } .gr-f select, .gr-f input { display:block; margin-top:2px; max-width:100%; }
+    .gr-l { display:inline-block; width:26px; line-height:26px; text-align:center; border-radius:5px; color:#fff; font-weight:700; }
+    .gr-A { background:#14663a; } .gr-B { background:#2f6fa3; } .gr-C { background:#8a6100; } .gr-D { background:#5c6a77; } .gr-E { background:#4a4a4a; }
+    .gr-name { background:none; border:0; padding:0; font:inherit; font-weight:600; color:#1f5f8b; text-align:left; cursor:pointer; text-decoration:underline; }
+    tr.gr-more > td { background:#fafbfc; } tr.gr-more table { width:100%; font-size:14px; } tr.gr-more table td { padding:3px 8px; }
+    .gr-sort { background:none; border:0; padding:0; font:inherit; font-weight:700; color:inherit; cursor:pointer; white-space:nowrap; }
+    .gr-sort::after { content:" \2195"; opacity:.3; font-weight:400; } .gr-sort:hover::after { opacity:.7; }
+    th[aria-sort="ascending"] .gr-sort::after { content:" \25B2"; opacity:1; } th[aria-sort="descending"] .gr-sort::after { content:" \25BC"; opacity:1; }
+  </style>
+}
+<section class="wrap admin">
+  <h2>Grading results <span class="tag red">first draft</span></h2>
+  <p>Ontario's recorded metal showings, ranked by the <a href="/Admin/Grading">grading table</a> with its saved weights. A grade says where to look first. It does not say there is ore. Click a column heading to sort by it; click again to reverse.</p>
+  @if (Model.Book is { } b)
+  {
+    <p class="muted">@b.Spots.Count.ToString("N0") showings graded @b.BuiltUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"); holders as of @b.HoldersUtc.ToString("yyyy-MM-dd"). Producing mines and quarries are left out.
+      Spots in a First Nation reserve, provincial park or conservation reserve, or on unheld land withdrawn from staking, are stopped and listed apart. Check title and land status again before acting.
+      @(b.Grades.Length > 0 ? $"Grades: {b.Grades}. Not checked by a person." : "")</p>
+    <div class="gr-f">
+      <label>Metal<select id="gr-family"><option value="">All</option>@foreach (var f in Grading.Families) { <option value="@f.Key">@f.Name</option> }</select></label>
+      <label>Ground<select id="gr-land"><option value="">All but stopped</option><option value="open">Open to stake</option><option value="held">Held</option><option value="grades">With gold grades read</option><option value="private">Private land with mining rights</option><option value="closed">Not open, or not checked</option><option value="stopped">Stopped</option></select></label>
+      <label>Rank by<select id="gr-by"><option value="">Overall score</option><option value="potential">Potential</option><option value="practical">Practical</option></select></label>
+      <label>Find a name, township or holder<input id="gr-q" type="search"></label>
+    </div>
+    <p id="gr-sumline" role="status">Loading…</p>
+    <div id="gr-map"></div>
+    <div class="tablewrap"><table class="grid" style="width:100%">
+      <thead id="gr-head"><tr><th data-sort="rank"><button type="button" class="gr-sort">Rank</button></th><th data-sort="rank" data-grade><button type="button" class="gr-sort">Grade</button></th><th data-sort="potential"><button type="button" class="gr-sort">Potential</button></th><th data-sort="practical"><button type="button" class="gr-sort">Practical</button></th><th data-sort="name"><button type="button" class="gr-sort">Spot</button></th><th data-sort="metals"><button type="button" class="gr-sort">Metals</button></th><th data-sort="status"><button type="button" class="gr-sort">Listed as</button></th><th data-sort="holder"><button type="button" class="gr-sort">Who holds it</button></th></tr></thead><tbody id="gr-rows"></tbody></table></div>
+    <p><button class="btn" type="button" id="gr-next" hidden>Show more</button></p>
+  }
+  else { <p>Nothing graded yet.</p> }
+</section>
+@section Scripts {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-grading.js" asp-append-version="true"></script>
+}

@@ -22,6 +22,7 @@
         "/admin/clientsites" => "clientsites",
         "/admin/properties" => "properties",
         "/admin/grading" => "grading",
+        "/admin/gradingresults" => "gradingresults",
         _ => "",
     };
     string? Cur(string k) => k == here ? "page" : null;
@@ -47,6 +48,7 @@
     <a href="/Admin/Properties" aria-current="@Cur("properties")"><i class="fa fa-th-large" aria-hidden="true"></i> Properties</a>
     <a href="/Admin/Layers" aria-current="@Cur("layers")"><i class="fa fa-globe" aria-hidden="true"></i> Public map layers</a>
     <a href="/Admin/Grading" aria-current="@Cur("grading")"><i class="fa fa-list-ol" aria-hidden="true"></i> Grading table</a>
+    <a href="/Admin/GradingResults" aria-current="@Cur("gradingresults")"><i class="fa fa-trophy" aria-hidden="true"></i> Grading results</a>
 
     <p class="adm-group">Website</p>
     <a href="/Admin/Site" aria-current="@Cur("site")"><i class="fa fa-sliders" aria-hidden="true"></i> Site settings</a>

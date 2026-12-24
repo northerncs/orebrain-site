@@ -453,7 +453,7 @@ public static class Grading
         return list.OrderByDescending(x => x.Pct).ToList();
     }
 
-    public static object List(Book b, Table t, string? family, string? land, string? q, int take, string? by = null)
+    public static object List(Book b, Table t, string? family, string? land, string? q, int take, string? by = null, string? sort = null, bool desc = false)
     {
         var w = b.Keys.Select(k => t.Criteria.FirstOrDefault(c => c.Key == k)?.Weight ?? 0).ToArray();
         bool Pot(string k) => (t.Criteria.FirstOrDefault(c => c.Key == k)?.Score ?? "potential") != "practical";
@@ -473,6 +473,17 @@ public static class Grading
             .Select((r, i) => (r.S, r.Sc, r.More, Rank: i + 1)).ToList();
         var hit = ranked.Where(r => (land is not ("held" or "open" or "private" or "closed") || r.S.Land == land || land == "closed" && r.S.Land == "unchecked")
             && (string.IsNullOrEmpty(q) || new[] { r.S.Name, r.S.Township, r.S.District, r.S.Holder, r.S.Id }.Any(x => x?.Contains(q, StringComparison.OrdinalIgnoreCase) == true))).ToList();
+        // column sort (2026-12-24): reorders the whole match list before "take", so the first page is the true top; Rank keeps the ranking position
+        IOrderedEnumerable<(Spot S, double Sc, int[] More, int Rank)>? o = sort switch
+        {
+            "potential" => desc ? hit.OrderByDescending(r => Part(r.S, Pot)) : hit.OrderBy(r => Part(r.S, Pot)),
+            "practical" => desc ? hit.OrderByDescending(r => Part(r.S, k => !Pot(k))) : hit.OrderBy(r => Part(r.S, k => !Pot(k))),
+            "name" or "metals" or "status" or "holder" => (Func<(Spot S, double Sc, int[] More, int Rank), string>)(sort switch { "name" => r => r.S.Name, "metals" => r => r.S.Metals, "status" => r => r.S.Status, _ => r => r.S.Holder }) is var key
+                ? desc ? hit.OrderByDescending(r => string.IsNullOrEmpty(key(r)) ? 0 : 1).ThenByDescending(key, StringComparer.OrdinalIgnoreCase) : hit.OrderBy(r => string.IsNullOrEmpty(key(r)) ? 1 : 0).ThenBy(key, StringComparer.OrdinalIgnoreCase) : null,
+            "rank" when desc => hit.OrderByDescending(r => r.Rank),
+            _ => null,
+        };
+        if (o is not null) hit = o.ThenBy(r => r.Rank).ToList();
         // look-back: as of LookYear, did Potential put the later discoveries near the top?
         object? look = null;
         var pop = b.LookYear == 0 ? [] : b.Spots.Where(s => s.Then is not null && (s.First is null || s.First >= b.LookYear) && (string.IsNullOrEmpty(family) || s.Family == family)
@@ -491,14 +502,14 @@ public static class Grading
         }
         return new
         {
-            look, by = by is "potential" or "practical" ? by : "total",
+            look, by = by is "potential" or "practical" ? by : "total", sort = o is null ? "rank" : sort, desc,
             total = ranked.Count, matches = hit.Count, grades = t.Grades.Select(g => new { g.Letter, g.From, n = ranked.Count(r => Letter(r.Sc) == g.Letter) }),
             check = b.Keys.Select((k, i) => new { key = k, beats = k == "stage" ? null : Beats(b, s => s.V[i]) }),
             geology = Beats(b, s => Part(s, k => k is "rock" or "fault" or "contact")), untold = Beats(b, s => Part(s, k => k != "stage")),
             spots = hit.Take(take).Select(r => new
             {
                 rank = r.Rank, score = Math.Round(r.Sc), grade = Letter(r.Sc), potential = Math.Round(Part(r.S, Pot)), practical = Math.Round(Part(r.S, k => !Pot(k))), more = r.More[0], r.S.Id, r.S.Name, r.S.Status, r.S.Metals, r.S.Township, r.S.District, r.S.Lat, r.S.Lon, r.S.Link, r.S.Holder, r.S.Stop, r.S.Note, r.S.Report, r.S.Page, r.S.Part,
-                parts = r.S.V.Select((v, i) => new { key = b.Keys[i], points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
+                parts = r.S.V.Select((v, i) => new { key = b.Keys[i], label = t.Criteria.FirstOrDefault(c => c.Key == b.Keys[i])?.Label, points = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(v * w[i] / Total(r.S) * 100, 1), of = v < 0 || Total(r.S) == 0 ? (double?)null : Math.Round(w[i] / Total(r.S) * 100, 1), why = r.S.Why[i] }),
             }),
         };
     }

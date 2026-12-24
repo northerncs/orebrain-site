@@ -23,7 +23,7 @@ public class GradingModel(AppDbContext db, IWebHostEnvironment web) : PageModel
     }
 
     /// <summary>The ranked list. "w" carries weights being tried out (key:number, comma separated); they are not saved.</summary>
-    public async Task<IActionResult> OnGetListAsync(string? family, string? land, string? q, string? w, int take = 50, string? by = null)
+    public async Task<IActionResult> OnGetListAsync(string? family, string? land, string? q, string? w, int take = 50, string? by = null, string? sort = null, bool desc = false)
     {
         Response.Headers.CacheControl = "private, no-store";
         if (await Grading.LoadAsync(web) is not { } book) return new NoContentResult();
@@ -31,7 +31,7 @@ public class GradingModel(AppDbContext db, IWebHostEnvironment web) : PageModel
         foreach (var p in (w ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
             if (p.Split(':') is [var k, var n] && t.Criteria.FirstOrDefault(c => c.Key == k) is { } c && double.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) && x is >= 0 and <= 100) c.Weight = x;
         if (t.Criteria.Sum(c => c.Weight) <= 0) return BadRequest("At least one weight must be above 0.");
-        return new JsonResult(Grading.List(book, t, family, land, q, Math.Clamp(take, 1, 500), by));
+        return new JsonResult(Grading.List(book, t, family, land, q, Math.Clamp(take, 1, 500), by, sort, desc));
     }
 
     /// <summary>The look-back map data (as of Grading.LookYear) for the look-back page; read-only.</summary>
