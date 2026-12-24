@@ -22,8 +22,15 @@
       .catch(function () { out.innerHTML = '<p class="rk-err">That didn\'t load. Check the connection and try again.</p>'; });
   }
   // the public demo (/demo, Services/Demo.cs) has no box: #rk-out data-src names a ready-made report to draw
-  if (!form && out && out.dataset.src) fetch(out.dataset.src).then(function (r) { return r.json(); }).then(function (d) { if (d.error) { out.innerHTML = '<p class="rk-err">' + esc(d.error) + '</p>'; return; } draw(d); })
-    .catch(function () { out.innerHTML = '<p class="rk-err">The report did not load. Try again.</p>'; });
+  // a free report (/r/{token}, Services/FreeReport.cs) answers 202 while it is still being made: wait and ask again
+  function ready(tries) {
+    fetch(out.dataset.src).then(function (r) {
+      if (r.status === 202 && tries < 60) { out.innerHTML = '<p class="rk-wait">Your report is being made: reading the province\'s claims service and our tables. This page fills in by itself (up to a minute or two)…</p>'; setTimeout(function () { ready(tries + 1); }, 4000); return null; }
+      return r.json();
+    }).then(function (d) { if (!d) return; if (d.error) { out.innerHTML = '<p class="rk-err">' + esc(d.error) + '</p>'; return; } draw(d); })
+      .catch(function () { out.innerHTML = '<p class="rk-err">The report did not load. Try again.</p>'; });
+  }
+  if (!form && out && out.dataset.src) ready(0);
   if (form) form.addEventListener('submit', function (e) { e.preventDefault(); go(true); });
   var u = new URLSearchParams(location.search);
   if (form && u.get('q')) { qIn.value = u.get('q'); if (u.get('r')) rIn.value = u.get('r'); go(false); }

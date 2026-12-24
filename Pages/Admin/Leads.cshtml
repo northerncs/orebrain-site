@@ -1,0 +1,35 @@
+@page
+@{
+    // Admin › Leads (2026-12-23): everyone who asked for a free property report (/free-report, Services/FreeReport.cs). "News" = they ticked the box
+    // (CASL consent to news); without it, email them only about their own report.
+    ViewData["Title"] = "Leads – Admin – Ore Brain";
+    var db = HttpContext.RequestServices.GetRequiredService<OreBrain.Data.AppDbContext>();
+    var rows = await OreBrain.Services.FreeReport.AllAsync(db);
+}
+<section class="wrap admin">
+  <h2>Leads <small class="muted">free property reports</small></h2>
+  <p class="muted">Everyone who asked for a free report on <a href="/free-report">/free-report</a>. <b>News = yes</b> means they ticked the box to get our news;
+    without it, write to them only about their report.</p>
+  @if (rows.Count == 0) { <p class="muted">None yet.</p> }
+  else
+  {
+    <div class="tablewrap"><table class="grid" style="width:100%">
+      <thead><tr><th>When (UTC)</th><th>Who</th><th>Asked about</th><th>Report</th><th>Emailed</th><th>Views</th><th>News</th></tr></thead>
+      <tbody>
+      @foreach (var l in rows)
+      {
+        <tr>
+          <td style="white-space:nowrap">@l.CreatedUtc.ToString("yyyy-MM-dd HH:mm")</td>
+          <td><b>@l.Name</b>@if (!string.IsNullOrEmpty(l.Company)) { <br>@l.Company }<br><a href="mailto:@l.Email">@l.Email</a></td>
+          <td style="max-width:280px">@l.Query@if (!string.IsNullOrEmpty(l.Place)) { <div class="muted" style="font-size:12px">@l.Place</div> }</td>
+          <td style="white-space:nowrap">@if (l.Status == "done") { <a href="/r/@l.Token" target="_blank">Open</a> @(l.Grade is null ? "" : " · grade " + l.Grade) }
+            else if (l.Status == "failed") { <span style="color:var(--red)" title="@l.Error">failed</span> } else { @l.Status }</td>
+          <td style="white-space:nowrap">@(l.EmailedUtc?.ToString("yyyy-MM-dd HH:mm") ?? "not sent")</td>
+          <td>@l.Views</td>
+          <td>@(l.News ? "yes" : "no")</td>
+        </tr>
+      }
+      </tbody>
+    </table></div>
+  }
+</section>

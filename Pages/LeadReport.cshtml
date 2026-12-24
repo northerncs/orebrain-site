@@ -1,0 +1,26 @@
+@page "/r/{token}"
+@{
+    // A free report's own page (Services/FreeReport.cs): the token in the address is the key, no sign-in. Drawn by ob-rank.js from #rk-out data-src,
+    // which waits while the report is still being made (202). Noindex like the whole site.
+    ViewData["Title"] = "Your property report – Ore Brain";
+    var token = (string?)RouteData.Values["token"] ?? "";
+}
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
+  <link rel="stylesheet" href="~/assets/ob-demo.css" asp-append-version="true">
+}
+<div class="wrap rk dm">
+  <p class="dm-kicker" style="margin-top:16px">Ore Brain · free property report</p>
+  <div id="rk-out" data-src="/api/free-report/@Uri.EscapeDataString(token)" aria-live="polite"><p class="rk-wait">Loading your report…</p></div>
+  <section class="dm-end">
+    <h2>See your ground in 3D, with every record behind it</h2>
+    <p>Ore Brain puts your properties on a map of all of Ontario's public exploration records, and ranks where to look next. Reply to our email or get in touch.</p>
+    <a class="btn gold" href="/contact">Contact us</a> <a class="btn" href="/demo">See the Eby-Otto example</a>
+  </section>
+</div>
+@section Scripts {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-facts.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-rank.js" asp-append-version="true"></script>
+}

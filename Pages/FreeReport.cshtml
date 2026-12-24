@@ -1,0 +1,69 @@
+@page "/free-report"
+@{
+    // Free report by email, the lead form (2026-12-23, Graham). Services/FreeReport.cs, wwwroot/assets/ob-lead.js. Public once an Admin opens it below;
+    // until then visitors see "coming soon". No sign-in. Noindex like the whole site.
+    ViewData["Title"] = "Free report on your property – Ore Brain";
+    var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    var isAdmin = User.IsInRole(OreBrain.Data.Seeder.AdminRole);
+    var open = OreBrain.Services.FreeReport.Open(env);
+    var mailReady = HttpContext.RequestServices.GetRequiredService<OreBrain.Services.EnquiryMail>().Configured;
+}
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="~/assets/ob-rank.css" asp-append-version="true">
+  <link rel="stylesheet" href="~/assets/ob-demo.css" asp-append-version="true">
+}
+<div class="wrap rk dm">
+  @if (isAdmin)
+  {
+    <form method="post" action="/free-report/access" class="rk-access">
+      @Html.AntiForgeryToken()
+      @if (open) { <span><b>Open to the public.</b></span><input type="hidden" name="open" value="0"><button class="btn" type="submit">Close it (Admins only)</button> }
+      else { <span><b>Admins only for now:</b> visitors see "coming soon". You can test it.</span><input type="hidden" name="open" value="1"><button class="btn" type="submit">Open it to the public</button> }
+      @if (!mailReady) { <span style="color:var(--red)"><b>Mail is not set up</b> (Smtp Host/User/Password), so no email goes out: the report link shows on screen and in Admin › Leads.</span> }
+      <a href="/Admin/Leads">Admin › Leads</a>
+    </form>
+  }
+  <section class="dm-hero">
+    <p class="dm-kicker">Free · Ontario · public records</p>
+    <h1>Get a free report on your property</h1>
+    <p>Type your claim numbers or drop a pin. Ore Brain reads Ontario's public records on that ground (claims and holders, mineral showings, drill holes,
+      assessment reports, geology) and grades it, every line with its source. We email you a link to the report; save it as a PDF from the page.</p>
+    <p class="rk-note">See an example first: <a href="/demo">Eby-Otto, Kirkland Lake</a>. A first draft for evaluation only, not a qualified person's opinion or advice to buy or sell.</p>
+  </section>
+
+  @if (!open && !isAdmin)
+  {
+    <section class="rk-rep"><h2>Coming soon</h2><p>Free reports open here shortly. Meanwhile, <a href="/contact">contact us</a> and we'll make yours by hand.</p></section>
+  }
+  else
+  {
+    <form id="lead-form" class="rk-rep lead-form" autocomplete="on">
+      @Html.AntiForgeryToken()
+      <h2>Your property</h2>
+      <div class="rk-row">
+        <input id="lead-q" name="q" placeholder="Claim numbers, e.g. 4281035, 4281036  or  48.1535, -79.9721" aria-label="Claim numbers or latitude, longitude" required autocomplete="off">
+        <label class="rk-r">Around a point <select id="lead-r" name="r"><option value="0.5">0.5 km</option><option value="1" selected>1 km</option><option value="2">2 km</option><option value="5">5 km</option></select></label>
+      </div>
+      <p class="rk-pick-hint muted">Or click the map to drop a pin (drag it to move it). The circle is the "Around a point" distance.</p>
+      <div id="rk-pick" aria-label="Map: click to drop a pin"></div>
+      <h2 style="margin-top:20px">Where to send it</h2>
+      <div class="lead-grid">
+        <label>Your name <input name="name" required maxlength="120" autocomplete="name"></label>
+        <label>Email <input name="email" type="email" required maxlength="200" autocomplete="email"></label>
+        <label>Company (optional) <input name="company" maxlength="160" autocomplete="organization"></label>
+      </div>
+      <label class="lead-hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+      <label class="lead-news"><input type="checkbox" name="news" value="1"> Yes, also send me occasional news from Ore Brain (new data, new tools). You can unsubscribe at any time.</label>
+      <p class="rk-note">We use your email to send this report and, only if you tick the box, our news. We never sell or share it. Each email has an unsubscribe link.</p>
+      <button class="btn gold" type="submit">Email me the report</button>
+      <div id="lead-out" aria-live="polite"></div>
+    </form>
+  }
+</div>
+@section Scripts {
+  @if (open || isAdmin) {
+  <script src="~/lib/leaflet-1.9.4/leaflet.min.js"></script>
+  <script src="~/assets/ob-lead.js" asp-append-version="true"></script>
+  }
+}
