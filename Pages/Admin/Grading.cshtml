@@ -44,7 +44,8 @@
     <p class="muted">Two scores: <b>Potential</b> (geology and evidence) and <b>Practical</b> (lines marked Practical: room left, who holds the ground). The overall score uses both.
       "Finds later discoveries?" is a look-back test: every spot is scored again using only drill holes and reports dated before @Grading.LookYear and camps known by then.
       Spots first drilled in @Grading.LookYear or later that are now deposits or prospects are the later discoveries; the figure is how often one of them beat an ordinary showing on that line alone, as of @Grading.LookYear. 50% is a coin toss.
-      Showings close by and the rock map are not dated, so they may know a little more than anyone did then.</p>
+      Showings close by and the rock map are not dated, so they may know a little more than anyone did then. The gravity and lake-sediment lines are not dated either; "Alteration reported nearby" uses only reports from before then.</p>
+    <p class="muted"><b>Ground that can't be staked</b> is not given a low score. A showing in a First Nation reserve, a provincial park or conservation reserve, or on unheld land withdrawn from staking is marked "stopped" on its record and left out of the list; choose "Stopped" under Ground to see them. The boundaries are read fresh from the province at each grading (Ontario Parks and Protected Areas and First Nation reserves on Land Information Ontario, open data; withdrawals from MLAS).</p>
     <p id="gr-look" role="status"></p>
     <p><button class="btn gold" type="submit">Save weights</button> <button class="btn" type="button" id="gr-std">Put back the standard weights</button>
       <small class="muted" id="gr-try" role="status">@(Model.Saved is null ? "Using the standard weights." : $"Weights saved {Model.Saved}.")</small></p>

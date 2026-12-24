@@ -147,9 +147,17 @@ public static class Grading
             var holes = new STRtree<(double Lat, double Lon, double? Len, string El, int? Year)>();
             foreach (var d in await db.DrillHoles.AsNoTracking().Where(d => d.HoleType == null || !d.HoleType.StartsWith("Overburden")).Select(d => new { d.Lat, d.Lon, d.LengthM, d.Elements, d.Year }).ToListAsync(ct))
                 holes.Insert(new Envelope(new Coordinate(d.Lon, d.Lat)), (d.Lat, d.Lon, d.LengthM, d.Elements ?? "", d.Year is > 1900 and < 2100 ? d.Year : null));
-            var files = new STRtree<(IPreparedGeometry P, string Work, int? Year)>();
-            foreach (var a in await db.AssessmentFiles.AsNoTracking().Where(a => a.MaxLon - a.MinLon < 0.5).Select(a => new { a.Shape, a.WorkGroup, Year = a.YearTo ?? a.YearFrom }).ToListAsync(ct))
-                if (a.Shape is { IsEmpty: false } g) files.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g.IsValid ? g : g.Buffer(0)), a.WorkGroup ?? "", a.Year));
+            var files = new STRtree<(IPreparedGeometry P, string Work, int? Year, string Id)>();
+            foreach (var a in await db.AssessmentFiles.AsNoTracking().Where(a => a.MaxLon - a.MinLon < 0.5).Select(a => new { a.Shape, a.WorkGroup, Year = a.YearTo ?? a.YearFrom, a.TechId }).ToListAsync(ct))
+                if (a.Shape is { IsEmpty: false } g) files.Insert(g.EnvelopeInternal, (PreparedGeometryFactory.Prepare(g.IsValid ? g : g.Buffer(0)), a.WorkGroup ?? "", a.Year, a.TechId ?? ""));
+
+            // three lines from public data made by Tools/Grading/grading_extras.py (2026-12-24); a missing file leaves its line out of every score
+            T? Seed<T>(string f) { var p = Path.Combine(web.ContentRootPath, "Data", "Seed", f); return File.Exists(p) ? JsonSerializer.Deserialize<T>(File.ReadAllText(p)) : default; }
+            var altered = Seed<Dictionary<string, string[]>>("grading-alteration.json");   // report -> alteration kinds named (every report with a text layer)
+            var gravity = new STRtree<(double Lat, double Lon)>(); var gravPts = Seed<double[][]>("grading-gravity.json");
+            foreach (var x in gravPts ?? []) gravity.Insert(new Envelope(new Coordinate(x[0], x[1])), (x[1], x[0]));
+            var lake = new STRtree<(double Lat, double Lon, double Pct)>(); var lakePts = Seed<double[][]>("grading-lake-gold.json");
+            foreach (var x in lakePts ?? []) lake.Insert(new Envelope(new Coordinate(x[0], x[1])), (x[1], x[0], x[2]));
 
             var held = new STRtree<(IPreparedGeometry P, string Name, string Type, int Pieces)>(); DateTime holdersUtc;
             await using (var f = File.OpenRead(holderFile))
@@ -201,6 +209,9 @@ public static class Grading
                 double fk = fault.Query(Box(lat, lon, 2)).Select(g => LineKm(g, lat, lon)).DefaultIfEmpty(99).Min(), ck = at.G is null ? 99 : LineKm(at.G, lat, lon);
                 v["fault"] = (fk < .5 ? 1 : fk < 1 ? .7 : fk < 2 ? .4 : 0, fk < 2 ? $"{fk:0.0} km from a mapped fault" : "No mapped fault within 2 km");
                 v["contact"] = (ck < .25 ? 1 : ck < .75 ? .5 : 0, ck < .75 ? $"{ck * 1000:0} m from a rock contact" : "No rock contact within 750 m");
+                double gk = gravity.Query(Box(lat, lon, 3)).Select(x => Km(lat, lon, x.Lat, x.Lon)).DefaultIfEmpty(99).Min();
+                v["gravity"] = fam != "gold" ? (NotRead, "Only judged for gold so far") : gravPts is null ? (NotRead, "Gravity data not loaded")
+                    : (gk < 1 ? 1 : gk < 3 ? .5 : 0, gk < 3 ? $"{gk:0.0} km from the edge of a dense rock body (gravity)" : "No gravity edge within 3 km");
 
                 var dh = holes.Query(Box(lat, lon, .5)).Where(d => Km(lat, lon, d.Lat, d.Lon) <= .5).ToList();
                 int named = dh.Count(d => metals.Any(n => d.El.Contains(n, StringComparison.OrdinalIgnoreCase)));
@@ -220,6 +231,18 @@ public static class Grading
                 double Kinds(IEnumerable<string> ws) => new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Count(k => ws.Any(w => w.Contains(k))) / 4.0;
                 var kinds = new[] { "Geology", "Geochemistry", "Geophysics", "Drilling" }.Where(k => work.Any(w => w.Contains(k))).Select(k => k.ToLowerInvariant()).ToList();
                 v["surveys"] = (kinds.Count / 4.0, work.Count == 0 ? "No assessment report covers the spot" : $"{work.Count} report{S(work.Count)} on file: {(kinds.Count == 0 ? "other work only" : string.Join(", ", kinds))}");
+                // alteration words in reports whose work area is within 1 km (only reports with a text layer count as "on file")
+                var texts = altered is null ? [] : files.Query(Box(lat, lon, 1)).Where(x => altered.ContainsKey(x.Id) && (x.P.Intersects(pt) || LineKm(x.P.Geometry, lat, lon) <= 1)).DistinctBy(x => x.Id).ToList();
+                (double V, string Why) Altered(IEnumerable<(IPreparedGeometry P, string Work, int? Year, string Id)> rs)
+                {
+                    var l = rs.ToList(); if (l.Count == 0) return (NotRead, "No report with text within 1 km");
+                    var k = l.SelectMany(x => altered![x.Id]).Distinct().OrderBy(x => x).ToList();
+                    return (k.Count >= 2 ? 1 : k.Count == 1 ? .5 : 0, k.Count == 0 ? $"{l.Count} report{S(l.Count)} within 1 km, none naming gold-type alteration" : $"{l.Count} report{S(l.Count)} within 1 km name {string.Join(", ", k)} alteration");
+                }
+                v["alteration"] = fam != "gold" ? (NotRead, "Only judged for gold so far") : altered is null ? (NotRead, "Report word search not loaded") : Altered(texts);
+                var best = lake.Query(Box(lat, lon, 3)).Where(x => Km(lat, lon, x.Lat, x.Lon) <= 3).Select(x => x.Pct).DefaultIfEmpty(-1).Max();
+                v["lakegold"] = fam != "gold" ? (NotRead, "Only judged for gold so far") : best < 0 ? (NotRead, "No lake-sediment or till sample within 3 km")
+                    : (best >= .98 ? 1 : best >= .95 ? .7 : best >= .90 ? .4 : 0, $"Best lake-sediment or till gold within 3 km is in the top {Math.Max(1, Math.Ceiling((1 - best) * 100)):0}% of its survey method");
 
                 // the same spot as it stood before the look-back year: only holes and reports dated before it, only camps known by then
                 var then = v.ToDictionary(x => x.Key, x => x.Value.V);
@@ -229,6 +252,7 @@ public static class Grading
                 then["drillmetal"] = oldNamed == 0 ? 0 : oldNamed < 5 ? .6 : 1;
                 then["room"] = old.Count == 0 || oldDeep == 0 ? .6 : oldDeep < 150 ? 1 : oldDeep < 300 ? .8 : oldDeep < 600 ? .4 : .1;
                 then["surveys"] = Kinds(cover.Where(x => x.Year < LookYear).Select(x => x.Work));
+                if (fam == "gold" && altered is not null) then["alteration"] = Altered(texts.Where(x => x.Year < LookYear)).V;
                 then["stage"] = then["grade"] = then["gettable"] = NotRead;   // the answer, too few reports, and today's title
 
                 var who = held.Query(here).Where(x => x.P.Intersects(pt)).Select(x => (x.Name, x.Type, x.Pieces)).Distinct().OrderByDescending(x => x.Pieces).ToList();

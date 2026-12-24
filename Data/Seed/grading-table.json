@@ -1,55 +1,258 @@
 {
   "version": 1,
   "about": "FIRST DRAFT, 2026-12-20. The first four groups follow the four property characteristics of the Kilburn geoscience rating method (L.C. Kilburn, CIM Bulletin, 1990). The points, the levels and the fifth group are Ore Brain's own and need a geologist's review.",
-  "grades": [ { "letter": "A", "from": 75 }, { "letter": "B", "from": 60 }, { "letter": "C", "from": 45 }, { "letter": "D", "from": 30 }, { "letter": "E", "from": 0 } ],
+  "grades": [
+    {
+      "letter": "A",
+      "from": 75
+    },
+    {
+      "letter": "B",
+      "from": 60
+    },
+    {
+      "letter": "C",
+      "from": 45
+    },
+    {
+      "letter": "D",
+      "from": 30
+    },
+    {
+      "letter": "E",
+      "from": 0
+    }
+  ],
   "criteria": [
-    { "key": "camp", "group": "1. Surroundings", "label": "Mines and deposits nearby", "weight": 12,
+    {
+      "key": "camp",
+      "group": "1. Surroundings",
+      "label": "Mines and deposits nearby",
+      "weight": 12,
       "why": "Deposits cluster in camps. Kilburn's first factor is location next to known mineralization.",
-      "levels": "Mines and deposits of the same metal family 1 to 10 km away: none 0%, one 40%, two to four 70%, five or more 100%", "source": "Mineral inventory (MDI)" },
-    { "key": "stage", "group": "2. What has been found", "label": "How far the find has got", "weight": 18,
+      "levels": "Mines and deposits of the same metal family 1 to 10 km away: none 0%, one 40%, two to four 70%, five or more 100%",
+      "source": "Mineral inventory (MDI)"
+    },
+    {
+      "key": "stage",
+      "group": "2. What has been found",
+      "label": "How far the find has got",
+      "weight": 18,
       "why": "Measured mineralization is worth more than a sample on surface. Kilburn's second factor is the amount and grade on the property.",
-      "levels": "Deposit 100%, past mine 90%, small past mine 75%, prospect 60%, occurrence 30%, discretionary occurrence 10%", "source": "Mineral inventory (MDI) status" },
-    { "key": "grade", "group": "2. What has been found", "label": "Best gold grade and width", "weight": 20,
+      "levels": "Deposit 100%, past mine 90%, small past mine 75%, prospect 60%, occurrence 30%, discretionary occurrence 10%",
+      "source": "Mineral inventory (MDI) status"
+    },
+    {
+      "key": "grade",
+      "group": "2. What has been found",
+      "label": "Best gold grade and width",
+      "weight": 20,
       "why": "Grade times width is how gold drilling is compared. Read from the reports by AI and not checked by a person. Lengths are along the hole, not true width.",
-      "levels": "Best interval in holes within 500 m, in gram-metres (g/t times metres): 50 or more 100%, 20 80%, 10 60%, 5 40%, 1 20%, less 0%. Where no results have been read the line is left out of the score", "source": "Assessment reports read so far (Kirkland Lake belt only)" },
-    { "key": "cluster", "group": "2. What has been found", "label": "Other showings close by", "weight": 5,
+      "levels": "Best interval in holes within 500 m, in gram-metres (g/t times metres): 50 or more 100%, 20 80%, 10 60%, 5 40%, 1 20%, less 0%. Where no results have been read the line is left out of the score",
+      "source": "Assessment reports read so far (Kirkland Lake belt only)"
+    },
+    {
+      "key": "cluster",
+      "group": "2. What has been found",
+      "label": "Other showings close by",
+      "weight": 5,
       "why": "Several showings together suggest a bigger system than one alone.",
-      "levels": "Other records of the same metal family 0.25 to 2 km away: none 0%, one 40%, two to four 70%, five or more 100%", "source": "Mineral inventory (MDI)" },
-    { "key": "rock", "group": "3. Geology", "label": "Right host rock for the metal", "weight": 13,
+      "levels": "Other records of the same metal family 0.25 to 2 km away: none 0%, one 40%, two to four 70%, five or more 100%",
+      "source": "Mineral inventory (MDI)"
+    },
+    {
+      "key": "rock",
+      "group": "3. Geology",
+      "label": "Right host rock for the metal",
+      "weight": 13,
       "why": "Each deposit type favours certain rocks. Kilburn's fourth factor is favourable geology.",
-      "levels": "0 to 100% by rock group, judged separately for each metal family", "source": "OGS bedrock map, about 1:250,000" },
-    { "key": "fault", "group": "3. Geology", "label": "Near a mapped fault", "weight": 10,
+      "levels": "0 to 100% by rock group, judged separately for each metal family",
+      "source": "OGS bedrock map, about 1:250,000"
+    },
+    {
+      "key": "fault",
+      "group": "3. Geology",
+      "label": "Near a mapped fault",
+      "weight": 10,
       "why": "Faults are the plumbing that carried metal-bearing fluids, above all for gold.",
-      "levels": "Under 0.5 km 100%, under 1 km 70%, under 2 km 40%, farther 0%", "source": "OGS faults" },
-    { "key": "contact", "group": "3. Geology", "label": "Near a rock contact", "weight": 5,
+      "levels": "Under 0.5 km 100%, under 1 km 70%, under 2 km 40%, farther 0%",
+      "source": "OGS faults"
+    },
+    {
+      "key": "contact",
+      "group": "3. Geology",
+      "label": "Near a rock contact",
+      "weight": 5,
       "why": "Ore often forms where two different rocks meet.",
-      "levels": "Under 250 m 100%, under 750 m 50%, farther 0%", "source": "OGS bedrock map, about 1:250,000" },
-    { "key": "drillmetal", "group": "4. Test results so far", "label": "Metal reported in drilling", "weight": 12,
+      "levels": "Under 250 m 100%, under 750 m 50%, farther 0%",
+      "source": "OGS bedrock map, about 1:250,000"
+    },
+    {
+      "key": "gravity",
+      "group": "3. Geology",
+      "label": "Edge of a dense rock body",
+      "weight": 5,
+      "why": "Gold often sits where dense rock meets lighter rock: the edges of greenstone belts and big intrusions. Gold only. The gravity grid is coarse (2 km), so the bands are wide.",
+      "levels": "Distance to a shallow gravity edge (the steeper half of the horizontal-gradient maxima): under 1 km 100%, under 3 km 50%, farther 0%",
+      "source": "USGS (McCafferty) and Geological Survey of Canada, 2017: gravity of the US and Canada (public domain / Open Government Licence - Canada)"
+    },
+    {
+      "key": "drillmetal",
+      "group": "4. Test results so far",
+      "label": "Metal reported in drilling",
+      "weight": 12,
       "why": "The strongest sign we have for all Ontario. It says the metal was reported, not how much: grades are not in this index.",
-      "levels": "Holes within 500 m whose record names the metal: none 0%, one to four 60%, five or more 100%", "source": "Ontario drill hole database" },
-    { "key": "surveys", "group": "4. Test results so far", "label": "Ground surveys on file", "weight": 5,
+      "levels": "Holes within 500 m whose record names the metal: none 0%, one to four 60%, five or more 100%",
+      "source": "Ontario drill hole database"
+    },
+    {
+      "key": "surveys",
+      "group": "4. Test results so far",
+      "label": "Ground surveys on file",
+      "weight": 5,
       "why": "Past work can be reused, which makes the next step cheaper. It does not say what the surveys found.",
-      "levels": "25% for each kind filed over the spot: geology, geochemistry, geophysics, drilling", "source": "Assessment file index (AFRI)" },
-    { "key": "room", "score": "practical", "group": "4. Test results so far", "label": "Room left to find more", "weight": 10,
+      "levels": "25% for each kind filed over the spot: geology, geochemistry, geophysics, drilling",
+      "source": "Assessment file index (AFRI)"
+    },
+    {
+      "key": "alteration",
+      "group": "4. Test results so far",
+      "label": "Alteration reported nearby",
+      "weight": 8,
+      "why": "Gold-bearing fluids change the rock around them. Reports that describe that change nearby point at a system. Gold only. Found by word search, no AI reading.",
+      "levels": "Kinds named in reports whose work area is within 1 km (carbonate/ankerite/iron carbonate, sericite, silicification, albitization, fuchsite/mariposite, pyritization): two or more kinds 100%, one 50%, none 0%. Mentions with \"no\", \"not\", \"weak\", \"minor\", \"trace\", \"absent\" and similar are not counted. No report with text within 1 km: left out of the score",
+      "source": "Assessment reports (free word search) placed by the assessment file index (AFRI)"
+    },
+    {
+      "key": "lakegold",
+      "group": "4. Test results so far",
+      "label": "Gold in lake sediment or till",
+      "weight": 5,
+      "why": "Gold carried from bedrock into lakes and glacial till can point up-ice to its source. Gold only. Few surveys are loaded yet, so most spots have no sample nearby.",
+      "levels": "Best gold sample within 3 km, as a percentile within its lab method and sample type: top 2% 100%, top 5% 70%, top 10% 40%, else 0%. No sample within 3 km: left out of the score",
+      "source": "Geological Survey of Canada, CDoGS (Open Government Licence - Canada)"
+    },
+    {
+      "key": "room",
+      "score": "practical",
+      "group": "4. Test results so far",
+      "label": "Room left to find more",
+      "weight": 10,
       "why": "Ground drilled only near surface is still open below. Deeply drilled ground has had its chance.",
-      "levels": "Longest hole within 500 m: under 150 m 100%, under 300 m 80%, no recorded hole 60%, under 600 m 40%, longer 10%. A past mine gets 40% at most", "source": "Ontario drill hole database" },
-    { "key": "gettable", "score": "practical", "group": "5. Could you get it?", "label": "Who holds the ground", "weight": 10,
+      "levels": "Longest hole within 500 m: under 150 m 100%, under 300 m 80%, no recorded hole 60%, under 600 m 40%, longer 10%. A past mine gets 40% at most",
+      "source": "Ontario drill hole database"
+    },
+    {
+      "key": "gettable",
+      "score": "practical",
+      "group": "5. Could you get it?",
+      "label": "Who holds the ground",
+      "weight": 10,
       "why": "A good spot only counts if a deal is possible.",
-      "levels": "Open to stake 100%, company with 100 pieces or fewer 80%, private person 70%, company with 101 to 300 pieces 50%, private land with mining rights 40%, bigger company or not open 20%", "source": "MLAS claims, staking grid and private land" }
+      "levels": "Open to stake 100%, company with 100 pieces or fewer 80%, private person 70%, company with 101 to 300 pieces 50%, private land with mining rights 40%, bigger company or not open 20%",
+      "source": "MLAS claims, staking grid and private land"
+    }
   ],
   "missing": [
-    { "label": "Grades and widths outside the belt, and for metals other than gold", "why": "Needs more report reading. Surface samples are not used either, since most have no mapped place." },
-    { "label": "Alteration", "why": "Carbonate, sericite, sulphides and similar signs. In the reports, not in a province-wide index." },
-    { "label": "Soil, till and lake-sediment results", "why": "Not loaded yet." },
-    { "label": "Geophysical targets", "why": "Airborne magnetic and electromagnetic maps. Not loaded yet." },
-    { "label": "Roads, power and distance to a mill", "why": "Needs road and mill locations." },
-    { "label": "Metallurgy, old-mine clean-up, community consultation", "why": "Checked by people, one spot at a time, once a spot is short-listed." }
+    {
+      "label": "Grades and widths outside the belt, and for metals other than gold",
+      "why": "Needs more report reading. Surface samples are not used either, since most have no mapped place."
+    },
+    {
+      "label": "Soil results, and lake-sediment and till surveys not yet loaded",
+      "why": "22 GSC surveys are in (line \"Gold in lake sediment or till\"); the rest of CDoGS and the provincial (OGS) surveys are not. OGS data needs permission."
+    },
+    {
+      "label": "Geophysical targets",
+      "why": "Airborne magnetic and electromagnetic maps. Waiting for geophysical-data.canada.ca. Gravity edges are in."
+    },
+    {
+      "label": "Roads, power and distance to a mill",
+      "why": "Needs road and mill locations."
+    },
+    {
+      "label": "Metallurgy, old-mine clean-up, community consultation",
+      "why": "Checked by people, one spot at a time, once a spot is short-listed."
+    },
+    {
+      "label": "Major gold breaks (Larder Lake-Cadillac, Porcupine-Destor and others)",
+      "why": "The province's faults layer does not draw them as long lines, so they cannot be told from ordinary faults. Needs a map of the major deformation zones."
+    },
+    {
+      "label": "Size of nearby mines",
+      "why": "Production and resource figures are not in the province's open MDI layer; its record pages need a subscription key. Needs the MDI download with its production tables."
+    }
   ],
   "rocks": {
-    "gold":    { "maficvolc": 1, "ironfm": 1, "ultramafic": 0.9, "alkalic": 0.9, "felsicvolc": 0.8, "maficintr": 0.7, "sediment": 0.6, "granitic": 0.5, "gneiss": 0.2, "other": 0.3, "paleozoic": 0, "cobalt": 0.1 },
-    "base":    { "felsicvolc": 1, "maficvolc": 0.9, "ironfm": 0.6, "maficintr": 0.5, "sediment": 0.5, "ultramafic": 0.4, "granitic": 0.3, "gneiss": 0.2, "alkalic": 0.2, "other": 0.3, "paleozoic": 0.1, "cobalt": 0.3 },
-    "nickel":  { "ultramafic": 1, "maficintr": 1, "maficvolc": 0.6, "other": 0.4, "ironfm": 0.3, "felsicvolc": 0.3, "gneiss": 0.3, "granitic": 0.2, "sediment": 0.2, "alkalic": 0.2, "paleozoic": 0, "cobalt": 0.2 },
-    "silver":  { "maficintr": 1, "sediment": 0.9, "maficvolc": 0.8, "felsicvolc": 0.5, "ultramafic": 0.4, "ironfm": 0.4, "granitic": 0.3, "gneiss": 0.2, "alkalic": 0.2, "other": 0.3, "paleozoic": 0, "cobalt": 1 },
-    "lithium": { "sediment": 1, "granitic": 0.9, "maficvolc": 0.8, "gneiss": 0.6, "maficintr": 0.5, "felsicvolc": 0.5, "ultramafic": 0.4, "ironfm": 0.4, "alkalic": 0.2, "other": 0.3, "paleozoic": 0, "cobalt": 0.1 }
+    "gold": {
+      "maficvolc": 1,
+      "ironfm": 1,
+      "ultramafic": 0.9,
+      "alkalic": 0.9,
+      "felsicvolc": 0.8,
+      "maficintr": 0.7,
+      "sediment": 0.6,
+      "granitic": 0.5,
+      "gneiss": 0.2,
+      "other": 0.3,
+      "paleozoic": 0,
+      "cobalt": 0.1
+    },
+    "base": {
+      "felsicvolc": 1,
+      "maficvolc": 0.9,
+      "ironfm": 0.6,
+      "maficintr": 0.5,
+      "sediment": 0.5,
+      "ultramafic": 0.4,
+      "granitic": 0.3,
+      "gneiss": 0.2,
+      "alkalic": 0.2,
+      "other": 0.3,
+      "paleozoic": 0.1,
+      "cobalt": 0.3
+    },
+    "nickel": {
+      "ultramafic": 1,
+      "maficintr": 1,
+      "maficvolc": 0.6,
+      "other": 0.4,
+      "ironfm": 0.3,
+      "felsicvolc": 0.3,
+      "gneiss": 0.3,
+      "granitic": 0.2,
+      "sediment": 0.2,
+      "alkalic": 0.2,
+      "paleozoic": 0,
+      "cobalt": 0.2
+    },
+    "silver": {
+      "maficintr": 1,
+      "sediment": 0.9,
+      "maficvolc": 0.8,
+      "felsicvolc": 0.5,
+      "ultramafic": 0.4,
+      "ironfm": 0.4,
+      "granitic": 0.3,
+      "gneiss": 0.2,
+      "alkalic": 0.2,
+      "other": 0.3,
+      "paleozoic": 0,
+      "cobalt": 1
+    },
+    "lithium": {
+      "sediment": 1,
+      "granitic": 0.9,
+      "maficvolc": 0.8,
+      "gneiss": 0.6,
+      "maficintr": 0.5,
+      "felsicvolc": 0.5,
+      "ultramafic": 0.4,
+      "ironfm": 0.4,
+      "alkalic": 0.2,
+      "other": 0.3,
+      "paleozoic": 0,
+      "cobalt": 0.1
+    }
   }
 }
