@@ -230,4 +230,4 @@
   Kirkland Gold: Core photos EO-22-004 (173 boxes + XRF spots, at the collar, Admins only) and Field photos (356, kirklandgold.com public_ok = 1, the set's logins); captions are tidied file names with people's names removed (`..\Knowledge Base\data\kg-photos\`).
   (Latitude, longitude | UTM switch, a box per number, joined into the one hidden `Near` the server reads, so old `?Near=` links work; a pasted pair or triple spreads over the boxes).
   **Live search**: `wwwroot/assets/ob-live-search.js` asks the form's own GET as you type (450 ms pause, lists at once, waits while a text box has one letter) and swaps only `#live-results`; the address bar follows.
-  **Packing every property at once starves SQL Server** (2026-12-23: the 3D page timed out while "Pack the next 100" looped); 1,644 of 3,236 packed, the rest wait. Pack in small runs, or when nobody is using the PC.
+  **Packing every property at once starves SQL Server** (2026-12-23: the 3D page timed out while "Pack the next 100" looped); All 3,236 packed by 2026-12-23 23:37 in runs of 100 with a 30 s pause (15 s to 2.5 min a run). Pack in small runs, or when nobody is using the PC.
