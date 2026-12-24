@@ -35,7 +35,8 @@ function obClaims(map, o) {
     var i = f.properties.h, h = H(i), c = h ? h.colour : '#888';
     if (!shown(i)) return { stroke: false, fill: false };
     var off = focus !== null && focus !== i, priv = h && h.type === 'private';
-    return { color: off ? '#8a8f96' : map.hasLayer(o.photo) ? c : dark(c), weight: off ? .5 : focus === i ? 3 : 1.6, opacity: off ? .5 : .95, fillColor: off ? '#b8bdc4' : c, fillOpacity: off ? .12 : priv ? .38 : .58 };
+    // (2026-12-24, Graham: borders "the same way" as kirklandgold.com: lighter in the middle, a firm darker edge)
+    return { color: off ? '#8a8f96' : dark(c), weight: off ? .5 : focus === i ? 3.2 : 2.2, opacity: off ? .5 : 1, fillColor: off ? '#b8bdc4' : c, fillOpacity: off ? .12 : priv ? .28 : .42 };
   }
   function restyle() { blocks.setStyle(style); label(); draw(); }
 
@@ -132,9 +133,15 @@ function obClaims(map, o) {
         '<div style="margin-top:6px">' + (h.box ? '<button type="button" class="btn sm" data-a="all">Show all its ground</button> ' : '') + '<button type="button" class="btn sm" data-a="off">Show everyone</button></div>';
       card.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { if (b.getAttribute('data-a') === 'off') { find.value = ''; single(null); } else fit(h); }); });
     }
+    // "Show only this holder" means only it (2026-12-24, Graham: "show only dome mine still shows stardust and kirkland gold"): the set's own
+    // red ground and names and the other sets' cyan ground step aside too, and come back with "Show everyone"
+    map.getContainer().classList.toggle('ob-who-solo', i !== null);
     blocks.setStyle(style); draw(); label();
     if (h && zoom) fit(h);
   }
+  (function () { var st = document.createElement('style');
+    st.textContent = '.ob-who-solo .leaflet-whoother-pane, .ob-who-solo .ob-redline, .ob-who-solo .ob-glow, .ob-who-solo .ob-label.ob-own { display:none !important; }';
+    document.head.appendChild(st); })();
   function facts(h) {
     return 'In all of Ontario: ' + num(h.ha) + ' ha' + (h.type === 'private' ? '' : ', ' + esc(pieces(h.pieces))) + '.' +
       (h.due ? '<br>' + num(h.due) + ' claim' + (h.due === 1 ? '' : 's') + ' due within 6 months.' : '') + (h.shared ? '<br>' + num(h.shared) + ' held with someone else.' : '') +
@@ -176,7 +183,7 @@ function obClaims(map, o) {
     var head = '<b><span class="ob-who-sw" style="background:' + h.colour + '"></span>' + esc(h.type === 'private' ? 'Private holder' : h.name) + '</b>' +
       '<p style="margin:4px 0">This group: ' + num(e.layer.feature.properties.ha) + ' ha.<br>' + facts(h) + '</p>' +
       (h.type === 'private' ? '' : '<p style="margin:4px 0"><button type="button" class="btn sm" data-who-a="only" data-h="' + i + '">Show only this holder</button>' + (h.box ? ' <button type="button" class="btn sm" data-who-a="all" data-h="' + i + '">All its ground</button>' : '') + '</p>');
-    var spot = !window.obRankOK ? '' : '<p style="margin:8px 0 0"><a href="/map/rank?q=' + e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
+    var spot = !window.obRankOK ? '' : '<p style="margin:8px 0 0"><a href="/map/rank?lat=' + e.latlng.lat.toFixed(5) + '&lon=' + e.latlng.lng.toFixed(5) + '&r=1">Rank 1 km round this spot</a></p>';
     var pop = L.popup({ maxWidth: 330 }); pop._obLayer = e.layer;
     pop.setLatLng(e.latlng).setContent(body('<small>Asking the province which claim this is…</small>')).openOn(map);
     function body(mid) { return '<div class="ob-pop">' + head + '<h4 style="margin:10px 0 4px;font-size:13px">At this spot</h4>' + mid + spot + o.cite('holders') + '</div>'; }
@@ -220,7 +227,7 @@ function obClaims(map, o) {
   });
 
   // ---- the other highlight sets' own ground (2026-12-22, Graham: "Highlight Eby-Otto"): only sets this login may open (/api/set/others),
-  // a cyan glowing outline and a "name · set" label, one tick each under the Claims filters; never clickable, so a click still reaches the claim ----
+  // a cyan glowing outline (no label since 2026-12-24), one tick each under the Claims filters; never clickable, so a click still reaches the claim ----
   map.createPane('whoother'); map.getPane('whoother').style.zIndex = 460; map.getPane('whoother').style.pointerEvents = 'none';
   var others = {}, othersAsked = false;
   function loadOthers() {
@@ -230,9 +237,8 @@ function obClaims(map, o) {
       var svg = L.svg({ pane: 'whoother' }), box = $('ob-who-sets'), html = '';
       d.features.forEach(function (f) {
         var s = f.properties.slug, g = others[s] || (others[s] = { name: f.properties.set, layer: L.layerGroup() });
-        L.geoJSON(f, { renderer: svg, interactive: false, style: { color: '#00b8d4', weight: 3, fillColor: '#00b8d4', fillOpacity: .18, className: 'ob-other-glow' } }).addTo(g.layer);
-        if (f.properties.lat != null) L.circleMarker([f.properties.lat, f.properties.lon], { renderer: svg, radius: 0, stroke: false, fill: false, interactive: false })
-          .bindTooltip(esc(f.properties.name) + ' <small>· ' + esc(f.properties.set) + '</small>', { permanent: true, direction: 'right', className: 'ob-label ob-other', offset: [6, 0] }).addTo(g.layer);
+        // outline only: the "name · set" labels were taken off (2026-12-24, Graham: "Dont have these labels" - they covered the set's own names)
+        L.geoJSON(f, { renderer: svg, interactive: false, style: { color: '#00b8d4', weight: 1.8, opacity: .8, fill: false, className: 'ob-other-glow' } }).addTo(g.layer);
       });
       Object.keys(others).forEach(function (s) {
         html += '<label class="ob-lay-sub"><input type="checkbox" data-other="' + esc(s) + '" checked> <i class="sw" style="background:#00b8d4"></i>' + esc(others[s].name) + '’s ground</label>';

@@ -14,7 +14,7 @@ function obBox3d(map) {
   var ctl = L.control({ position: 'topleft' });
   ctl.onAdd = function () {
     var d = L.DomUtil.create('div', 'leaflet-bar ob-box3d');
-    btn = L.DomUtil.create('a', '', d); btn.href = '#'; btn.setAttribute('role', 'button'); btn.title = 'Drag a box on the map to see that ground in 3D (up to ' + MAX + ' km a side)';
+    btn = L.DomUtil.create('a', '', d); btn.href = '#'; btn.setAttribute('role', 'button'); btn.title = 'Drag a box on the map and let go: that ground opens in 3D (a bigger box opens its middle ' + MAX + ' km)';
     btn.textContent = '3D this area'; btn.style.cssText = 'width:auto;padding:0 8px;font-weight:600;white-space:nowrap';
     note = L.DomUtil.create('div', '', d); note.hidden = true;
     note.style.cssText = 'background:#fff;padding:4px 8px;font-size:12px;max-width:230px;border-top:1px solid #ccc';
@@ -41,13 +41,17 @@ function obBox3d(map) {
     if (!on || !start) return;
     var b = L.latLngBounds(start, map.mouseEventToLatLng(e)), k = km(b), big = k[0] > MAX || k[1] > MAX;
     rect.setBounds(b); rect.setStyle({ color: big ? '#c62828' : '#7a3cff' });
-    say(k[0].toFixed(1) + ' × ' + k[1].toFixed(1) + ' km' + (big ? ': too big, ' + MAX + ' km a side at most' : ''));
+    say(k[0].toFixed(1) + ' × ' + k[1].toFixed(1) + ' km' + (big ? ': over ' + MAX + ' km, so the middle ' + MAX + ' km will open' : ''));
   }, true);
   box.addEventListener('pointerup', function (e) {
     if (!on || !start) return;
     var b = L.latLngBounds(start, map.mouseEventToLatLng(e)), k = km(b); start = null; eat = true; setTimeout(function () { eat = false; }, 50);
     if (k[0] < 0.2 || k[1] < 0.2) { say('Drag a bigger box (at least 200 m a side).'); return; }
-    if (k[0] > MAX || k[1] > MAX) { say('That box is ' + k[0].toFixed(1) + ' × ' + k[1].toFixed(1) + ' km. Drag one up to ' + MAX + ' km a side.'); return; }
+    // too big: open the middle of it, MAX km a side (2026-12-23, Graham: "release mouse and it should go 3d"), never a refusal
+    if (k[0] > MAX || k[1] > MAX) {
+      var c = b.getCenter(), hw = Math.min(k[0], MAX * .99) / 2 / (111.2 * Math.cos(c.lat * Math.PI / 180)), hh = Math.min(k[1], MAX * .99) / 2 / 111.2;
+      b = L.latLngBounds([c.lat - hh, c.lng - hw], [c.lat + hh, c.lng + hw]); k = km(b); rect.setBounds(b); rect.setStyle({ color: '#7a3cff' });
+    }
     say('Opening the 3D view… New ground can take 1-3 minutes the first time.');
     location.href = '/map/3d?box=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(4); }).join(',') +
       '&t=' + encodeURIComponent('Selected area, ' + k[0].toFixed(1) + ' × ' + k[1].toFixed(1) + ' km');

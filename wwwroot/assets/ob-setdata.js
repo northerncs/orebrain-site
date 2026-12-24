@@ -37,6 +37,8 @@
       out.push({ a: pt(w0 - 15), b: pt(w1 + 15), t: Math.abs(st / 100) + '+00' + (st > 0 ? 'N' : 'S') });
     }
     // top(lon/lat on a line) -> the spot straight up the line at the grid's top edge: every name in one row, as kirklandgold.com
+    // span(lon/lat on a line) -> [[lon,lat] at the grid's south edge, [lon,lat] at the name row]: the faint dotted run each line carries on as (kirklandgold.com; Graham 2026-12-23)
+    out.span = function (c) { var q = across(xy(c)); return [lo + s0, hi + s0 + 10].map(function (a) { var r = ll([a * ux + q * uy, a * uy - q * ux]); return [r[1], r[0]]; }); };
     out.top = function (c) { var q = across(xy(c)), a = hi + s0 + 10; return ll([a * ux + q * uy, a * uy - q * ux]); };
     return out;
   }
@@ -178,6 +180,10 @@
                 dot.on('click', function (e) { L.DomEvent.stopPropagation(e); L.popup().setLatLng(e.latlng).setContent(holeCard(n, p, d)).openOn(map); });
               }
               if (holes) n = null;   // hole names: in the card, not on the map (dozens of collars)
+              if (grid && st && f.geometry.type === 'LineString' && !/^base/i.test(n || '')) {   // the line carried on faint and dotted across the whole grid, up to its name (kirklandgold.com)
+                var c1 = f.geometry.coordinates, sp = st.span(c1[0][1] > c1[c1.length - 1][1] ? c1[0] : c1[c1.length - 1]);
+                L.polyline(sp.map(function (q) { return [q[1], q[0]]; }), { pane: 'setdata', color: d.colour, weight: 1, opacity: .45, dashArray: '1 5', interactive: false }).addTo(g);
+              }
               if (n && d.kind !== 'samples') {   // a line's name at its north end (a grid line's top, as kirklandgold.com), a point's beside it
                 var c = f.geometry.coordinates, at = f.geometry.type === 'Point' ? c : f.geometry.type === 'LineString' ? (c[0][1] > c[c.length - 1][1] ? c[0] : c[c.length - 1]) : f.geometry.type === 'Polygon' ? c[0][0] : null;
                 var up = grid && f.geometry.type === 'LineString' && !/^base/i.test(n);   // grid lines: the name upright at the top of the line
@@ -211,9 +217,49 @@
   window.obSetData3d = function () {
     if (!LIST.length) return;
     var host = document.getElementById('ob3-setdata'); if (!host) return;
-    host.innerHTML = '<h3>This set\'s own data</h3>' + LIST.map(function (d) {
-      return '<label><input type="checkbox" data-sd="' + d.id + '"' + (d.kind === 'gridlines' ? ' checked' : '') + '> <i title="its colour" style="display:inline-block;width:16px;height:3px;background:' + d.colour + ';box-shadow:0 0 0 1px #777;vertical-align:middle;margin:0 2px"></i> ' + esc(title(d)) + ' <span class="fine" data-sdn="' + d.id + '"></span></label>';
-    }).join('') + '<p class="fine">Shown only to this set\'s logins.</p>';
+    // KG-style list (Graham 2026-12-23: "Toggles are better on KG"): a find box, the layers grouped under headings, a switch on the right of each row
+    if (!document.getElementById('ob-sd3-css')) { var css = document.createElement('style'); css.id = 'ob-sd3-css';
+      css.textContent = '#ob3-setdata .sd3-find{width:100%;box-sizing:border-box;padding:7px 10px 7px 30px;border:2px solid #e3b23c;border-radius:10px;font:inherit;margin:2px 0 8px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23555%27 stroke-width=%272.5%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M21 21l-5-5%27/%3E%3C/svg%3E") 9px 50% no-repeat}' +
+        '#ob3-setdata .sd3-box{border:1px solid #e2e4e8;border-radius:10px;overflow:hidden;background:#fff}' +
+        '#ob3-setdata .sd3-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a6a10;padding:9px 12px 3px;background:#fafafa;border-top:1px solid #eceef1}#ob3-setdata .sd3-h:first-child{border-top:0}' +
+        '#ob3-setdata .sd3-row{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid #f0f1f3;cursor:pointer;margin:0}#ob3-setdata .sd3-h+.sd3-row{border-top:0}#ob3-setdata .sd3-row:hover{background:#f7f8fa}' +
+        '#ob3-setdata .sd3-sw{flex:0 0 14px;height:4px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}' +
+        '#ob3-setdata .sd3-t{flex:1;min-width:0;line-height:1.25}#ob3-setdata .sd3-t small{display:block;color:#7a7f87;font-size:12px}' +
+        '#ob3-setdata .sd3-row input{appearance:none;-webkit-appearance:none;flex:0 0 40px;width:40px;height:22px;border-radius:11px;background:#d5d8dd;position:relative;margin:0;cursor:pointer;transition:background .15s}' +
+        '#ob3-setdata .sd3-row input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}' +
+        '#ob3-setdata .sd3-row input:checked{background:#e3b23c}#ob3-setdata .sd3-row input:checked::after{left:20px}#ob3-setdata .sd3-row input:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}' +
+        '#ob3-setdata .sd3-none{padding:10px 12px;color:#7a7f87;display:none}';
+      document.head.appendChild(css); }
+    var HEAD = { surveys: 'Surveys', drilling: 'Drilling', minerals: 'Gold and samples', geology: 'Geology', targets: 'Targets', land: 'Land', access: 'Access', other: 'Other', old: 'Historic maps' };
+    var ORDER = ['surveys', 'drilling', 'minerals', 'geology', 'targets', 'land', 'access', 'old', 'other'];
+    var WHAT = { gridlines: 'Grid lines', survey: 'Survey lines', picture: 'Gridded picture', holes: 'Drill holes', planned: 'Planned holes', model: '3D model', samples: 'Samples', showings: 'Showings', geology: 'Geology', targets: 'Targets', land: 'Land', access: 'Access', shapes: 'Shapes', points: 'Points', photos: 'Photos' };
+    function grp(d) { return /^old map:/i.test(d.name) ? 'old' : MENU[d.kind] || 'other'; }
+    var html = '<h3>This set\'s own data</h3><input type="search" class="sd3-find" placeholder="Find a layer" aria-label="Find a layer"><div class="sd3-box">';
+    ORDER.forEach(function (gk) {
+      var rows = LIST.filter(function (d) { return grp(d) === gk; }); if (!rows.length) return;
+      html += '<div class="sd3-h" data-g="' + gk + '">' + HEAD[gk] + '</div>' + rows.map(function (d) {
+        var nm = gk === 'old' ? d.name.replace(/^old map:\s*/i, '') + (d.label ? ' ' + d.label : '') : title(d);
+        return '<label class="sd3-row" data-g="' + gk + '" data-q="' + esc((title(d) + ' ' + HEAD[gk] + ' ' + (WHAT[d.kind] || '')).toLowerCase()) + '"><i class="sd3-sw" style="background:' + d.colour + '"></i>' +
+          '<span class="sd3-t">' + esc(nm) + '<small>' + esc(HEAD[gk] + ' › ' + (WHAT[d.kind] || 'Shapes')) + ' <span data-sdn="' + d.id + '"></span></small></span>' +
+          '<input type="checkbox" role="switch" data-sd="' + d.id + '"' + (d.kind === 'gridlines' ? ' checked' : '') + ' aria-label="' + esc(nm) + '"></label>';
+      }).join('');
+    });
+    host.innerHTML = html + '<div class="sd3-none">No layer matches.</div></div><p class="fine">Shown only to this set\'s logins.</p>';
+    // the 3D rail's menus (ThreeD.cshtml, 2026-12-23): only this menu's own layers; null = all. Returns how many rows show.
+    var IN = { base: ['old'], land: ['land', 'access'], surveys: ['surveys', 'other'] };
+    window.obSetData3dMenu = function (menu) {
+      var want = menu ? IN[menu] || [menu] : null, n = 0;
+      host.querySelectorAll('.sd3-row').forEach(function (r) { var ok = !want || want.indexOf(r.getAttribute('data-g')) >= 0; r.classList.toggle('ob3-mhide', !ok); if (ok) n++; });
+      host.querySelectorAll('.sd3-h').forEach(function (h) { h.classList.toggle('ob3-mhide', !!want && want.indexOf(h.getAttribute('data-g')) < 0); });
+      host.querySelector('h3').textContent = menu ? 'This set\'s own layers' : 'This set\'s own data';
+      host.hidden = !!want && !n; return n;
+    };
+    host.querySelector('.sd3-find').addEventListener('input', function () {
+      var q = this.value.trim().toLowerCase(), any = false;
+      host.querySelectorAll('.sd3-row').forEach(function (r) { var ok = !q || q.split(/\s+/).every(function (w) { return r.getAttribute('data-q').indexOf(w) >= 0; }); r.style.display = ok ? '' : 'none'; if (ok) any = true; });
+      host.querySelectorAll('.sd3-h').forEach(function (h) { h.style.display = [].some.call(host.querySelectorAll('.sd3-row[data-g="' + h.getAttribute('data-g') + '"]'), function (r) { return r.style.display !== 'none'; }) ? '' : 'none'; });
+      host.querySelector('.sd3-none').style.display = any ? 'none' : 'block';
+    });
     var groups = {};
     (function wait() { if (window.ob3 && window.ob3.world) go(); else setTimeout(wait, 300); })();
     function go() {
@@ -222,10 +268,10 @@
         var id = box.getAttribute('data-sd');
         function sync() {
           var kk = host.querySelector('[data-sdk="' + id + '"]'); if (kk) kk.style.display = box.checked ? '' : 'none';
-          if (groups[id]) { groups[id].visible = box.checked; ob3.draw(); return; }
+          if (groups[id]) { groups[id].visible = box.checked; tidy3.n = (tidy3.n || 0) + 1; ob3.draw(); return; }
           if (!box.checked) return;
           groups[id] = new THREE.Group(); ob3.world.add(groups[id]);
-          get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
+          get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); watchTidy(ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
             if (el && fc.kind === 'picture' && fc.features[0] && !host.querySelector('[data-sdk="' + id + '"]')) {   // the colour key under the tick, not in it
               var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.style.margin = '0 0 8px 24px'; kd.innerHTML = picKey(fc.features[0].properties.p);
               el.parentNode.insertAdjacentElement('afterend', kd); } ob3.draw(); });
@@ -248,15 +294,14 @@
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
     sp.userData.cw = cv.width / h; sp.userData.ch = cv.height / h; sp.renderOrder = 11; return sp;
   }
-  var mine = [], stl = [];   // stl: flat station names (shown only near, below)
+  var mine = [];
   // Graham 2026-12-23 ("2d grid is good, 3d is still not"): upright screen-facing names bunched into a row above the tilted grid, were cut off
   // and ran into town names. Grid and station names now lie FLAT on the ground, turned with the grid, like the 2D map: tilt the view and they
   // tilt with the ground. flat(text, [x,z] start, [dx,dz] reading direction, height m, y, centred) -> a mesh; anchor = where the text starts.
   function flat(text, at, d, H, y, mid) {
-    var px = 64, pad = 14, font = '600 ' + px + 'px system-ui,sans-serif', cv = document.createElement('canvas'), x = cv.getContext('2d'); x.font = font;
+    var px = 64, pad = 14, font = '400 ' + px + 'px system-ui,sans-serif', cv = document.createElement('canvas'), x = cv.getContext('2d'); x.font = font;
     cv.width = Math.ceil(x.measureText(text).width) + 2 * pad; cv.height = px + 2 * pad; x = cv.getContext('2d'); x.font = font; x.textBaseline = 'middle';
-    x.lineJoin = 'round'; x.lineWidth = 9; x.strokeStyle = 'rgba(0,0,0,.75)'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 6; x.strokeText(text, pad, cv.height / 2);   // dark edge: readable on bright photo too
-    x.shadowBlur = 0; x.fillStyle = '#fff'; x.fillText(text, pad, cv.height / 2);
+    x.shadowColor = 'rgba(0,0,0,.85)'; x.shadowBlur = 6; x.fillStyle = '#f2f2f2'; x.fillText(text, pad, cv.height / 2);   // thin, a soft shadow only (as kirklandgold.com)
     var t = new THREE.CanvasTexture(cv); t.anisotropy = 8;
     var W = H * cv.width / cv.height, geo = new THREE.PlaneGeometry(W, H); geo.rotateX(-Math.PI / 2);   // lying down, texture "up" = scene -z
     var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
@@ -313,18 +358,52 @@
   }
   // ---- 3D samples: a dot each on the ground, coloured by gold
   function samples3d(fc, grp, ob3) {
-    var pos = [], cols = [], cc = new THREE.Color(), shown = 0;
+    // round dots (2026-12-23: square grey dots read as clutter): gold samples 8 px in their band colour with a dark rim, the rest 4 px, faint
+    var hi = { pos: [], cols: [] }, lo = { pos: [], cols: [] }, cc = new THREE.Color(), shown = 0;
     fc.features.forEach(function (f) {
       if (f.geometry.type !== 'Point') return; var q = ob3.xz(f.geometry.coordinates), y = ob3.at(q[0], q[1]); if (y == null) return; shown++;
-      var b = band(auOf(f.properties.p)); cc.set(b ? b[1] : '#8a8f96'); pos.push(q[0], y + 2, q[1]); cols.push(cc.r, cc.g, cc.b);
+      var b = band(auOf(f.properties.p)), o = b ? hi : lo; cc.set(b ? b[1] : '#c9ced4'); o.pos.push(q[0], y + 2, q[1]); o.cols.push(cc.r, cc.g, cc.b);
     });
-    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    var pm = new THREE.Points(geo, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: false }));
-    pm.renderOrder = 9; grp.add(pm); return shown;
+    [[lo, 4, .55, 8], [hi, 8, 1, 10]].forEach(function (x) {
+      if (!x[0].pos.length) return;
+      var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(x[0].pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(x[0].cols, 3));
+      var pm = new THREE.Points(geo, new THREE.PointsMaterial({ size: x[1], sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true, opacity: x[2], map: disc(), alphaTest: .4 }));
+      pm.renderOrder = x[3]; grp.add(pm);
+    });
+    return shown;
+  }
+  // a round dot with a dark rim, white inside (vertex colours tint it)
+  function disc() {
+    if (disc.t) return disc.t; var cv = document.createElement('canvas'); cv.width = cv.height = 32; var x = cv.getContext('2d');
+    x.beginPath(); x.arc(16, 16, 14, 0, 7); x.fillStyle = '#222'; x.fill(); x.beginPath(); x.arc(16, 16, 10.5, 0, 7); x.fillStyle = '#fff'; x.fill();
+    return (disc.t = new THREE.CanvasTexture(cv));
+  }
+  // ---- names that would cover one already shown are hidden (as /map's tidy), checked again whenever the view moves; first come, first kept
+  function tidy3(ob3) {
+    var cam = ob3.camera, el = ob3.renderer.domElement, W = el.clientWidth, Hh = el.clientHeight, f = cam.projectionMatrix.elements[5], v = new THREE.Vector3(), ws = new THREE.Vector3(), used = [];
+    mine.forEach(function (sp) {
+      var on = true; for (var o = sp.parent; o; o = o.parent) if (!o.visible) { on = false; break; }
+      if (!on) return;
+      sp.getWorldPosition(v); v.project(cam); if (v.z > 1) { sp.visible = false; return; }
+      sp.getWorldScale(ws);   // world scale: the height stretch (vex) reaches the names too
+      var sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * Hh, w = ws.x * f * Hh / 2, h = ws.y * f * Hh / 2;
+      var r = { l: sx - sp.center.x * w, t: sy - (1 - sp.center.y) * h }; r.r = r.l + w; r.b = r.t + h;
+      var hit = used.some(function (u) { return r.l < u.r - 4 && r.r > u.l + 4 && r.t < u.b - 3 && r.b > u.t + 3; });
+      sp.visible = !hit; if (!hit) used.push(r);
+    });
+  }
+  function watchTidy(ob3) {
+    if (watchTidy.on) return; watchTidy.on = true; var last = '';
+    setInterval(function () {
+      var key = ob3.camera.matrixWorld.elements.map(function (x) { return x.toFixed(1); }).join() + ob3.vex() + mine.length + ob3.renderer.domElement.clientWidth + '|' + (tidy3.n || 0);
+      if (key === last) return; last = key; tidy3(ob3); ob3.draw();
+    }, 300);
   }
   // ---- a gridded survey's colour key (stage C: readings and merges carry a legend of values at ranks, and the method, levelling included)
   function picKey(p) {
     if (!p || !p.legend) return '';
+    if (typeof p.legend === 'string') return '<small>' + esc(p.legend) + '</small>';   // a key written as words (Ground magnetics, analytic signal 1994-96)
+    if (!Array.isArray(p.legend) || p.legend.length < 6) return '';
     function fv(v) { return Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : (+v.toPrecision(3)).toString(); }
     var u = p.unit ? ' ' + esc(p.unit) : '', L = p.legend;
     return '<div style="height:8px;margin:4px 0 1px;border-radius:2px;background:linear-gradient(90deg,' + L.map(function (x) { return x.colour + ' ' + (x.p * 100) + '%'; }).join(',') + ')"></div>' +
@@ -336,6 +415,14 @@
     var shown = 0;
     fc.features.forEach(function (f) {
       var r = f.geometry.coordinates[0], w = Math.min(r[0][0], r[2][0]), e = Math.max(r[0][0], r[2][0]), so = Math.min(r[0][1], r[2][1]), no = Math.max(r[0][1], r[2][1]);
+      var tex = new THREE.TextureLoader().load('/api/setdata/' + fc.id + '/image', function () { ob3.draw(); });
+      if (drape(w, so, e, no, tex, .8, grp, ob3)) shown++;
+    });
+    return shown;
+  }
+  // an image laid over the ground between w,s,e,n (a 64 x 64 grid of ground heights + 1.5 m); false where none of it is on the ground
+  function drape(w, so, e, no, tex, opacity, grp, ob3, over) {
+    {
       var N = 64, pos = [], uv = [], idx = [], ok = [];
       for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) {
         var lon = w + (e - w) * i / N, lat = no - (no - so) * j / N, q = ob3.xz([lon, lat]), y = ob3.at(q[0], q[1]);
@@ -345,13 +432,28 @@
         var a = j * (N + 1) + i, b = a + 1, c = a + N + 1, dd = c + 1;
         if (ok[a] && ok[b] && ok[c] && ok[dd]) idx.push(a, c, b, b, c, dd);
       }
-      if (!idx.length) return; shown++;
+      if (!idx.length) return false;
       var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-      var tex = new THREE.TextureLoader().load('/api/setdata/' + fc.id + '/image', function () { ob3.draw(); });
-      var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
-      mesh.renderOrder = 3; grp.add(mesh);
+      var mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: opacity, depthWrite: false, depthTest: !over, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide }));
+      mesh.renderOrder = 3; grp.add(mesh); return true;
+    }
+  }
+  // filled shapes (geology units, claim groups, targets) painted on one picture and draped, as /map fills them (2026-12-23: the 1994-96 geology map's
+  // 1,012 small outcrop shapes showed only as dark outlines nobody could see)
+  function fills3d(polys, colour, grp, ob3, small) {
+    var w = 180, e = -180, so = 90, no = -90;
+    polys.forEach(function (rings) { rings[0].forEach(function (c) { w = Math.min(w, c[0]); e = Math.max(e, c[0]); so = Math.min(so, c[1]); no = Math.max(no, c[1]); }); });
+    if (!(e > w && no > so)) return;
+    var mx = 111320 * Math.cos((so + no) / 2 * Math.PI / 180) * (e - w), my = 110540 * (no - so), k = Math.min(2048 / Math.max(mx, my), 1.5);   // up to ~0.7 px a metre, 2048 px at most
+    var cv = document.createElement('canvas'); cv.width = Math.max(8, Math.round(mx * k)); cv.height = Math.max(8, Math.round(my * k)); var x = cv.getContext('2d');
+    function P(c) { return [(c[0] - w) / (e - w) * cv.width, (no - c[1]) / (no - so) * cv.height]; }
+    x.fillStyle = colour; x.strokeStyle = small ? '#fff3e0' : colour; x.lineWidth = small ? 1.5 : Math.max(1, cv.width / 1200); x.lineJoin = 'round';   // small shapes (outcrops): solid, with a light edge
+    polys.forEach(function (rings) {
+      x.beginPath(); rings.forEach(function (r) { r.forEach(function (c, i) { var q = P(c); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath(); });
+      x.globalAlpha = small ? .9 : .45; x.fill('evenodd'); x.globalAlpha = small ? .8 : .95; x.stroke();
     });
-    return shown;
+    var tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;
+    drape(w, so, e, no, tex, 1, grp, ob3, true);
   }
   // ---- 3D model (stage D): shells under the ground, one group and level at a time (a choice under the tick), each fetched when first shown.
   // Shading is worked out here (no lights added to the scene); a faint copy shows where the ground hides it (as ob-pack.js's gold).
@@ -513,24 +615,26 @@
     var nums = fc.features.map(function (f) { var m = /^(\d+)\s*[EW]$/i.exec((f.properties && f.properties.name) || ''); return m ? +m[1] : null; }).filter(function (v) { return v != null; });
     var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
     function named(n) { if (!st) return true; var m = /^(\d+)\s*[EW]$/i.exec(n); if (!m) return !/^base/i.test(n); var v = +m[1]; return v % 200 === 0 || v === lo || v === hi; }
-    var flats = [];   // grid names to lay flat: {t, at: [x,z], d: [dx,dz] south -> north}
+    var polys = [], many = fc.features.filter(function (f) { return f.geometry.type === 'Polygon'; }).length > 150;   // many shapes: filled only, names in /map's cards
+    var flats = [], ext = [];   // grid names to lay flat: {t, at: [x,z], d: [dx,dz] south -> north}; ext: dotted extensions
     fc.features.forEach(function (f) {
       var g = f.geometry, n = f.properties && f.properties.name, at = null, ok = false;
       if (g.type === 'LineString') {
         ok = lay(g.coordinates, pts); var c = g.coordinates, nEnd = c[0][1] > c[c.length - 1][1] ? 0 : c.length - 1, sEnd = nEnd ? 0 : c.length - 1; at = c[nEnd];
         if (st && !/^base/i.test(n || '')) {
+          lay(st.span(at), ext);
           if (n && named(String(n))) { var tl = st.top(at), p0 = ob3.xz(c[sEnd]), p1 = ob3.xz(c[nEnd]); flats.push({ t: chain(n), at: ob3.xz([tl[1], tl[0]]), d: [p1[0] - p0[0], p1[1] - p0[1]] }); }
           at = null;
         }
       }
-      else if (g.type === 'Polygon') { g.coordinates.forEach(function (r) { ok = lay(r, pts) || ok; }); at = g.coordinates[0][0]; }
+      else if (g.type === 'Polygon') { polys.push(g.coordinates); if (many) { var q0 = ob3.xz(g.coordinates[0][0]); ok = ob3.at(q0[0], q0[1]) != null; } else { g.coordinates.forEach(function (r) { ok = lay(r, pts) || ok; }); at = g.coordinates[0][0]; } }
       else if (g.type === 'Point') { at = g.coordinates; var q = ob3.xz(at); ok = ob3.at(q[0], q[1]) != null; }
       if (ok) shown++;
       if (n && at && named(String(n))) { var sp = txt(String(n), false); sp.center.set(-.05, .5); place(sp, at, 3); }
     });
     // letter size from the gap between named lines (names never touch), 8-150 m: about the 2D map's size against the grid
     var gap = Infinity; flats.forEach(function (a) { flats.forEach(function (b) { if (a !== b) gap = Math.min(gap, Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])); }); });
-    var H = Math.max(8, Math.min(150, (isFinite(gap) ? gap : 60) * .55));
+    var H = Math.max(8, Math.min(150, (isFinite(gap) ? gap : 60) * .36));   // small like kirklandgold.com's (Graham: "gridlines still better on KG")
     function ground(p) { var y = ob3.at(p[0], p[1]); return y == null ? null : y + 3; }
     flats.forEach(function (f) { var y = ground(f.at); if (y == null) return; var L = Math.hypot(f.d[0], f.d[1]) || 1; grp.add(flat(f.t, [f.at[0] + f.d[0] / L * H * .2, f.at[1] + f.d[1] / L * H * .2], f.d, H, y)); });
     // station lines, dashed, named flat at both ends, reading west to east (as /map and kirklandgold.com)
@@ -538,8 +642,8 @@
       var a = [s.a[1], s.a[0]], b = [s.b[1], s.b[0]], qa = ob3.xz(a), qb = ob3.xz(b), d = [qb[0] - qa[0], qb[1] - qa[1]], L = Math.hypot(d[0], d[1]) || 1, e = [d[0] / L, d[1] / L];
       lay([a, b], dash);
       var ya = ground(qa), yb = ground(qb);
-      if (ya != null) { var l = flat(s.t, [qa[0] - e[0] * H * .3, qa[1] - e[1] * H * .3], [-e[0], -e[1]], H * .8, ya); l.rotation.y += Math.PI; l.userData.st = true; grp.add(l); stl.push(l); }
-      if (yb != null) { var r = flat(s.t, [qb[0] + e[0] * H * .3, qb[1] + e[1] * H * .3], e, H * .8, yb); r.userData.st = true; grp.add(r); stl.push(r); }
+      if (ya != null) { var l = flat(s.t, [qa[0] - e[0] * H * .3, qa[1] - e[1] * H * .3], [-e[0], -e[1]], H * .9, ya); l.rotation.y += Math.PI; l.userData.st = true; grp.add(l); }
+      if (yb != null) { var r = flat(s.t, [qb[0] + e[0] * H * .3, qb[1] + e[1] * H * .3], e, H * .9, yb); r.userData.st = true; grp.add(r); }
     });
     function seg(arr, mat) {
       if (!arr.length) return;
@@ -548,6 +652,8 @@
     }
     seg(pts, new THREE.LineBasicMaterial({ color: col, depthTest: false, transparent: true, opacity: .6 }));
     seg(dash, new THREE.LineDashedMaterial({ color: col, depthTest: false, transparent: true, opacity: .5, dashSize: 6, gapSize: 9 }));
+    seg(ext, new THREE.LineDashedMaterial({ color: col, depthTest: false, transparent: true, opacity: .35, dashSize: 4, gapSize: 10 }));
+    if (polys.length) fills3d(polys, fc.colour || '#ffffff', grp, ob3, many);
     size(ob3);
     // keep text unstretched when the height is exaggerated; station names only once zoomed in (camera within 3 km of the turn point):
     // in the first, whole-box view they ran together at the grid's sides (demo walk-through, 2026-12-23)
@@ -556,7 +662,6 @@
       setInterval(function () {
         var near = ob3.camera.position.distanceTo(ob3.controls.target) < 3000, ch = false;
         if (ob3.vex() !== v0) { v0 = ob3.vex(); size(ob3); ch = true; }
-        if (near !== near0) { near0 = near; stl.forEach(function (sp) { sp.visible = near; }); ch = true; }
         if (ch) ob3.draw();
       }, 400);
     }

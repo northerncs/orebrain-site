@@ -19,6 +19,7 @@
 }
 @section Head {
   <link rel="stylesheet" href="~/lib/leaflet-1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="~/assets/ob-rail-icons.css" asp-append-version="true">  @* coloured rail icons, KG layout (2026-12-23) *@
   <style>
     .ob-map-wrap { display:flex; height:calc(100vh - 56px); min-height:480px; }
     #obmap { flex:1; background:#dfe6ea; }
@@ -67,7 +68,7 @@
     .ob-redline { filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 6px rgba(227,38,46,.7)); }   /* own ground: the red line, a white edge and a soft red glow (2026-12-23, Graham: "Its our land...make it stand out") */
     .ob-label.ob-own { cursor:pointer; background:rgba(22,35,47,.92); border-left:4px solid #e3262e; border-radius:3px; padding:3px 9px 4px 7px; line-height:1.2; box-shadow:0 2px 8px rgba(0,0,0,.35); }
     .ob-label.ob-own .k { display:block; color:#f2b631; font-size:14px; font-weight:700; letter-spacing:.02em; } .ob-label.ob-own .n { display:block; font-size:11.5px; font-weight:500; opacity:.85; }
-    .ob-other-glow { filter:drop-shadow(0 0 3px #00b8d4) drop-shadow(0 0 8px #00b8d4); } .ob-label.ob-other { background:rgba(0,96,112,.9); } .ob-label.ob-other small { font-weight:400; opacity:.85; }
+    .ob-other-glow { filter:drop-shadow(0 0 2px rgba(0,184,212,.45)); } .ob-label.ob-other { background:rgba(0,96,112,.9); } .ob-label.ob-other small { font-weight:400; opacity:.85; }
     .ob-label { background:rgba(22,35,47,.85); color:#fff; border:0; box-shadow:none; font-weight:600; padding:2px 7px; }
     .ob-label.nbr { background:rgba(255,255,255,.9); color:#1d2730; font-weight:500; }
     .ob-label::before { display:none; }
@@ -79,9 +80,9 @@
     .ob-deal-f { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 8px; } .ob-deal-f button { font:inherit; font-size:12px; padding:3px 8px; border:1px solid var(--line); background:#fff; border-radius:12px; cursor:pointer; }
     .ob-deal-f button[aria-pressed=true] { background:var(--dark, #16232f); color:#fff; }
     .ob-deal-km { display:flex; align-items:center; gap:6px; width:100%; font-size:12px; margin:2px 0 0; } .ob-deal-km input { flex:1; min-width:0; } .ob-deal-km output { min-width:44px; font-weight:600; }
-    .ob-side li.deal { border-left-color:#7a1fa2; } .ob-side li.deal.open { border-left-color:#00897b; } .ob-side li.deal:focus-visible { outline:2px solid #1f6feb; }
+    .ob-side li.deal { border-left-color:#8a96a3; } .ob-side li.deal.open { border-left-color:#2ea043; } .ob-deal { filter:drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px rgba(0,0,0,.6)); } .ob-side li.deal:focus-visible { outline:2px solid #1f6feb; }
     .ob-side li.deal .sc { float:right; font-weight:700; }
-    .ob-tag { display:inline-block; font-size:11px; border-radius:3px; padding:0 5px; background:#e8eaf0; color:#1d2730; margin-right:3px; } .ob-tag.open { background:#00897b; color:#fff; } .ob-tag.due { background:#b35806; color:#fff; } .ob-tag.draft { background:#b3261e; color:#fff; }
+    .ob-tag { display:inline-block; font-size:11px; border-radius:3px; padding:0 5px; background:#e8eaf0; color:#1d2730; margin-right:3px; } .ob-tag.open { background:#2ea043; color:#fff; } .ob-tag.due { background:#b35806; color:#fff; } .ob-tag.draft { background:#b3261e; color:#fff; }
     .ob-target-f { display:flex; flex-wrap:wrap; gap:4px; margin:0 0 8px; } .ob-target-f button { font:inherit; font-size:12px; padding:3px 8px; border:1px solid var(--line); background:#fff; border-radius:12px; cursor:pointer; } .ob-target-f button[aria-pressed=true] { background:var(--dark, #16232f); color:#fff; }
     .ob-side li.target { border-left-color:#8e00c9; } .ob-side li.target:focus-visible { outline:2px solid #1f6feb; } .ob-side li.target .sc { float:right; font-weight:700; } .ob-tag.water { background:#1f5f9e; color:#fff; }
     .ob-target-no span { display:block; width:22px; height:22px; box-sizing:border-box; border:2px solid #fff; border-radius:50%; background:#2a0a3d; color:#fff; font:700 11px/18px "Segoe UI",system-ui,sans-serif; text-align:center; }
@@ -117,7 +118,7 @@
     .ob-lay-head { display:flex; align-items:center; justify-content:space-between; padding:12px 12px 8px 14px; border-bottom:1px solid var(--line); font-size:15px; }
     .ob-lay-x { font:inherit; font-size:18px; line-height:1; background:none; border:0; cursor:pointer; padding:2px 6px; color:var(--muted); border-radius:4px; } .ob-lay-x:hover { background:#eef1f4; }
     .ob-lay-body { flex:1; min-height:0; overflow:auto; padding:8px 12px 16px 14px; }
-    .ob-layers [data-m][hidden] { display:none; }   /* one menu at a time (ob-layers.js view) */
+    .ob-layers [data-m][hidden] { display:none; } .ob-lay-note { color:var(--muted); font-size:12.5px; line-height:1.4; margin:4px 0; }   /* one menu at a time (ob-layers.js view) */
     .ob-lay-hosted { flex:none; overflow:visible; padding:0 0 10px; margin-bottom:10px; border-bottom:1px solid var(--line); font-size:13px; } .ob-lay-hosted h4 { margin-top:2px; }
     .ob-lay-body h4 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 0 4px; }
     .ob-lay-base { display:flex; flex-wrap:wrap; gap:4px 14px; } .ob-lay-base label, .ob-lay-row > label { cursor:pointer; }
@@ -157,15 +158,17 @@ else
   <div class="ob-map-wrap">
     @* the KG-style rail and its pop-out (2026-12-23, wwwroot/assets/ob-rail.js): the Layers panel and the side panel take turns in #ob-pop *@
     <nav class="ob-rail" aria-label="Map menu">
-      @* eight menus like kirklandgold.com's rail (2026-12-23, Graham: "Minerals is good", "change layers to Geology"); Access (roads and trails) waits for a licence check *@
+      @* menus like kirklandgold.com's rail (2026-12-23, Graham: "Minerals is good", "change layers to Geology", "Add Access now"): Access = the set's own trails / drill pads; the province's roads wait for a licence check *@
       <button type="button" data-v="props"><span class="ic" aria-hidden="true">◆</span>Properties</button>
       <span class="ob-rail-div" aria-hidden="true"></span>
       <button type="button" data-v="targets"><span class="ic" aria-hidden="true">◎</span>Targets</button>
+      <button type="button" data-v="m:heat"><span class="ic" aria-hidden="true">▩</span>Heat map</button>@* 2026-12-24, Graham: "Add a heatmap button": the "Where to look" tick and its views, moved out of Targets *@
       <button type="button" data-v="m:minerals"><span class="ic" aria-hidden="true">✦</span>Minerals</button>
       <button type="button" data-v="m:drilling"><span class="ic" aria-hidden="true">↧</span>Drilling</button>
       <button type="button" data-v="m:surveys"><span class="ic" aria-hidden="true">▤</span>Surveys</button>
       <button type="button" data-v="m:geology"><span class="ic" aria-hidden="true">≡</span>Geology</button>
       <button type="button" data-v="who"><span class="ic" aria-hidden="true">▦</span>Land</button>
+      <button type="button" data-v="m:access"><span class="ic" aria-hidden="true">⤳</span>Access</button>
       <button type="button" data-v="m:base"><span class="ic" aria-hidden="true">◫</span>Base maps</button>
       <span class="ob-rail-div" aria-hidden="true"></span>
       <button type="button" data-v="deals" hidden><span class="ic" aria-hidden="true">$</span>Deals</button>
@@ -492,7 +495,7 @@ else
       document.getElementById('ob-deals-note').textContent = 'Promising ground near Kirkland Lake–Larder Lake that could be got, scored out of 100. Claims read from MLAS ' + d.built.slice(0, 10) + '; check MLAS again before acting.';
       drawDeals();
     });
-    function dealCol(x) { return x.open ? '#00897b' : '#7a1fa2'; }
+    function dealCol(x) { return x.open ? '#39d353' : '#ffffff'; }   // white held / green open, with a dark edge (2026-12-24, Graham: "Not sure purple is the best colour for deals": purple was also a holder colour and the heat map's "little drilling" colour)
     function dealWho(x) { return x.open ? 'Open ground' : x.holder; }
     function dealPop(x) {
       var rows = x.why.map(function (w) { return '<tr><td>' + esc(w.what) + '</td><td style="text-align:right;white-space:nowrap">' + w.points + ' / ' + w.of + '</td></tr>'; }).join('');
@@ -511,7 +514,7 @@ else
       dealLayer.clearLayers(); ul.textContent = '';
       if (!hit.length) { var none = document.createElement('li'); none.className = 'off'; none.textContent = 'None right now.'; ul.appendChild(none); }
       hit.forEach(function (x, i) {
-        x.layer = L.geoJSON({ type: 'Feature', properties: {}, geometry: x.geometry }, { pane: 'deals', style: { pane: 'deals', color: dealCol(x), weight: 2, fillColor: dealCol(x), fillOpacity: .25 } }).bindPopup(dealPop(x), dealRoom());
+        x.layer = L.geoJSON({ type: 'Feature', properties: {}, geometry: x.geometry }, { pane: 'deals', style: { pane: 'deals', color: dealCol(x), weight: 2.5, fillColor: dealCol(x), fillOpacity: .15, className: 'ob-deal' } }).bindPopup(dealPop(x), dealRoom());
         x.layer.on('click', function (e) { L.DomEvent.stopPropagation(e); });
         dealLayer.addLayer(x.layer);
         if (i >= dealN) return;
@@ -552,9 +555,9 @@ else
       // one menu per rail button (2026-12-23, eight-menu rail like kirklandgold.com): Targets and Land keep their ticks at the top of their own lists (host)
       base: [{ label: 'Satellite', layer: photo }, { label: 'LiDAR', layer: lidar }, { label: 'Plain map', layer: street }], baseMenu: 'base',
       groups: [
-        { title: 'Map layers', host: document.querySelector('.ob-tab[data-tab=targets]'), rows: [
-          { label: 'Where to look (Kirkland Lake–Larder Lake) <span class="ob-tag draft">FIRST DRAFT</span>', layer: heat, on: true, key: heatKeyHtml, offNote: 'Tick to see the Top 0.1% to 40% colours and the four views' } ]
-          .concat(shortList ? [{ label: 'Short-listed areas (Admins only)', layer: shortList, key: '<div>' + sw('#e65100') + 'C1-C15 rich camps</div><div>' + sw('#1565c0') + 'H1-H15 strong geology, little recorded work</div><small>Our points, not a geologist\'s. Click an area for why.</small>' }] : []) },
+        { menu: 'heat', rows: [
+          { label: 'Where to look (Kirkland Lake–Larder Lake) <span class="ob-tag draft">FIRST DRAFT</span>', layer: heat, on: true, key: heatKeyHtml, offNote: 'Tick to see the Top 0.1% to 40% colours and the four views' } ] } ]
+        .concat(shortList ? [{ title: 'Map layers', host: document.querySelector('.ob-tab[data-tab=targets]'), rows: [{ label: 'Short-listed areas (Admins only)', layer: shortList, key: '<div>' + sw('#e65100') + 'C1-C15 rich camps</div><div>' + sw('#1565c0') + 'H1-H15 strong geology, little recorded work</div><small>Our points, not a geologist\'s. Click an area for why.</small>' }] }] : []).concat([
         { menu: 'minerals', rows: [
           { id: 'mdi', label: 'Mines and showings', layer: mdi, on: true, minZoom: 8, zoomNote: 'Zoom in to see prospects and showings; mines and deposits show at every scale',
             key: ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<div>' + sw(MDI[k], 1) + k + '</div>'; }).join('') + '<small>Every metal in the province\'s Mineral Deposit Inventory. Click a dot for its record.</small>' } ]
@@ -563,13 +566,17 @@ else
           { id: 'drill', label: 'Drill holes', layer: drill, minZoom: 10, zoomNote: 'Zoom in to township scale to see them', key: '<div>' + sw('#ffe600', 1) + 'Drill hole collar</div><small>Collars filed with the province. Click one for its year, company and report.</small>' } ] },
         { menu: 'surveys', rows: [
           { id: 'afri', label: 'Assessment work areas', layer: afri, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
-            key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') + '<small>Where each filed report\'s work was done. Click one for the report.</small>' } ] } ]
-        // the set's own data, one group per menu (ob-setdata.js `groups`); targets / land go to the top of those tabs, access / other sit under Surveys until Access has a button
+            key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') + '<small>Where each filed report\'s work was done. Click one for the report.</small>' } ] } ])
+        // the set's own data, one group per menu (ob-setdata.js `groups`); targets / land go to the top of those tabs, other sits under Surveys; access has its own menu (2026-12-23)
         .concat(!ownGroup ? [] : !ownGroup.groups ? [Object.assign(ownGroup, { menu: 'surveys' })] : ownGroup.groups.map(function (g) {
           var tab = { targets: 'targets', land: 'who' }[g.menu];
           if (tab) { g.host = document.querySelector('.ob-tab[data-tab=' + tab + ']'); delete g.menu; }
-          else if (g.menu === 'access' || g.menu === 'other') g.menu = 'surveys';
+          else if (g.menu === 'other') g.menu = 'surveys';
+          if (g.menu === 'access') g.title = 'This set\'s own data';
           return g; }))
+        // Access shows for every set (Bulk additions, 2026-12-23): a line when the set has none; no province road network until its licence is checked
+        .concat(ownGroup && ownGroup.groups && ownGroup.groups.some(function (g) { return g.menu === 'access'; }) ? [] :
+          [{ menu: 'access', rows: [], note: 'No access data for this set yet. A client\'s own trails, roads and drill pads show here once loaded (Admin › Highlight sets › Own map data).' }])
         .concat([
         { menu: 'geology', rows: [
           { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: false, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
@@ -578,7 +585,7 @@ else
           { id: 'roads', label: 'Roads and places', layer: roads, on: true, key: '<small>Highways, roads and town names over the colours and the satellite picture.</small>' },
           { id: 'shade', label: 'LiDAR shading', layer: lidarShade, minZoom: 9, zoomNote: 'Zoom in to see the ground shading', key: '<small>The bare ground from Ontario\'s LiDAR, shaded over the base map: ridges, scarps, old trenches and roads under the trees. Where LiDAR was never flown nothing shows.</small>' } ] },
         { title: 'Map layers', host: document.querySelector('.ob-tab[data-tab=who]'), rows: [
-          { label: 'Next deals <span class="ob-tag draft">FIRST DRAFT</span>', layer: dealLayer, key: '<div>' + sw('#7a1fa2') + 'Held ground</div><div>' + sw('#00897b') + 'Open ground</div><small>The list is under Deals.</small>' },
+          { label: 'Next deals <span class="ob-tag draft">FIRST DRAFT</span>', layer: dealLayer, key: '<div>' + sw('#ffffff') + 'Held ground</div><div>' + sw('#39d353') + 'Open ground</div><small>The list is under Deals.</small>' },
           { label: 'Claims (who holds what)', layer: who, key:
             '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-co" checked> Companies</label>' +
             '<label class="ob-lay-sub"><input type="checkbox" id="ob-who-num" checked> Companies listed by number</label>' +

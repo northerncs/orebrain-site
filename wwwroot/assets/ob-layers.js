@@ -13,11 +13,29 @@ window.obLayers = function (map, o) {
   // menus (2026-12-23, Graham: kirklandgold.com's rail, "Minerals is good", "change layers to Geology"): a group with `menu` shows only while the rail asks for that menu (view(menu));
   // o.baseMenu names the menu that holds the base-map choice; a group with `host` (an element) is drawn there instead, always shown (the Targets and Land lists keep their ticks on top)
   var h = '<div class="ob-lay-head"><b class="ob-lay-title">Layers</b><button type="button" class="ob-lay-x" aria-label="Hide the layers panel" title="Hide">«</button></div><div class="ob-lay-body">';
+  h += '<input type="search" class="ob-lay-find" placeholder="Find a layer" aria-label="Find a layer"><p class="ob-lay-none" hidden>No layer matches.</p>';
   h += '<div class="ob-lay-base" role="radiogroup" aria-label="Base map"' + (o.baseMenu ? ' data-m="' + o.baseMenu + '"' : '') + '>' + o.base.map(function (b, i) {
     return '<label><input type="radio" name="ob-base" value="' + i + '"> ' + b.label + '</label>'; }).join('') + '</div>';
+  var MENUS = { heat: 'Heat map', minerals: 'Minerals', drilling: 'Drilling', surveys: 'Surveys', geology: 'Geology', base: 'Base maps', targets: 'Targets', land: 'Land', access: 'Access', other: 'Other' };
+  if (!document.getElementById('ob-lay-kg')) { var css = document.createElement('style'); css.id = 'ob-lay-kg';   // the switches and rows, as kirklandgold.com's layer panel
+    css.textContent = '.ob-lay-find{display:block;width:100%;box-sizing:border-box;padding:8px 10px 8px 32px;border:2px solid #e3b23c;border-radius:10px;font:14px "Segoe UI",system-ui,sans-serif;margin:2px 0 10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23555%27 stroke-width=%272.5%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27M21 21l-5-5%27/%3E%3C/svg%3E") 10px 50% no-repeat}' +
+      '.ob-lay-none{color:#7a7f87;padding:6px 2px}' +
+      '.ob-lay-body h4{color:#8a6a10 !important;font-weight:700}' +
+      '.ob-lay-row{padding:0 !important;border-bottom:1px solid #eef0f2}.ob-lay-row > label.ob-lay-l{display:flex !important;align-items:center;gap:10px;padding:8px 2px;font-size:14px}' +
+      '.ob-lay-t{flex:1;min-width:0;line-height:1.25}.ob-lay-t > small{display:block;color:#7a7f87;font-size:12px;margin-top:1px}' +
+      '.ob-lay-row input[role=switch],.ob-lay-sub input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 40px;width:40px;height:22px;border-radius:11px;background:#d5d8dd;position:relative;margin:0;cursor:pointer;transition:background .15s}' +
+      '.ob-lay-row input[role=switch]::after,.ob-lay-sub input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}' +
+      '.ob-lay-row input[role=switch]:checked,.ob-lay-sub input[type=checkbox]:checked{background:#e3b23c}.ob-lay-row input[role=switch]:checked::after,.ob-lay-sub input[type=checkbox]:checked::after{left:20px}' +
+      '.ob-lay-row input[role=switch]:focus-visible,.ob-lay-sub input:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}' +
+      '.ob-lay-sub:has(input[type=checkbox]){display:flex !important;align-items:center;gap:8px;padding:5px 0 5px 14px;border-top:1px solid #f2f3f5}.ob-lay-sub input[type=checkbox]{order:2;margin-left:auto;flex-basis:34px;width:34px;height:19px}' +
+      '.ob-lay-sub input[type=checkbox]::after{width:15px;height:15px}.ob-lay-sub input[type=checkbox]:checked::after{left:17px}' +
+      '.ob-lay-key{margin-left:0 !important}.ob-lay-zoom,.ob-lay-off{margin-left:0 !important}';
+    document.head.appendChild(css); }
   function groupHtml(g, gi) {
-    return '<div class="ob-lay-grp"' + (g.menu ? ' data-m="' + g.menu + '"' : '') + '>' + (g.title ? '<h4>' + g.title + '</h4>' : '') + g.rows.map(function (r, ri) {
-      return '<div class="ob-lay-row" data-g="' + gi + '" data-r="' + ri + '"><label><input type="checkbox"> <span>' + r.label + '</span></label>' +
+    return '<div class="ob-lay-grp"' + (g.menu ? ' data-m="' + g.menu + '"' : '') + '>' + (g.title ? '<h4>' + g.title + '</h4>' : '') + (g.note ? '<p class="ob-lay-note">' + g.note + '</p>' : '') + g.rows.map(function (r, ri) {
+      // KG-style row (Graham 2026-12-23, "KG toggle better"): the name, "Menu › group" small and grey under it, a switch on the right
+      var trail = [MENUS[g.menu], g.title].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' › ');
+      return '<div class="ob-lay-row" data-g="' + gi + '" data-r="' + ri + '"><label class="ob-lay-l"><span class="ob-lay-t"><span>' + r.label + '</span>' + (trail ? '<small>' + trail + '</small>' : '') + '</span><input type="checkbox" role="switch"></label>' +
         '<small class="ob-lay-zoom" hidden>' + (r.zoomNote || 'Zoom in to see these') + '</small>' + (r.key ? '<div class="ob-lay-key" hidden>' + r.key + '</div>' : '') + (r.offNote ? '<small class="ob-lay-off">' + r.offNote + '</small>' : '') + '</div>';
     }).join('') + '</div>';
   }
@@ -82,8 +100,27 @@ window.obLayers = function (map, o) {
   map.on('popupopen', function () { if (phone.matches) show(false, true); });   // a card is opening: the drawer gets out of the way
   }
   L.DomEvent.disableScrollPropagation(el);
+  // the find box: every menu's rows at once, only those whose words match; empty = back to the menu that was open
+  var cur = null, find = el.querySelector('.ob-lay-find');
+  find.addEventListener('input', function () {
+    var q = find.value.trim().toLowerCase();
+    if (!q) { el.querySelector('.ob-lay-none').hidden = true; el.querySelectorAll('.ob-lay-row,.ob-lay-base label').forEach(function (r) { r.style.display = ''; }); el.querySelectorAll('.ob-lay-grp,.ob-lay-base').forEach(function (g) { g.hidden = false; }); view(cur && cur[0], cur && cur[1]); return; }
+    var any = false, words = q.split(/\s+/);
+    function hit(t) { t = t.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); }
+    el.querySelectorAll('.ob-lay-grp').forEach(function (g) {
+      var gt = (g.querySelector('h4') || { textContent: '' }).textContent, n = 0;
+      g.querySelectorAll('.ob-lay-row').forEach(function (r) { var ok = hit((r.querySelector('.ob-lay-t') || r).textContent + ' ' + gt); r.style.display = ok ? '' : 'none'; if (ok) n++; });
+      g.hidden = !n; if (n) any = true;
+    });
+    var base = el.querySelector('.ob-lay-base'), bn = 0;
+    base.querySelectorAll('label').forEach(function (l) { var ok = hit(l.textContent + ' base map'); l.style.display = ok ? '' : 'none'; if (ok) bn++; });
+    base.hidden = !bn; if (bn) any = true;
+    el.querySelector('.ob-lay-none').hidden = any;
+  });
   // show one menu's groups (and its title); no menu = every group, as before
   function view(menu, title) {
+    cur = [menu, title];
+    if (find && find.value) { find.value = ''; el.querySelectorAll('.ob-lay-row,.ob-lay-base label').forEach(function (r) { r.style.display = ''; }); el.querySelector('.ob-lay-none').hidden = true; el.querySelector('.ob-lay-base').hidden = false; el.querySelectorAll('.ob-lay-grp').forEach(function (g) { g.hidden = false; }); }
     el.querySelectorAll('[data-m]').forEach(function (x) { x.hidden = !!menu && x.getAttribute('data-m') !== menu; });
     el.querySelector('.ob-lay-title').textContent = title || 'Layers';
     el.querySelector('.ob-lay-body').scrollTop = 0;

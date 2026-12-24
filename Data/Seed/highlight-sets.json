@@ -36,46 +36,31 @@
           "mlasTownships": "McVittie"
         },
         {
-          "name": "McGarry",
-          "operator": "Stardust Metal",
+          "name": "McGarry (with the Kerr-Addison tailings)",
+          "operator": "Stardust Metal, option from Orecap",
           "ticker": "ZIGY",
           "commodity": "Gold",
-          "area": "Kirkland Lake / Larder Lake",
-          "sourceNote": "Plan §4 draft - confirm.",
-          "mlasClient": "400249",
-          "mlasTownships": "McGarry"
-        },
-        {
-          "name": "Kerr-Addison tailings",
-          "operator": "Stardust Metal",
-          "ticker": "ZIGY",
-          "commodity": "Gold (tailings)",
           "area": "Larder Lake",
-          "sourceNote": "Plan §4 draft - confirm."
+          "sourceNote": "Orecap owns it; Stardust can earn 50% (Nov 2025 release). MLAS client 10003921 is not named there: matched by the old mine's patent and licences shared with Jubilee Gold. See Knowledge Base 2026-12-19-who-holds-what.md.",
+          "mlasClient": "10003921"
         },
         {
           "name": "Shebandowan gold district ground",
-          "operator": "Mistango River",
+          "operator": "Stardust Metal",
+          "ticker": "ZIGY",
           "commodity": "Gold",
           "area": "Shebandowan",
-          "sourceNote": "Plan §4 draft - check whether Mistango River is still separate from Stardust.",
+          "sourceNote": "Mistango River was renamed Stardust Metal in Nov 2025; MLAS lists the ground under Stardust.",
           "mlasClient": "400249",
           "mlasTownships": "Hagey, Conacher, Goldie, Blackwell, Haines, Kashabowie Lake Area, Dawson Road Lots, Forbes"
-        },
-        {
-          "name": "SourceRock lithium",
-          "operator": "Metal Energy",
-          "ticker": "MERG",
-          "commodity": "Lithium",
-          "area": "Near Thunder Bay",
-          "sourceNote": "Plan §4 draft - confirm."
         },
         {
           "name": "Thierry copper project",
           "operator": "XXIX",
           "commodity": "Copper",
           "area": "Northwestern Ontario",
-          "sourceNote": "Plan §4 draft - confirm."
+          "sourceNote": "Held by Cuprum Corp., wholly owned by XXIX Metal: MLAS client 408156, 179 claims and 27 leases, the same counts as XXIX reports.",
+          "mlasClient": "408156"
         },
         {
           "name": "Shining Tree land package (Orefinders legacy)",

@@ -272,7 +272,15 @@
       var mid = (at(0, 0) || 0) * VEX, far = SIZE * (camera.aspect < 1 ? 1.5 : 1); controls.target.set(0, mid, 0);
       camera.position.set(0, mid + (top ? far * 1.15 : far * .55), top ? .01 : far * .85); controls.update(); draw();
     }
-    $('ob3-home').onclick = function () { spin(false); home(false); }; $('ob3-top').onclick = function () { spin(false); home(true); };
+    // Reset = the starting view, after stopping everything that moves the camera (fly around, a glide, the tour: the tour's next stop used to take the view
+    // away again). Center = keep the angle and the zoom, bring the middle of the ground back to the middle of the screen. (2026-12-24, Graham: "Have Reset and Center")
+    function still() { spin(false); if (typeof tour !== 'undefined' && tour && tour.on) endTour(); anim++; }
+    $('ob3-home').onclick = function () {
+      still(); var mid = (at(0, 0) || 0) * VEX, far = SIZE * (camera.aspect < 1 ? 1.5 : 1);
+      glide(new THREE.Vector3(0, mid, 0), 0, Math.atan2(.85, .55) / D2R, far * Math.sqrt(.55 * .55 + .85 * .85), 700);
+    };
+    $('ob3-center').onclick = function () { still(); var s = state(); glide(new THREE.Vector3(0, (at(0, 0) || 0) * VEX, 0), s.b, s.t, s.r, 600); };
+    $('ob3-top').onclick = function () { still(); home(true); };
 
     // ---- turn, tilt, zoom and fly around, as on Kirkland Gold's 3D view (2026-12-21). Bearing = the way the camera faces, from north;
     // tilt = 0 from above, 90 level from the side; r = distance to the point it looks at.
@@ -969,7 +977,7 @@
           h: 'The deepest drawn hole: ' + (h[7] || h[0]), p: [h[8], h[9], Math.round(h[3]) + ' m long', 'about ' + Math.round(dd) + ' m below its collar at the bottom'].filter(Boolean).join(' · ') + '. Seen from the side.',
           s: 'Ontario Geological Survey, Ontario Drill Hole Database (hole ' + h[0] + ').' });
       }
-      st.push({ to: new THREE.Vector3(0, mid, 0), b: 0, t: 57, r: far, spin: true, h: 'Round the whole area', p: 'One turn round. Drag at any time to take over; press <b>Reset view</b> to come back here.', s: '' });
+      st.push({ to: new THREE.Vector3(0, mid, 0), b: 0, t: 57, r: far, spin: true, h: 'Round the whole area', p: 'One turn round. Drag at any time to take over; press <b>Reset</b> to come back here.', s: '' });
       return st;
     }
     function tourShow() {
