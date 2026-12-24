@@ -38,6 +38,23 @@ public static class Holders
     static readonly string[] Palette = ["#1f77b4", "#e6550d", "#2ca02c", "#9467bd", "#d62728", "#17a2b8", "#c49c00", "#e377c2", "#8c564b", "#3f51b5",
         "#7cb342", "#ad1457", "#00897b", "#f39c12", "#6a3d9a", "#546e00"];
 
+    // Companies with a set colour (2026-12-24, Graham: "match the colours we did in kirklandgold.com"; Agnico blue, Stardust orange,
+    // Alamos green, Barrick purple, OMAI not the same as Stardust): the colours in kirklandgold.com's LayerCatalog.csv, copied here.
+    // Matched on the start of the MLAS name, case ignored. Every other holder keeps its palette colour.
+    static readonly (string Start, string Colour)[] Fixed =
+    [
+        ("agnico eagle", "#64a8ff"), ("stardust metal", "#fb8c00"), ("barrick gold", "#8e5f91"), ("kirkland lake discoveries", "#e8b923"),
+        ("alamos gold", "#a5d6a7"), ("omai gold", "#7e57c2"), ("gravel ridge", "#546e7a"), ("vcc resources", "#29b6f6"),
+        ("atacama resources", "#ffab91"), ("lost hope", "#9e9d24"), ("insight exploration", "#f06292"), ("1001291605 ontario", "#8e24aa"),
+        ("val-d'or mining", "#2e7d32"), ("ashanti minerals", "#26c6da"), ("northstar gold", "#ce93d8"), ("canadian gold miner", "#ff7043"),
+        ("last resort resources", "#d4e157"), ("melba mining", "#d81b60"), ("pelangio", "#1565c0"), ("7247915 canada", "#80cbc4"),
+        ("fulcrum envirotech", "#4527a0"), ("goldenfire", "#00695c"), ("boston creek", "#0277bd"), ("ashley gold mines", "#3949ab"),
+        ("skead holdings", "#f48fb1"), ("cadillac mines", "#9ccc65"),
+    ];
+    /// <summary>A holder's colour on the map: its set colour (<see cref="Fixed"/>) if it has one, else the one the book gave it.</summary>
+    static string ColourOf(Holder h) =>
+        h.Type == "company" && Fixed.FirstOrDefault(f => h.Name.StartsWith(f.Start, StringComparison.OrdinalIgnoreCase)).Colour is { } c ? c : h.Colour;
+
     // ---------- the file ----------
     public sealed class Holder
     {
@@ -408,7 +425,7 @@ public static class Holders
             return Results.Json(new
             {
                 built = d.Book.BuiltUtc, pieces = d.Book.Pieces,
-                holders = d.Book.Holders.Select((x, i) => new { i, name = x.Name, type = x.Type, colour = x.Colour, ha = x.Ha, pieces = x.Pieces, shared = x.Shared, due = x.DueSoon, blocks = x.Blocks.Count,
+                holders = d.Book.Holders.Select((x, i) => new { i, name = x.Name, type = x.Type, colour = ColourOf(x), ha = x.Ha, pieces = x.Pieces, shared = x.Shared, due = x.DueSoon, blocks = x.Blocks.Count,
                     box = x.Type == "private" || x.Blocks.Count == 0 ? null : Box(x.Blocks) }),
             });
         }).RequireAuthorization("DataRoom");
