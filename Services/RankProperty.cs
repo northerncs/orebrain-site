@@ -118,14 +118,14 @@ public static partial class RankProperty
             var km = Math.Clamp(r ?? 1, 0.25, MaxKm);
             // the same question within 30 minutes gets the same report (MLAS takes 20-60 s); "made" in the report says when it was built
             // quick=1 (a lat/long only): the same report without the two MLAS questions (who holds it, township), drawn first while the full one is made (2026-12-24)
-            var fast = quick == 1 && ParsePoint(q) is not null;
-            var key = Regex.Replace(q.ToUpperInvariant(), @"\s+", " ") + "|" + (ParsePoint(q) is null ? "" : km.ToString(CultureInfo.InvariantCulture)) + (fast ? "|quick" : "");
+            var fast = quick is 1 or 2 && ParsePoint(q) is not null; var lite = fast && quick == 2;
+            var key = Regex.Replace(q.ToUpperInvariant(), @"\s+", " ") + "|" + (ParsePoint(q) is null ? "" : km.ToString(CultureInfo.InvariantCulture)) + (lite ? "|lite" : fast ? "|quick" : "");
             foreach (var old in Cache.Where(c => c.Value.At < DateTime.UtcNow.AddMinutes(-30)).Select(c => c.Key).ToList()) Cache.TryRemove(old, out _);
             if (Cache.TryGetValue(key, out var hit)) return Results.Json(hit.Report);
             try
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var rep = await BuildAsync(q, km, db, env, app.Logger, ct, fast);
+                var rep = await BuildAsync(q, km, db, env, app.Logger, ct, fast, lite);
                 Took(fast, sw.Elapsed.TotalSeconds);
                 Cache[key] = (DateTime.UtcNow, rep); return Results.Json(rep);
             }
@@ -161,7 +161,7 @@ public static partial class RankProperty
     }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Report)> Cache = new();
 
-    static async Task<object> BuildAsync(string q, double radiusKm, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct, bool quick = false)
+    static async Task<object> BuildAsync(string q, double radiusKm, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct, bool quick = false, bool lite = false)
     {
         // ---------- the ground ----------
         Geometry ground; string asked; List<string> missing = []; List<Holders.Live> pieces;
@@ -190,13 +190,13 @@ public static partial class RankProperty
         // ---------- place ----------
         var town = quick ? null : (await Mlas.QueryAsync(14, "MNDM_NAME", "1=1", new Envelope(c0.X - 1e-5, c0.X + 1e-5, c0.Y - 1e-5, c0.Y + 1e-5), false, ct))
             .Select(t => Mlas.Title(Mlas.Str(t.Attr, "MNDM_NAME"))).FirstOrDefault();
-        return await CoreAsync(ground, asked, q, ParsePoint(q) is null ? (double?)null : radiusKm, missing, pieces.Select(p => p.Row).ToList(), pieces.Where(p => p.G is not null).Select(p => (p.Id, p.G!)).ToList(), pieces.Count, town, quick, db, env, log, ct);
+        return await CoreAsync(ground, asked, q, ParsePoint(q) is null ? (double?)null : radiusKm, missing, pieces.Select(p => p.Row).ToList(), pieces.Where(p => p.G is not null).Select(p => (p.Id, p.G!)).ToList(), pieces.Count, town, quick, db, env, log, ct, lite: lite);
     }
 
     /// <summary>The report itself for a piece of ground (lon/lat, SRID 4326), once the tenure on it is known. Used by BuildAsync (typed numbers or a point, MLAS asked live)
     /// and by AllReports (every property in Ontario, from the stored outline and the claim search list: no MLAS).</summary>
     internal static async Task<object> CoreAsync(Geometry ground, string asked, string? q, double? radiusKm, List<string> missing, List<object> pieceRows, List<(string Id, Geometry G)> pieceShapes, int pieceCount,
-        string? town, bool quick, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct, object? extra = null)
+        string? town, bool quick, AppDbContext db, IWebHostEnvironment env, ILogger log, CancellationToken ct, object? extra = null, bool lite = false)
     {
         var box = ground.EnvelopeInternal; var centre = box.Centre;
         var ha = Ha(ground);
@@ -300,7 +300,7 @@ public static partial class RankProperty
         // work-area outlines for the report map (simplified to ~30 m; the 80 newest). Asked apart, by TechId (indexed): putting Shape in the query above
         // made SQL Server time out (2026-12-24)
         var newest80 = files.OrderByDescending(f => f.YearTo ?? f.YearFrom ?? 0).Take(80).ToList();
-        var ids80 = newest80.Select(f => f.TechId).ToList();
+        var ids80 = newest80.Take(lite ? 0 : 80).Select(f => f.TechId).ToList();
         var shapes80 = (await db.AssessmentFiles.AsNoTracking().Where(a => ids80.Contains(a.TechId) && a.Shape != null).Select(a => new { a.TechId, a.Shape }).ToListAsync(ct))
             .GroupBy(a => a.TechId).ToDictionary(g => g.Key, g => g.First().Shape!);
         var areas = newest80.Where(f => shapes80.ContainsKey(f.TechId)).Select(f => new
@@ -316,7 +316,7 @@ public static partial class RankProperty
 
         Lap("files");
         // ---------- what was read from those reports (the property card's rules) ----------
-        var read = await PropertyFacts.ReportsAsync(ground, db, env, log);
+        var read = lite ? null : await PropertyFacts.ReportsAsync(ground, db, env, log);
 
         Lap("read results");
         // ---------- heat map, where the current run reaches ----------
@@ -366,7 +366,7 @@ public static partial class RankProperty
         if (heat is not null && CellCount(heat) > 0) { var b = (double)((dynamic)heat).best; if (b >= 90) plus.Add($"Heat map: best square in the top {Math.Max(0.1, 100 - b):0.#}% of its belt"); else if (b < 50) minus.Add("Heat map: below the middle of its belt"); }
         static int CellCount(object o) => (int)((dynamic)o).cells;
 
-        if (laps.Sum(l => l.S) > 20) log.LogInformation("Rank report {Asked} ({Ha:N0} ha): {Laps}", asked, ha, string.Join(", ", laps.Select(l => $"{l.What} {l.S:0.0}s")));
+        if (laps.Sum(l => l.S) > 20 || lite && laps.Sum(l => l.S) > 5) log.LogInformation("Rank report {Asked} ({Ha:N0} ha): {Laps}", asked, ha, string.Join(", ", laps.Select(l => $"{l.What} {l.S:0.0}s")));
         return new
         {
             asked, query = q, radiusKm, ha = Math.Round(ha, 1), lat = Math.Round(centre.Y, 5), lon = Math.Round(centre.X, 5),

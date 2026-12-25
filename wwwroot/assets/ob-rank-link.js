@@ -143,6 +143,7 @@
 
   // the quick summary under the links (2026-12-24, Graham: "Can the rank on the map have a quick summary pop up? or fill white space?"):
   // /api/rank?quick=1 = the report without the two slow MLAS questions (about 2-3 s), the same facts and wording as the full report's top
+  // quick=2 = "lite" (2026-12-25, Graham: "Make it lighter"): also leaves out the read results and work-area outlines the card never shows; same card facts, 0.3-0.6 s
   var seq = 0, lastR = 1;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function num(n) { return Number(n).toLocaleString('en-CA'); }
@@ -160,7 +161,7 @@
       var s = Math.round((Date.now() - t0) / 1000); if (s >= 8) w.textContent = 'Still reading the public record for ' + km + ' km round it… ' + s + ' s' + (again ? ' (second try)' : '') + '. The server is busy; it can take up to half a minute.';
     }, 1000);
     // a cold server (SQL Server waiting for memory) can fail the first ask or take 15-30 s; try once more before giving up
-    fetch('/api/rank?q=' + ll.lat.toFixed(5) + ',' + ll.lng.toFixed(5) + '&r=' + km + '&quick=1', { credentials: 'same-origin', signal: ac ? ac.signal : undefined })
+    fetch('/api/rank?q=' + ll.lat.toFixed(5) + ',' + ll.lng.toFixed(5) + '&r=' + km + '&quick=2', { credentials: 'same-origin', signal: ac ? ac.signal : undefined })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
       .then(function (d) { if (busy === ac) stop(); var el = mine(); if (el) el.innerHTML = summary(d); })
       .catch(function (err) {
