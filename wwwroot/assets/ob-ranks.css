@@ -41,3 +41,13 @@
 .rks-underl { background:#eef8ee; border:1px solid #9ccf9c; border-radius:4px; padding:2px 8px; }
 .rks-unote { background:#eef8ee; border-left:3px solid #4f8f2a; padding:6px 10px; font-size:13px; }
 .rks-soon { color:#9a3a2a; } .rks-past { color:#6b7280; text-decoration:underline dotted; cursor:help; }
+/* one line per row + detail row (2026-12-24, Graham: "Fit all on one line, ajax expand") */
+.rks-t td { white-space:nowrap; vertical-align:middle; }
+.rks-c { overflow:hidden; text-overflow:ellipsis; max-width:220px; } .rks-cn { max-width:300px; } .rks-ct { max-width:120px; }
+.rks-t tr.rks-x { cursor:pointer; } .rks-tg { width:14px; color:#6b7280; font-size:11px; }
+.rks-t tr.rks-on td { background:#eef4fb; }
+.rks-sub td { background:#f8fafc; white-space:normal; }
+.rks-more { padding:6px 4px 2px; }
+.rks-mg { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px 18px; }
+.rks-mg h4 { margin:2px 0 4px; font-size:13px; } .rks-mg p { margin:0 0 4px; } .rks-mg ul { margin:0; padding-left:18px; }
+.rks-mlinks { margin:8px 0 2px; display:flex; gap:14px; align-items:center; }
