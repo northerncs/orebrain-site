@@ -2,7 +2,7 @@
 // each row opens its report at /map/rank?unit=<key>. Huge ground shows one top row (best part) with a letter grid of its ~20 km parts.
 (function () {
   var out = document.getElementById('rks-out'), adm = document.getElementById('rks-admin');
-  var GRADE = { A: '#1b7a3a', B: '#4f8f2a', C: '#b58a00', D: '#c2621b', E: '#9a3a2a' }, LET = ['A', 'B', 'C', 'D', 'E'];
+  var GRADE = { A: '#9a3a2a', B: '#c2621b', C: '#b58a00', D: '#4f8f2a', E: '#1b7a3a' }, LET = ['A', 'B', 'C', 'D', 'E'];
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(x) { return x == null ? '' : Number(x).toLocaleString('en-CA'); }
   function chip(g, stripe) { return g ? '<span class="rk-chip' + (stripe ? ' rks-geo' : '') + '" style="background:' + (GRADE[g] || '#7b8794') + '">' + g + '</span>' : '<span class="rks-none">–</span>'; }
@@ -14,9 +14,9 @@
   var STOP = ['A', 'B', 'C', 'D', 'E', 'none'];
   function rng(v) { var m = /^([A-EN])-?([A-EN])?$/.exec(v || ''); var ix = function (c) { return c === 'N' ? 5 : LET.indexOf(c); }; return m ? [ix(m[1]), ix(m[2] || m[1])] : [0, 5]; }
   function num(v) { return v == null || v === '' || isNaN(+v) ? '' : String(+v); }
-  var DEF = { text: '', kind: 'top', f: [0, 5], g: [0, 5], haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
+  var DEF = { text: '', kind: 'top', f: [0, 5], g: [0, 5], haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', sh: '', metal: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
   var st = { text: q.get('q') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), f: rng(q.get('found')), g: rng(q.get('geo')),
-    haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '',
+    haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '', sh: q.get('sh') || '', metal: q.get('metal') || '',
     made: q.get('all') !== '1', whole: q.get('whole') || '', sort: q.get('sort') || 'found', dir: q.get('dir') === 'desc' ? -1 : 1, preset: q.get('p') || '', shown: 200, open: {} };
 
   function load() {
@@ -28,7 +28,16 @@
 
   // ---------- filtering and sorting ----------
   // Combined 0-100 = half from what's been found (100 - its top %) + half from what the geology beats; nothing found = the geology half only (no found half)
-  function comb(r) { if (r.geoPct == null && r.top == null) return null; return Math.round(((r.top != null ? 100 - r.top : 0) + (r.geoPct || 0)) / 2); }
+  function comb(r) { var g = gp(r); if (g == null && r.top == null) return null; return Math.round(((r.top != null ? 100 - r.top : 0) + (g || 0)) / 2); }
+  var METALS = [['', 'Best of the five'], ['gold', 'Gold'], ['base', 'Copper, zinc, lead'], ['nickel', 'Nickel, platinum, palladium'], ['lithium', 'Lithium, cesium, tantalum'], ['silver', 'Silver, cobalt']];
+  var CUTS = null;   // the lowest geology share that carries each letter, read off the rows themselves (the server's own pct -> letter rule)
+  function cuts() {
+    CUTS = {}; rows.forEach(function (r) { if (r.kind !== 'whole' && r.geo && r.geoPct != null) CUTS[r.geo] = Math.min(CUTS[r.geo] == null ? 101 : CUTS[r.geo], r.geoPct); });
+  }
+  function letterFor(p) { if (p == null) return null; for (var i = 0; i < 5; i++) if (CUTS[LET[i]] != null && p >= CUTS[LET[i]]) return LET[i]; return 'E'; }
+  function gp(r) { return st.metal ? (r.gp && r.gp[st.metal] != null ? r.gp[st.metal] : null) : r.geoPct; }
+  function gl(r) { if (!st.metal) return r.geo; if (!CUTS) cuts(); return letterFor(gp(r)); }
+  function metalName() { var m = METALS.filter(function (x) { return x[0] === st.metal; })[0]; return m ? m[1] : ''; }
   function km2(r) { return Math.max(0.01, r.ha / 100); }
   // a letter against a from-to range of stops (5 = no letter)
   function letterOk(v, r) { var i = v ? LET.indexOf(v) : 5; return i >= r[0] && i <= r[1]; }
@@ -38,7 +47,9 @@
     if (!anyKind && st.kind !== 'top' && r.kind !== st.kind) return false;
     if (st.made && !r.made && r.kind !== 'whole') return false;
     if (st.made && r.kind === 'whole' && !(r.grid || []).some(function (g) { return g[3] || g[4]; })) return false;
-    if (!letterOk(r.found, st.f) || !letterOk(r.geo, st.g)) return false;
+    if (!letterOk(r.found, st.f) || !letterOk(gl(r), st.g)) return false;
+    if (st.sh === '0' && r.shows > 0) return false;
+    if (st.sh === '1' && !(r.shows > 0)) return false;
     if (st.haMin && r.ha < +st.haMin) return false;
     if (st.haMax && r.ha > +st.haMax) return false;
     if (st.days) { var d = daysLeft(r); if (d == null || d < 0 || d > +st.days) return false; }
@@ -54,16 +65,16 @@
   }
   // ready-made searches: they only set the filters, which stay changeable
   var PRESETS = {
-    under: { label: 'Under-explored', tip: '100 ha+, geology A–B, nothing found above D, under 1 hole and 0.5 reports per km²', set: { g: [0, 1], f: [3, 5], haMin: '100', hk: '1', rk: '0.5', sort: 'geo' } },
-    strong: { label: 'Strong geology, nothing found', tip: 'Geology A–B and no graded record on or within 1 km', set: { g: [0, 1], f: [5, 5], sort: 'geo' } },
+    under: { label: 'Under-explored', tip: '100 ha+, geology A–B, no graded record above D, under 1 hole and 0.5 reports per km²', set: { g: [0, 1], f: [3, 5], haMin: '100', hk: '1', rk: '0.5', sort: 'geo' } },
+    strong: { label: 'Strong geology, nothing on record', tip: '100 ha+, geology A–B, no graded record on or within 1 km and no showing of any kind on the ground', set: { g: [0, 1], f: [5, 5], sh: '0', haMin: '100', sort: 'geo' } },
     due: { label: 'Claims due soon', tip: 'Next claim due within 90 days, soonest first', set: { days: '90', sort: 'due' } },
     best: { label: 'Best known ground', tip: "What's been found A, best place first", set: { f: [0, 0], sort: 'found' } },
   };
   var KEYS = {
     comb: function (r) { var c = comb(r); return c == null ? 1e9 : -c; },
-    top: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); }, beats: function (r) { return r.geoPct != null ? -r.geoPct : 1e9; },
-    found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); },
-    geo: function (r) { return r.geoPct != null ? -r.geoPct : 1e9; },
+    top: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (gp(r) || 0)); }, beats: function (r) { var g = gp(r); return g != null ? -g : 1e9; },
+    found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (gp(r) || 0)); },
+    geo: function (r) { var g = gp(r); return g != null ? -g : 1e9; },
     name: function (r) { return (r.name || '').toLowerCase(); }, company: function (r) { return (r.company || '').toLowerCase(); }, town: function (r) { return (r.town || '').toLowerCase(); },
     ha: function (r) { return -r.ha; }, holes: function (r) { return -r.holes; }, files: function (r) { return -r.files; }, shows: function (r) { return -r.shows; },
     heat: function (r) { return r.heat != null ? -r.heat : 1e9; }, pieces: function (r) { return -r.pieces; },
@@ -98,9 +109,9 @@
       '<td class="rks-tg">' + (can ? (isOpen ? '▾' : '▸') : '') + '</td><td class="num muted">' + (lab || i + 1) + '</td>' +
       '<td class="rks-c rks-cn" title="' + esc(r.name) + '">' + name + '</td><td class="rks-c" title="' + esc(r.company || '') + '">' + esc(r.company || '') + '</td>' +
       '<td class="rks-c rks-ct">' + esc(r.town || '') + '</td><td class="num">' + n(Math.round(r.ha)) + '</td>' +
-      '<td class="rks-l" title="' + esc(r.rec || '') + '">' + chip(r.found) + '</td><td class="num rks-pc" title="' + (r.basis === 'near' ? 'The record is just off the ground (within 1 km)' : esc(r.rec || '')) + '">' + (r.top != null ? r.top + '%' + (r.basis === 'near' ? '*' : '') : '') + '</td>' +
-      '<td class="rks-l" title="' + esc(r.fam || '') + '">' + chip(r.geo, true) + '</td><td class="num rks-pc" title="Share of graded records its geology beats' + (r.fam ? ' (' + esc(r.fam) + ')' : '') + '">' + (r.geoPct != null ? Math.round(r.geoPct) + '%' : '') + '</td>' +
-      '<td class="num" title="Half from what\'s been found (100 − top %), half from what the geology beats' + (r.top == null ? '; nothing found, so geology half only' : '') + '"><b class="rks-cb">' + (comb(r) == null ? '' : comb(r)) + '</b></td>' +
+      '<td class="rks-l" title="' + esc(r.rec || (r.shows ? r.shows + ' showing' + (r.shows > 1 ? 's' : '') + ' on the ground of a kind the grading does not cover (e.g. uranium, iron, diamonds, molybdenum)' : '')) + '">' + chip(r.found) + (!r.found && r.shows ? '<span class="rks-oth">◆' + (r.shows > 1 ? r.shows : '') + '</span>' : '') + '</td><td class="num rks-pc" title="' + (r.basis === 'near' ? 'The record is just off the ground (within 1 km)' : esc(r.rec || '')) + '">' + (r.top != null ? r.top + '%' + (r.basis === 'near' ? '*' : '') : '') + '</td>' +
+      '<td class="rks-l" title="' + esc(st.metal ? 'Geology for ' + metalName() : (r.fam || '')) + '">' + chip(gl(r), true) + '</td><td class="num rks-pc" title="Share of graded ' + esc(st.metal ? metalName().toLowerCase() : 'records of its best metal') + ' records its geology beats' + (!st.metal && r.fam ? ' (' + esc(r.fam) + ')' : '') + '">' + (gp(r) != null ? Math.round(gp(r)) + '%' : '') + '</td>' +
+      '<td class="num" title="Half from what\'s been found (100 − top %), half from what the geology beats' + (r.top == null ? '; no graded record, so geology half only' : '') + '"><b class="rks-cb">' + (comb(r) == null ? '' : comb(r)) + '</b></td>' +
       '<td class="num">' + n(r.holes) + '</td><td class="num">' + n(r.files) + '</td><td class="num">' + n(r.shows) + '</td>' +
       '<td class="num" title="' + (r.nextDue ? 'Next due ' + esc(r.nextDue) + (r.due6 ? ' · ' + n(r.due6) + ' due within 6 months' : '') : '') + '">' +
         (d == null ? '' : d < 0 ? '<span class="rks-past">past</span>' : d === 0 ? '<b class="rks-soon">today</b>' : d <= 90 ? '<b class="rks-soon">' + n(d) + '</b>' : n(d)) + '</td>' +
@@ -134,7 +145,7 @@
         (rt.basis === 'near' ? 'just off the ground (within 1 km) · ' : '') + 'place ' + n(rt.rank) + ' of ' + n(rt.of) + ' (top ' + rt.top + '%)</p>' : '<p class="muted">No graded record on or within 1 km' + (d.far ? '; nearest ' + esc(d.far.name || 'record') + ' ' + (d.far.km != null ? d.far.km + ' km' : '') : '') + '.</p>') +
         '<p>' + n((d.records || {}).on || 0) + ' showings on the ground</p></div>' +
       '<div><h4>What the geology offers ' + chip(r.geo, true) + '</h4><p>' + (gg ? 'beats ' + Math.round(gg.pct) + '% for ' + esc(gg.family || '') : '') + '</p>' +
-        (rocks ? '<p>Rock: ' + rocks + '</p>' : '') + (g.fault && g.fault.m != null ? '<p>Nearest mapped fault ' + n(g.fault.m) + ' m</p>' : '') + '</div>' +
+        ((g.read || []).length ? '<p class="rks-fams">' + g.read.slice().sort(function (a, b) { return b.pct - a.pct; }).map(function (x) { return '<span' + (x.family === st.metal ? ' class="on"' : '') + '>' + esc(x.name) + ' <b>' + Math.round(x.pct) + '%</b></span>'; }).join('') + '</p>' : '') + (rocks ? '<p>Rock: ' + rocks + '</p>' : '') + (g.fault && g.fault.m != null ? '<p>Nearest mapped fault ' + n(g.fault.m) + ' m</p>' : '') + '</div>' +
       '<div><h4>Work on the record</h4><p>Holes on it: <b>' + n(don.count || 0) + '</b>' + (don.count ? ' (' + don.first + '–' + don.last + ', ' + n(Math.round(don.metres || 0)) + ' m)' : '') + dens2(don.count || 0, r) + '<br>' +
         'Within 1 km: ' + n(dnr.count || 0) + (dnr.count ? ' (' + dnr.first + '–' + dnr.last + ')' : '') + '<br>' +
         'Reports: <b>' + n(w.files || 0) + '</b>' + dens2(w.files || 0, r) + (w.readCount ? ', ' + n(w.readCount) + ' read' : '') + '</p>' +
@@ -191,7 +202,7 @@
   function th(k, label, cls) { return '<th class="' + (cls || '') + '"><button type="button" data-sort="' + k + '">' + label + (st.sort === k ? (st.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>'; }
 
   function lettersLine(list, f) {
-    var c = {}; list.forEach(function (r) { var v = r[f] || '-'; c[v] = (c[v] || 0) + 1; });
+    var c = {}; list.forEach(function (r) { var v = (f === 'geo' ? gl(r) : r[f]) || '-'; c[v] = (c[v] || 0) + 1; });
     return LET.map(function (g) { return '<span class="rks-lc"><i style="background:' + GRADE[g] + '"></i>' + g + ' ' + n(c[g] || 0) + '</span>'; }).join('') + '<span class="rks-lc"><i style="background:#c3c9d0"></i>none ' + n(c['-'] || 0) + '</span>';
   }
   var curList = [];
@@ -205,13 +216,13 @@
     var h = '';
     if (st.whole && byKey[st.whole]) h += '<div class="rks-whole"><b>' + esc(byKey[st.whole].name) + '</b>: ' + n(byKey[st.whole].parts) + ' parts of ~20 km, ' + n(Math.round(byKey[st.whole].ha)) + ' ha in all. ' +
       '<a href="/map/ranks">All properties ›</a>' + grid(byKey[st.whole]) + '</div>';
-    h += '<div class="rks-lsum"><span class="rks-lsl">Found</span>' + lettersLine(list, 'found') + '<span class="rks-lsl">Geology</span>' + lettersLine(list, 'geo') + '</div>';
+    h += '<div class="rks-lsum"><span class="rks-lsl">Found</span>' + lettersLine(list, 'found') + '<span class="rks-lsl">Geology' + (st.metal ? ' for ' + esc(metalName().toLowerCase()) : '') + '</span>' + lettersLine(list, 'geo') + '</div>';
     h += '<div class="rks-tw"><table class="rks-t"><thead><tr><th></th><th>#</th>' + th('name', 'Property') + th('company', 'Holder') + th('town', 'Township') + th('ha', 'ha', 'num') +
-      th('found', 'Found') + th('top', 'Top', 'num') + th('geo', 'Geology') + th('beats', 'Beats', 'num') + th('comb', 'Combined', 'num') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
+      th('found', 'Found') + th('top', 'Top', 'num') + th('geo', st.metal ? 'Geo: ' + ({ gold: 'gold', base: 'Cu-Zn', nickel: 'Ni-PGE', lithium: 'Li', silver: 'Ag-Co' })[st.metal] : 'Geology') + th('beats', 'Beats', 'num') + th('comb', 'Combined', 'num') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
       list.slice(0, st.shown).map(function (r, i) { return row(r, i); }).join('') + '</tbody></table></div>';
     if (!list.length) h += '<p class="muted">Nothing matches. Widen a slider or press Clear.</p>';
     if (list.length > st.shown) h += '<p><button type="button" class="btn" id="rks-more">Show ' + n(Math.min(500, list.length - st.shown)) + ' more</button></p>';
-    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Top = where the found record sits among all graded records (* = just off the ground, within 1 km); Beats = share of graded records its geology beats. Combined (0–100) = half found (100 − top %) + half geology (beats %); ground with nothing found gets the geology half only. ' +
+    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Found = the best graded record on or within 1 km; only five metal groups are graded (copper-zinc-lead, nickel-PGE, lithium, gold, silver-cobalt), so ◆ marks ground whose showings are of other kinds (uranium, iron, diamonds, molybdenum...). Top = where the found record sits among all graded records (* = just off the ground, within 1 km); Beats = share of graded records its geology beats (for its best metal, or the metal picked under "Geology for"). Combined (0–100) = half found (100 − top %) + half geology (beats %); ground with nothing found gets the geology half only. ' +
       'Letters are the same A–E as Rank my property (first draft, not reviewed by a geologist). Holes, reports and showings count what is on the ground; "per km²" filters use the same counts. ' +
       '"Days left" = days until the next claim is due, from the claim list as of its report. Heat = the best heat-map square, only where the first-draft heat map reaches (Kirkland Lake – Larder Lake belt). ' +
       'Only the public record counts: ground can be drilled without filing, and held or closed ground is not free to stake. ' + n(made) + ' of ' + n(all.length) + ' reports made' +
@@ -239,6 +250,7 @@
         '<input id="rks-text" type="search" placeholder="Search name, holder, township or record" value="' + esc(st.text) + '"></div>' +
       '<div class="rks-fr">' +
         dual('rks-df', "What's been found", st.f) + dual('rks-dg', 'What the geology offers', st.g) +
+        '<div class="rks-fg"><span class="rks-fl">Geology for</span><select id="rks-metal">' + opts(METALS) + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Size (ha)</span><span class="rks-two"><input id="rks-hamin" type="number" min="0" step="10" placeholder="min"><span>–</span><input id="rks-hamax" type="number" min="0" step="10" placeholder="max"></span></div>' +
         '<div class="rks-fg"><span class="rks-fl">Show</span><select id="rks-kind">' + opts([['top', 'All properties'], ['company', 'Companies'], ['private', 'Private holders'], ['whole', 'Huge ones'], ['part', 'Every ~20 km part']]) + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Next claim due</span><select id="rks-days">' + opts([['', 'Any time'], ['30', 'In 30 days'], ['90', 'In 90 days'], ['180', 'In 6 months'], ['365', 'In a year']]) + '</select></div>' +
@@ -247,7 +259,8 @@
       '<div class="rks-fr rks-adv" id="rks-adv" hidden>' +
         '<div class="rks-fg"><span class="rks-fl">Holes / km² under</span><input id="rks-hk" type="number" min="0" step="0.5" placeholder="any"></div>' +
         '<div class="rks-fg"><span class="rks-fl">Reports / km² under</span><input id="rks-rk" type="number" min="0" step="0.5" placeholder="any"></div>' +
-        '<div class="rks-fg"><span class="rks-fl">Metal family</span><select id="rks-fam"><option value="">Any</option>' + Object.keys(fams).sort().map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Showings on the ground</span><select id="rks-sh">' + opts([['', 'Any'], ['0', 'None of any kind'], ['1', 'Some']]) + '</select></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Best metal is</span><select id="rks-fam"><option value="">Any</option>' + Object.keys(fams).sort().map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Township</span><input id="rks-town" list="rks-towns" placeholder="any"><datalist id="rks-towns">' + Object.keys(towns).sort().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
         '<label class="rks-chk"><input id="rks-made" type="checkbox"> only ground with a report made</label>' +
       '</div>' +
@@ -265,7 +278,9 @@
     if (st.days) a.push(['days', 'Due in ' + st.days + ' days']);
     if (st.hk !== '') a.push(['hk', '< ' + st.hk + ' holes/km²']);
     if (st.rk !== '') a.push(['rk', '< ' + st.rk + ' reports/km²']);
-    if (st.fam) a.push(['fam', st.fam]);
+    if (st.metal) a.push(['metal', 'Geology for ' + metalName().toLowerCase()]);
+    if (st.sh) a.push(['sh', st.sh === '0' ? 'No showings' : 'Has showings']);
+    if (st.fam) a.push(['fam', 'Best metal: ' + st.fam]);
     if (st.town) a.push(['town', st.town]);
     if (!st.made) a.push(['made', 'incl. not made']);
     return a;
@@ -273,7 +288,7 @@
   // the bar follows the state (after a preset, Clear, a chip's ×, or an address)
   function syncBar() {
     var v = function (id, x) { var el = document.getElementById(id); if (el && document.activeElement !== el) { if (el.type === 'checkbox') el.checked = x; else el.value = x; } };
-    v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made);
+    v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made); v('rks-metal', st.metal); v('rks-sh', st.sh);
     [['rks-df', st.f], ['rks-dg', st.g]].forEach(function (x) {
       var el = document.getElementById(x[0]); if (!el) return;
       el.querySelector('.rks-d0').value = x[1][0]; el.querySelector('.rks-d1').value = x[1][1];
@@ -281,7 +296,7 @@
       var dr = el.querySelector('.rks-dr'); dr.style.setProperty('--a', x[1][0] / 5 * 100 + '%'); dr.style.setProperty('--b', x[1][1] / 5 * 100 + '%');
       el.querySelectorAll('.rks-dt button').forEach(function (b) { var i = +b.dataset.i; b.classList.toggle('on', i >= x[1][0] && i <= x[1][1]); });
     });
-    var adv = (st.hk !== '' ? 1 : 0) + (st.rk !== '' ? 1 : 0) + (st.fam ? 1 : 0) + (st.town ? 1 : 0) + (st.made ? 0 : 1);
+    var adv = (st.sh ? 1 : 0) + (st.hk !== '' ? 1 : 0) + (st.rk !== '' ? 1 : 0) + (st.fam ? 1 : 0) + (st.town ? 1 : 0) + (st.made ? 0 : 1);
     document.getElementById('rks-advn').textContent = adv ? '(' + adv + ')' : '';
     // the More panel stays as the person left it: its filters show as chips anyway
     document.querySelectorAll('.rks-pb').forEach(function (b) { b.classList.toggle('on', b.dataset.p === st.preset); });
@@ -309,6 +324,8 @@
     document.getElementById('rks-kind').addEventListener('change', function () { st.kind = this.value; st.whole = ''; changed(); });
     document.getElementById('rks-days').addEventListener('change', function () { st.days = this.value; changed(); });
     document.getElementById('rks-fam').addEventListener('change', function () { st.fam = this.value; changed(); });
+    document.getElementById('rks-metal').addEventListener('change', function () { st.metal = this.value; changed(); });
+    document.getElementById('rks-sh').addEventListener('change', function () { st.sh = this.value; changed(); });
     document.getElementById('rks-made').addEventListener('change', function () { st.made = this.checked; changed(); });
     document.getElementById('rks-advb').addEventListener('click', function () { advTouched = true; var p = document.getElementById('rks-adv'); p.hidden = !p.hidden; this.setAttribute('aria-expanded', String(!p.hidden)); });
     document.getElementById('rks-chips').addEventListener('click', function (e) {
@@ -354,14 +371,14 @@
       else if (r.made) pts.push(r);
     });
     dots.clearLayers();
-    var shown = pts.slice().sort(function (a, b) { var ga = LET.indexOf(a[by]), gb = LET.indexOf(b[by]); return (gb < 0 ? 9 : gb) - (ga < 0 ? 9 : ga); });   // best letters drawn last, on top
+    var shown = pts.slice().sort(function (a, b) { var ga = LET.indexOf(lt(a)), gb = LET.indexOf(lt(b)); return (gb < 0 ? 9 : gb) - (ga < 0 ? 9 : ga); });   // best letters drawn last, on top
     shown.forEach(function (r) {
-      var g = r[by], c = GRADE[g] || '#9aa3ad';
+      var g = lt(r), c = GRADE[g] || '#9aa3ad';
       L.circleMarker([r.lat, r.lon], { radius: Math.max(3, Math.min(14, 2 + Math.sqrt(r.ha) / 18)), color: '#1f2937', weight: .6, fillColor: c, fillOpacity: g ? .85 : .45 })
-        .bindTooltip(esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (r.geo || '–'))
+        .bindTooltip(esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (gl(r) || '–'))
         .bindPopup(function () {
           return '<div class="rks-pop"><b>' + esc(r.name) + '</b><br>' + esc(r.company || '') + (r.town ? ' · ' + esc(r.town) : '') + ' · ' + n(Math.round(r.ha)) + ' ha<br>' +
-            "What's been found " + chip(r.found) + (r.top != null ? ' top ' + r.top + '%' : '') + ' · Geology ' + chip(r.geo, true) + (r.geoPct != null ? ' beats ' + Math.round(r.geoPct) + '%' : '') + '<br>' +
+            "What's been found " + chip(r.found) + (r.top != null ? ' top ' + r.top + '%' : '') + ' · Geology' + (st.metal ? ' (' + esc(metalName().toLowerCase()) + ')' : '') + ' ' + chip(gl(r), true) + (gp(r) != null ? ' beats ' + Math.round(gp(r)) + '%' : '') + '<br>' +
             n(r.holes) + ' holes · ' + n(r.files) + ' reports · ' + n(r.shows) + ' showings' + (daysLeft(r) != null ? ' · next claim due in <b>' + n(daysLeft(r)) + ' days</b> (' + esc(r.nextDue) + ')' : '') +
             '<br><a href="/map/rank?unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">Open the report ›</a></div>';
         }).addTo(dots);
@@ -369,6 +386,7 @@
     document.getElementById('rks-mapn').textContent = n(shown.length) + ' on the map' + (st.preset ? ' (' + PRESETS[st.preset].label.toLowerCase() + ')' : '');
   }
   var lastList = [];
+  function lt(r) { return by === 'geo' ? gl(r) : r.found; }
   function url() {
     var p = new URLSearchParams(), L2 = function (r) { var c = function (i) { return i === 5 ? 'N' : LET[i]; }; return r[0] === r[1] ? c(r[0]) : c(r[0]) + '-' + c(r[1]); };
     if (st.preset) p.set('p', st.preset);
@@ -376,7 +394,7 @@
     if (st.f[0] || st.f[1] < 5) p.set('found', L2(st.f));
     if (st.g[0] || st.g[1] < 5) p.set('geo', L2(st.g));
     if (st.haMin) p.set('hamin', st.haMin); if (st.haMax) p.set('hamax', st.haMax); if (st.days) p.set('days', st.days);
-    if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
+    if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.metal) p.set('metal', st.metal); if (st.sh) p.set('sh', st.sh); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
     if (st.whole) p.set('whole', st.whole); if (st.sort !== 'found') p.set('sort', st.sort); if (st.dir < 0) p.set('dir', 'desc');
     history.replaceState(null, '', '/map/ranks' + (p.toString() ? '?' + p : ''));
   }
