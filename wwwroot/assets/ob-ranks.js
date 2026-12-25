@@ -21,7 +21,7 @@
 
   function load() {
     api('/api/ranks').then(function (d) {
-      rows = d.rows || []; updated = d.updated; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
+      rows = d.rows || []; updated = d.updated; CUTS = {}; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
       draw(); if (lastStatus && !lastStatus.running) paint(lastStatus);
     }).catch(function () { out.innerHTML = '<p class="rk-err">The list did not load. Try again.</p>'; });
   }
@@ -30,13 +30,20 @@
   // Combined 0-100 = half from what's been found (100 - its top %) + half from what the geology beats; nothing found = the geology half only (no found half)
   function comb(r) { var g = gp(r); if (g == null && r.top == null) return null; return Math.round(((r.top != null ? 100 - r.top : 0) + (g || 0)) / 2); }
   var METALS = [['', 'Best of the five'], ['gold', 'Gold'], ['base', 'Copper, zinc, lead'], ['nickel', 'Nickel, platinum, palladium'], ['lithium', 'Lithium, cesium, tantalum'], ['silver', 'Silver, cobalt']];
-  var CUTS = null;   // the lowest geology share that carries each letter, read off the rows themselves (the server's own pct -> letter rule)
-  function cuts() {
-    CUTS = {}; rows.forEach(function (r) { if (r.kind !== 'whole' && r.geo && r.geoPct != null) CUTS[r.geo] = Math.min(CUTS[r.geo] == null ? 101 : CUTS[r.geo], r.geoPct); });
+  // a letter scale per metal (2026-12-25, Graham: "Own scale per metal"): each metal hands out A-E in the same shares as the best-metal letters
+  // (A ~3% of ground, B ~33%...), ranked on that metal's own geology share, so the best gold ground is an A for gold
+  var CUTS = {};
+  function cuts(m) {
+    var u = rows.filter(function (r) { return r.kind !== 'whole' && r.made; });
+    var share = {}, n = 0; u.forEach(function (r) { if (r.geo) { share[r.geo] = (share[r.geo] || 0) + 1; n++; } });
+    var vals = u.map(function (r) { return r.gp && r.gp[m]; }).filter(function (v) { return v != null; }).sort(function (a, b) { return b - a; });
+    var c = {}, acc = 0;
+    LET.forEach(function (g) { acc += (share[g] || 0) / (n || 1); c[g] = vals.length ? vals[Math.min(vals.length - 1, Math.max(0, Math.ceil(acc * vals.length) - 1))] : 0; });
+    CUTS[m] = c;
   }
-  function letterFor(p) { if (p == null) return null; for (var i = 0; i < 5; i++) if (CUTS[LET[i]] != null && p >= CUTS[LET[i]]) return LET[i]; return 'E'; }
+  function letterFor(p, m) { if (p == null) return null; if (!CUTS[m]) cuts(m); for (var i = 0; i < 4; i++) if (p >= CUTS[m][LET[i]]) return LET[i]; return 'E'; }
   function gp(r) { return st.metal ? (r.gp && r.gp[st.metal] != null ? r.gp[st.metal] : null) : r.geoPct; }
-  function gl(r) { if (!st.metal) return r.geo; if (!CUTS) cuts(); return letterFor(gp(r)); }
+  function gl(r) { return st.metal ? letterFor(gp(r), st.metal) : r.geo; }
   function metalName() { var m = METALS.filter(function (x) { return x[0] === st.metal; })[0]; return m ? m[1] : ''; }
   function km2(r) { return Math.max(0.01, r.ha / 100); }
   // a letter against a from-to range of stops (5 = no letter)
