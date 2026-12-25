@@ -10,40 +10,52 @@
 
   var rows = [], byKey = {}, updated = null;
   var q = new URLSearchParams(location.search);
-  var st = { text: q.get('text') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), found: q.get('found') || '', geo: q.get('geo') || '', minHa: q.get('min') || '', made: true,
-    whole: q.get('whole') || '', under: q.get('under') === '1', sort: q.get('sort') || 'found', dir: q.get('dir') === 'desc' ? -1 : 1, shown: 200, open: {} };
+  // search state (2026-12-24, Graham: "This whole search needs a rehaul", "Found and Geology could be sliders from and to"); the address keeps it all
+  function rng(v) { var m = /^([A-E])-?([A-E])?$/.exec(v || ''); return m ? [LET.indexOf(m[1]), LET.indexOf(m[2] || m[1])] : [0, 4]; }
+  function num(v) { return v == null || v === '' || isNaN(+v) ? '' : String(+v); }
+  var DEF = { text: '', kind: 'top', f: [0, 4], fn: 'and', g: [0, 4], gn: 'and', haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
+  var st = { text: q.get('q') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), f: rng(q.get('found')), fn: q.get('fn') || 'and', g: rng(q.get('geo')), gn: q.get('gn') || 'and',
+    haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '',
+    made: q.get('all') !== '1', whole: q.get('whole') || '', sort: q.get('sort') || 'found', dir: q.get('dir') === 'desc' ? -1 : 1, preset: q.get('p') || '', shown: 200, open: {} };
 
   function load() {
     api('/api/ranks').then(function (d) {
       rows = d.rows || []; updated = d.updated; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
-      draw();
+      draw(); if (lastStatus && !lastStatus.running) paint(lastStatus);
     }).catch(function () { out.innerHTML = '<p class="rk-err">The list did not load. Try again.</p>'; });
   }
 
   // ---------- filtering and sorting ----------
-  // under-explored (2026-12-24, Graham: "Build both"): strong geology (A or B), little found (no letter, D or E), little drilled or filed for its size
   function km2(r) { return Math.max(0.01, r.ha / 100); }
-  function under(r) { return r.ha >= 100 && (r.geo === 'A' || r.geo === 'B') && !(r.found === 'A' || r.found === 'B' || r.found === 'C') && r.holes / km2(r) < 1 && r.files / km2(r) < 0.5; }
-  function pass(r) {
-    if (st.whole) return r.whole === st.whole;
-    if (st.under && (r.kind === 'whole' || !under(r))) return false;
-    if (st.kind === 'top' && r.kind === 'part') return false;
-    if (st.kind === 'company' && r.kind !== 'company') return false;
-    if (st.kind === 'private' && r.kind !== 'private') return false;
-    if (st.kind === 'whole' && r.kind !== 'whole') return false;
-    if (st.kind === 'part' && r.kind !== 'part') return false;
+  // a letter against a from-to range and the "none" choice: and = range or none, no = range only, only = none only
+  function letterOk(v, r, mode) { if (!v) return mode !== 'no'; if (mode === 'only') return false; var i = LET.indexOf(v); return i >= r[0] && i <= r[1]; }
+  function pass(r, anyKind) {   // anyKind: a huge ground's part on the map, checked on its own letters and counts
+    if (st.whole && !anyKind) return r.whole === st.whole;
+    if (!anyKind && st.kind === 'top' && r.kind === 'part') return false;
+    if (!anyKind && st.kind !== 'top' && r.kind !== st.kind) return false;
     if (st.made && !r.made && r.kind !== 'whole') return false;
     if (st.made && r.kind === 'whole' && !(r.grid || []).some(function (g) { return g[3] || g[4]; })) return false;
-    // letters: any of the picked ones (st.found / st.geo hold the picked letters, "-" = no letter; 2026-12-24, Graham: "Need to select more than one")
-    if (st.found && st.found.indexOf(r.found || '-') < 0) return false;
-    if (st.geo && st.geo.indexOf(r.geo || '-') < 0) return false;
-    if (st.minHa && r.ha < +st.minHa) return false;
+    if (!letterOk(r.found, st.f, st.fn) || !letterOk(r.geo, st.g, st.gn)) return false;
+    if (st.haMin && r.ha < +st.haMin) return false;
+    if (st.haMax && r.ha > +st.haMax) return false;
+    if (st.days) { var d = daysLeft(r); if (d == null || d < 0 || d > +st.days) return false; }
+    if (st.hk !== '' && r.holes / km2(r) >= +st.hk) return false;
+    if (st.rk !== '' && r.files / km2(r) >= +st.rk) return false;
+    if (st.fam && r.fam !== st.fam) return false;
+    if (st.town && (r.town || '').toLowerCase() !== st.town.toLowerCase()) return false;
     if (st.text) {
       var hay = (r.name + ' ' + (r.company || '') + ' ' + (r.town || '') + ' ' + (r.rec || '')).toLowerCase();
       if (!st.text.toLowerCase().split(/\s+/).every(function (w) { return !w || hay.indexOf(w) >= 0; })) return false;
     }
     return true;
   }
+  // ready-made searches: they only set the filters, which stay changeable
+  var PRESETS = {
+    under: { label: 'Under-explored', tip: '100 ha+, geology A–B, nothing found above D, under 1 hole and 0.5 reports per km²', set: { g: [0, 1], gn: 'no', f: [3, 4], fn: 'and', haMin: '100', hk: '1', rk: '0.5', sort: 'geo' } },
+    strong: { label: 'Strong geology, nothing found', tip: 'Geology A–B and no graded record on or within 1 km', set: { g: [0, 1], gn: 'no', fn: 'only', sort: 'geo' } },
+    due: { label: 'Claims due soon', tip: 'Next claim due within 90 days, soonest first', set: { days: '90', sort: 'due' } },
+    best: { label: 'Best known ground', tip: "What's been found A, best place first", set: { f: [0, 0], fn: 'no', sort: 'found' } },
+  };
   var KEYS = {
     found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); },
     geo: function (r) { return r.geoPct != null ? -r.geoPct : 1e9; },
@@ -54,20 +66,10 @@
   };
   function sorted(list) {
     var k = KEYS[st.sort] || KEYS.found;
-    if (st.under && st.sort === 'found') k = KEYS.geo;
     return list.slice().sort(function (a, b) { var x = k(a), y = k(b); return (x < y ? -1 : x > y ? 1 : 0) * st.dir || (KEYS.found(a) - KEYS.found(b)); });
   }
 
   // ---------- drawing ----------
-  function counts(list, f) { var c = {}; list.forEach(function (r) { var v = r[f] || '-'; c[v] = (c[v] || 0) + 1; }); return c; }
-  function strip(label, f, list) {
-    var c = counts(list, f), tot = list.length || 1;
-    return '<div class="rks-strip"><span class="rks-strip-l">' + label + '</span>' + LET.concat(['-']).map(function (g) {
-      var k = c[g] || 0, on = st[f === 'found' ? 'found' : 'geo'].indexOf(g) >= 0;
-      return '<button type="button" class="rks-bar' + (on ? ' on' : '') + '" data-f="' + (f === 'found' ? 'found' : 'geo') + '" data-v="' + g + '" title="' + (g === '-' ? 'No letter' : 'Letter ' + g) + ': ' + n(k) + ' – click to add or take away (several can be picked)">' +
-        '<i style="width:' + Math.max(2, 100 * k / tot).toFixed(1) + '%;background:' + (GRADE[g] || '#9aa3ad') + '"></i><b>' + (g === '-' ? 'none' : g) + '</b> ' + n(k) + '</button>';
-    }).join('') + '</div>';
-  }
   function grid(r) {
     if (!r.grid || !r.grid.length) return '';
     var h = '<div class="rks-grid" style="grid-template-columns:repeat(' + r.cols + ',auto)">';
@@ -145,44 +147,112 @@
   function dens(k, r) { var d = k / km2(r); return r.ha < 100 ? '' : (d < 0.1 ? '&lt;0.1' : d < 10 ? d.toFixed(1) : Math.round(d)) + ' /km²'; }
   function th(k, label, cls) { return '<th class="' + (cls || '') + '"><button type="button" data-sort="' + k + '">' + label + (st.sort === k ? (st.dir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>'; }
 
+  function lettersLine(list, f) {
+    var c = {}; list.forEach(function (r) { var v = r[f] || '-'; c[v] = (c[v] || 0) + 1; });
+    return LET.map(function (g) { return '<span class="rks-lc"><i style="background:' + GRADE[g] + '"></i>' + g + ' ' + n(c[g] || 0) + '</span>'; }).join('') + '<span class="rks-lc"><i style="background:#c3c9d0"></i>none ' + n(c['-'] || 0) + '</span>';
+  }
+  var curList = [];
   function draw() {
+    if (!rows.length) { out.innerHTML = '<p>No reports made yet.' + (adm ? ' Use the buttons above to make them.' : '') + '</p>'; return; }
+    if (!document.getElementById('rks-fb')) { out.innerHTML = '<div id="rks-fb" class="rks-fb"></div><div id="rks-res"></div>'; bar(); }
+    var res = document.getElementById('rks-res');
     var all = rows.filter(function (r) { return r.kind !== 'whole'; });
     var made = all.filter(function (r) { return r.made; }).length;
-    var list = sorted(rows.filter(pass));
-    var base = rows.filter(function (r) { return r.kind !== 'part' && (r.made || r.kind === 'whole' && (r.grid || []).some(function (g) { return g[3] || g[4]; })); });
+    var list = curList = sorted(rows.filter(function (r) { return pass(r); }));
     var h = '';
-    if (!rows.length) { out.innerHTML = '<p>No reports made yet.' + (adm ? ' Use the buttons above to make them.' : '') + '</p>'; return; }
-    h += '<p class="rks-sum"><b>' + n(made) + '</b> of ' + n(all.length) + ' reports made' + (updated ? ' · list updated ' + String(updated).slice(0, 16).replace('T', ' ') + ' UTC' : '') +
-      ' · ' + n(rows.filter(function (r) { return r.kind === 'company'; }).length) + ' company properties, ' + n(rows.filter(function (r) { return r.kind === 'private'; }).length) + ' private blocks, ' +
-      n(rows.filter(function (r) { return r.kind === 'whole'; }).length) + ' huge ones in ' + n(rows.filter(function (r) { return r.kind === 'part'; }).length) + ' parts</p>';
-    h += strip("What's been found", 'found', base) + strip('What the geology offers', 'geo', base);
-    h += '<p class="rks-gnote">Click letters to pick one or several (A + B = either). Picks in both rows must both match: e.g. geology A or B with nothing found.</p>';
     if (st.whole && byKey[st.whole]) h += '<div class="rks-whole"><b>' + esc(byKey[st.whole].name) + '</b>: ' + n(byKey[st.whole].parts) + ' parts of ~20 km, ' + n(Math.round(byKey[st.whole].ha)) + ' ha in all. ' +
       '<a href="/map/ranks">All properties ›</a>' + grid(byKey[st.whole]) + '</div>';
-    h += '<form class="rks-f" onsubmit="return false"><input id="rks-text" type="search" placeholder="Name, holder, township or record" value="' + esc(st.text) + '">' +
-      '<select id="rks-kind">' + [['top', 'Properties (huge ones as one row)'], ['company', 'Company properties only'], ['private', 'Private blocks only'], ['whole', 'Huge ones only'], ['part', 'Every ~20 km part']]
-        .map(function (o) { return '<option value="' + o[0] + '"' + (st.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
-      '<label>at least <input id="rks-min" type="number" min="0" step="10" value="' + esc(st.minHa) + '" placeholder="0"> ha</label>' +
-      '<label><input id="rks-made" type="checkbox"' + (st.made ? ' checked' : '') + '> only reports made</label>' +
-      '<label class="rks-underl" title="100 ha or more; geology letter A or B; nothing found above D; under 1 recorded hole and 0.5 reports per km²"><input id="rks-under" type="checkbox"' + (st.under ? ' checked' : '') + '> <b>Under-explored only</b></label>' +
-      (st.found || st.geo || st.text || st.minHa || st.whole || st.under ? '<button type="button" class="btn" id="rks-clear">Clear filters</button>' : '') +
-      '<button type="button" class="btn" id="rks-csv">Download CSV</button><span class="muted">' + n(list.length) + ' rows</span></form>';
-    if (st.under) h += '<p class="rks-unote"><b>Under-explored:</b> 100 ha or more, the geology letter is A or B, nothing better than a D has been found on or next to it, and the public record shows under 1 drill hole ' +
-      'and under 0.5 assessment reports per km². Sorted by geology. "Days left" = days until the next claim on it is due (from the claim list as of its report; the first 400 pieces): ground that may come open. ' +
-      'Only the public record counts; ground can be drilled without filing, and held or closed ground is not free to stake.</p>';
+    h += '<div class="rks-lsum"><span class="rks-lsl">Found</span>' + lettersLine(list, 'found') + '<span class="rks-lsl">Geology</span>' + lettersLine(list, 'geo') + '</div>';
     h += '<div class="rks-tw"><table class="rks-t"><thead><tr><th></th><th>#</th>' + th('name', 'Property') + th('company', 'Holder') + th('town', 'Township') + th('ha', 'ha', 'num') +
       th('found', 'Found') + th('geo', 'Geology') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
       list.slice(0, st.shown).map(row).join('') + '</tbody></table></div>';
+    if (!list.length) h += '<p class="muted">Nothing matches. Widen a slider or press Clear.</p>';
     if (list.length > st.shown) h += '<p><button type="button" class="btn" id="rks-more">Show ' + n(Math.min(500, list.length - st.shown)) + ' more</button></p>';
-    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Found "top N%*" = the record is just off the ground (within 1 km); Geology % = share of graded records it beats. Letters are the same A–E as Rank my property (first draft, not reviewed by a geologist). "Found" with "1 km" = the record is just off the ground. ' +
-      'Holes, reports and showings count what is on the ground. Heat map = the best square, only where the first-draft heat map reaches (Kirkland Lake – Larder Lake belt). ' +
-      'Holders come from the province\'s claim list (people shown as "Private holder"). Public records only; nothing here is advice.</p>';
-    var fy = document.activeElement && document.activeElement.id;
-    out.innerHTML = h;
-    if (fy && document.getElementById(fy)) { var el = document.getElementById(fy); el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); }
+    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Found "top N%*" = the record is just off the ground (within 1 km); Geology % = share of graded records it beats. ' +
+      'Letters are the same A–E as Rank my property (first draft, not reviewed by a geologist). Holes, reports and showings count what is on the ground; "per km²" filters use the same counts. ' +
+      '"Days left" = days until the next claim is due, from the claim list as of its report. Heat = the best heat-map square, only where the first-draft heat map reaches (Kirkland Lake – Larder Lake belt). ' +
+      'Only the public record counts: ground can be drilled without filing, and held or closed ground is not free to stake. ' + n(made) + ' of ' + n(all.length) + ' reports made' +
+      (updated ? ', list updated ' + String(updated).slice(0, 16).replace('T', ' ') + ' UTC' : '') + '. Holders come from the province\'s claim list (people shown as "Private holder"). Nothing here is advice.</p>';
+    res.innerHTML = h;
+    var cnt = document.getElementById('rks-count'); if (cnt) cnt.innerHTML = '<b>' + n(list.length) + '</b> ' + (list.length === 1 ? 'property matches' : 'properties match');
+    syncBar();
     wire(list);
     drawMap(list);
   }
+
+  // ---------- the filter bar (drawn once; draw() only refreshes the results) ----------
+  function dual(id, label, r, mode) {
+    return '<div class="rks-fg rks-dual" id="' + id + '"><span class="rks-fl">' + label + ' <b class="rks-dv"></b></span>' +
+      '<div class="rks-dr"><input type="range" min="0" max="4" step="1" value="' + r[0] + '" class="rks-d0" aria-label="' + label + ' from"><input type="range" min="0" max="4" step="1" value="' + r[1] + '" class="rks-d1" aria-label="' + label + ' to"></div>' +
+      '<div class="rks-dt">' + LET.map(function (g) { return '<span>' + g + '</span>'; }).join('') + '</div>' +
+      '<select class="rks-dn" aria-label="' + label + ': no letter">' + [['and', 'and "none"'], ['no', 'not "none"'], ['only', '"none" only']].map(function (o) { return '<option value="' + o[0] + '"' + (mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  }
+  function bar() {
+    var fams = {}, towns = {}; rows.forEach(function (r) { if (r.fam) fams[r.fam] = 1; if (r.town) towns[r.town] = 1; });
+    var fb = document.getElementById('rks-fb');
+    fb.innerHTML =
+      '<div class="rks-pre"><span class="rks-fl">Ready-made:</span>' + Object.keys(PRESETS).map(function (k) { return '<button type="button" class="rks-pb" data-p="' + k + '" title="' + esc(PRESETS[k].tip) + '">' + esc(PRESETS[k].label) + '</button>'; }).join('') + '</div>' +
+      '<div class="rks-fr">' +
+        '<div class="rks-fg rks-fq"><span class="rks-fl">Search</span><input id="rks-text" type="search" placeholder="Name, holder, township or record" value="' + esc(st.text) + '"></div>' +
+        dual('rks-df', "What's been found", st.f, st.fn) + dual('rks-dg', 'What the geology offers', st.g, st.gn) +
+        '<div class="rks-fg"><span class="rks-fl">Size (ha)</span><span class="rks-two"><input id="rks-hamin" type="number" min="0" step="10" placeholder="from" value="' + esc(st.haMin) + '"> – <input id="rks-hamax" type="number" min="0" step="10" placeholder="to" value="' + esc(st.haMax) + '"></span></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Show</span><select id="rks-kind">' + [['top', 'All (huge ones as one row)'], ['company', 'Companies'], ['private', 'Private holders'], ['whole', 'Huge ones'], ['part', 'Every ~20 km part']]
+          .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Next claim due</span><select id="rks-days">' + [['', 'Any time'], ['30', 'Within 30 days'], ['90', 'Within 90 days'], ['180', 'Within 6 months'], ['365', 'Within a year']]
+          .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '</div>' +
+      '<details class="rks-adv" id="rks-adv"><summary>More filters <span id="rks-advn" class="muted"></span></summary><div class="rks-fr">' +
+        '<div class="rks-fg"><span class="rks-fl">Holes per km², under</span><input id="rks-hk" type="number" min="0" step="0.5" placeholder="any"></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Reports per km², under</span><input id="rks-rk" type="number" min="0" step="0.5" placeholder="any"></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Metal family (geology)</span><select id="rks-fam"><option value="">Any</option>' + Object.keys(fams).sort().map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Township</span><input id="rks-town" list="rks-towns" placeholder="any"><datalist id="rks-towns">' + Object.keys(towns).sort().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
+        '<div class="rks-fg"><span class="rks-fl">&nbsp;</span><label><input id="rks-made" type="checkbox"> only ground with a report made</label></div>' +
+      '</div></details>' +
+      '<div class="rks-fe"><span id="rks-count"></span><button type="button" class="btn" id="rks-clear">Clear</button><button type="button" class="btn" id="rks-csv">Download CSV</button><span id="rks-pnote" class="muted"></span></div>';
+    wireBar();
+  }
+  // the bar follows the state (after a preset, Clear, or an address)
+  function syncBar() {
+    var v = function (id, x) { var el = document.getElementById(id); if (el && document.activeElement !== el) { if (el.type === 'checkbox') el.checked = x; else el.value = x; } };
+    v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made);
+    [['rks-df', st.f, st.fn], ['rks-dg', st.g, st.gn]].forEach(function (x) {
+      var el = document.getElementById(x[0]); if (!el) return;
+      el.querySelector('.rks-d0').value = x[1][0]; el.querySelector('.rks-d1').value = x[1][1]; el.querySelector('.rks-dn').value = x[2];
+      el.querySelector('.rks-dv').textContent = x[2] === 'only' ? 'none only' : (x[1][0] === x[1][1] ? LET[x[1][0]] : LET[x[1][0]] + ' to ' + LET[x[1][1]]) + (x[2] === 'and' && !(x[1][0] === 0 && x[1][1] === 4) ? ' or none' : x[2] === 'no' ? '' : '');
+      el.classList.toggle('rks-off', x[2] === 'only');
+      var a = x[1][0] / 4 * 100, b = x[1][1] / 4 * 100; el.querySelector('.rks-dr').style.setProperty('--a', a + '%'); el.querySelector('.rks-dr').style.setProperty('--b', b + '%');
+    });
+    var adv = (st.hk !== '' ? 1 : 0) + (st.rk !== '' ? 1 : 0) + (st.fam ? 1 : 0) + (st.town ? 1 : 0) + (st.made ? 0 : 1);
+    document.getElementById('rks-advn').textContent = adv ? '(' + adv + ' on)' : '';
+    if (adv) document.getElementById('rks-adv').open = true;
+    document.querySelectorAll('.rks-pb').forEach(function (b) { b.classList.toggle('on', b.dataset.p === st.preset); });
+    document.getElementById('rks-pnote').textContent = st.preset && PRESETS[st.preset] ? PRESETS[st.preset].tip : '';
+  }
+  function changed() { st.preset = ''; st.shown = 200; url(); draw(); }
+  function wireBar() {
+    var t = document.getElementById('rks-text');
+    t.addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { st.text = t.value.trim(); changed(); }, 300); });
+    [['rks-df', 'f', 'fn'], ['rks-dg', 'g', 'gn']].forEach(function (x) {
+      var el = document.getElementById(x[0]), a = el.querySelector('.rks-d0'), b = el.querySelector('.rks-d1');
+      function go(which) { var lo = +a.value, hi = +b.value; if (lo > hi) { if (which === 0) hi = lo; else lo = hi; } st[x[1]] = [lo, hi]; if (st[x[2]] === 'only') st[x[2]] = 'no'; changed(); }
+      a.addEventListener('input', function () { go(0); }); b.addEventListener('input', function () { go(1); });
+      el.querySelector('.rks-dn').addEventListener('change', function () { st[x[2]] = this.value; changed(); });
+    });
+    var nums = { 'rks-hamin': 'haMin', 'rks-hamax': 'haMax', 'rks-hk': 'hk', 'rks-rk': 'rk', 'rks-town': 'town' };
+    Object.keys(nums).forEach(function (id) { document.getElementById(id).addEventListener('input', function () { var el = this; clearTimeout(typing); typing = setTimeout(function () { st[nums[id]] = el.value.trim(); changed(); }, 400); }); });
+    document.getElementById('rks-kind').addEventListener('change', function () { st.kind = this.value; st.whole = ''; changed(); });
+    document.getElementById('rks-days').addEventListener('change', function () { st.days = this.value; changed(); });
+    document.getElementById('rks-fam').addEventListener('change', function () { st.fam = this.value; changed(); });
+    document.getElementById('rks-made').addEventListener('change', function () { st.made = this.checked; changed(); });
+    document.querySelectorAll('.rks-pb').forEach(function (b) { b.addEventListener('click', function () {
+      var k = b.dataset.p, on = st.preset === k;
+      reset(); if (!on) { var s2 = PRESETS[k].set; Object.keys(s2).forEach(function (x) { st[x] = Array.isArray(s2[x]) ? s2[x].slice() : s2[x]; }); st.preset = k; st.dir = 1; }
+      st.shown = 200; url(); draw();
+    }); });
+    document.getElementById('rks-clear').addEventListener('click', function () { reset(); st.shown = 200; url(); draw(); });
+    document.getElementById('rks-csv').addEventListener('click', function () { csv(curList); });
+  }
+  function reset() { Object.keys(DEF).forEach(function (k) { st[k] = Array.isArray(DEF[k]) ? DEF[k].slice() : DEF[k]; }); }
 
   // ---------- the map (2026-12-24, Graham: "Build both"): every listed property as a dot in its letter's colour, sized by area ----------
   var map = null, dots = null, by = 'found', byChosen = false;
@@ -203,11 +273,11 @@
     }
     lastList = list;
     // under-explored ground has mostly no 'found' letter: colour it by geology unless the person picked otherwise
-    if (!byChosen) { by = st.under ? 'geo' : 'found'; document.querySelectorAll('input[name=rks-by]').forEach(function (i) { i.checked = i.value === by; }); }
+    if (!byChosen) { by = st.preset === 'under' || st.preset === 'strong' || st.fn === 'only' ? 'geo' : 'found'; document.querySelectorAll('input[name=rks-by]').forEach(function (i) { i.checked = i.value === by; }); }
     // huge ground shows as its parts (they have their own places)
     var pts = [];
     list.forEach(function (r) {
-      if (r.kind === 'whole') (r.grid || []).forEach(function (g) { var p = byKey[g[5]]; if (p && p.made) pts.push(p); });
+      if (r.kind === 'whole') (r.grid || []).forEach(function (g) { var p = byKey[g[5]]; if (p && p.made && pass(p, true)) pts.push(p); });
       else if (r.made) pts.push(r);
     });
     dots.clearLayers();
@@ -223,19 +293,23 @@
             '<br><a href="/map/rank?unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">Open the report ›</a></div>';
         }).addTo(dots);
     });
-    document.getElementById('rks-mapn').textContent = n(shown.length) + ' on the map' + (st.under ? ' (under-explored)' : '');
+    document.getElementById('rks-mapn').textContent = n(shown.length) + ' on the map' + (st.preset ? ' (' + PRESETS[st.preset].label.toLowerCase() + ')' : '');
   }
   var lastList = [];
   function url() {
-    var p = new URLSearchParams();
-    if (st.text) p.set('text', st.text); if (st.kind !== 'top' && !st.whole) p.set('kind', st.kind); if (st.found) p.set('found', st.found); if (st.geo) p.set('geo', st.geo);
-    if (st.minHa) p.set('min', st.minHa); if (st.under) p.set('under', '1'); if (st.whole) p.set('whole', st.whole); if (st.sort !== 'found') p.set('sort', st.sort); if (st.dir < 0) p.set('dir', 'desc');
+    var p = new URLSearchParams(), L2 = function (r) { return LET[r[0]] + '-' + LET[r[1]]; };
+    if (st.preset) p.set('p', st.preset);
+    if (st.text) p.set('q', st.text); if (st.kind !== 'top' && !st.whole) p.set('kind', st.kind);
+    if (st.f[0] || st.f[1] < 4) p.set('found', L2(st.f)); if (st.fn !== 'and') p.set('fn', st.fn);
+    if (st.g[0] || st.g[1] < 4) p.set('geo', L2(st.g)); if (st.gn !== 'and') p.set('gn', st.gn);
+    if (st.haMin) p.set('hamin', st.haMin); if (st.haMax) p.set('hamax', st.haMax); if (st.days) p.set('days', st.days);
+    if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
+    if (st.whole) p.set('whole', st.whole); if (st.sort !== 'found') p.set('sort', st.sort); if (st.dir < 0) p.set('dir', 'desc');
     history.replaceState(null, '', '/map/ranks' + (p.toString() ? '?' + p : ''));
   }
   var typing = 0;
   function wire(list) {
     out.querySelectorAll('[data-sort]').forEach(function (b) { b.addEventListener('click', function () { var k = b.dataset.sort; if (st.sort === k) st.dir = -st.dir; else { st.sort = k; st.dir = 1; } st.shown = 200; url(); draw(); }); });
-    out.querySelectorAll('.rks-bar').forEach(function (b) { b.addEventListener('click', function () { var f = b.dataset.f, v = b.dataset.v; st[f] = st[f].indexOf(v) >= 0 ? st[f].replace(v, '') : LET.concat(['-']).filter(function (g) { return g === v || st[f].indexOf(g) >= 0; }).join(''); st.shown = 200; url(); draw(); }); });
     out.querySelectorAll('.rks-parts').forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); st.open[b.dataset.k] = !st.open[b.dataset.k]; draw(); }); });
     out.querySelectorAll('tr.rks-x').forEach(function (tr) { tr.addEventListener('click', function (e) {
       if (e.target.closest('a,button')) return;
@@ -243,15 +317,7 @@
       var y = window.scrollY; draw(); window.scrollTo(0, y);
     }); });
     Object.keys(st.open).forEach(function (k) { if (st.open[k] && byKey[k] && byKey[k].kind !== 'whole') loadOne(byKey[k]); });
-    var t = document.getElementById('rks-text');
-    t.addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { st.text = t.value.trim(); st.shown = 200; url(); draw(); }, 300); });
-    document.getElementById('rks-kind').addEventListener('change', function () { st.kind = this.value; st.whole = ''; st.shown = 200; url(); draw(); });
-    document.getElementById('rks-min').addEventListener('change', function () { st.minHa = this.value; st.shown = 200; url(); draw(); });
-    document.getElementById('rks-made').addEventListener('change', function () { st.made = this.checked; st.shown = 200; draw(); });
-    document.getElementById('rks-under').addEventListener('change', function () { st.under = this.checked; st.shown = 200; url(); draw(); });
-    var c = document.getElementById('rks-clear'); if (c) c.addEventListener('click', function () { st.text = st.found = st.geo = st.minHa = st.whole = ''; st.under = false; st.kind = 'top'; st.shown = 200; url(); draw(); });
     var m = document.getElementById('rks-more'); if (m) m.addEventListener('click', function () { st.shown += 500; draw(); });
-    document.getElementById('rks-csv').addEventListener('click', function () { csv(list); });
   }
   function csv(list) {
     var cols = ['name', 'kind', 'company', 'town', 'ha', 'lat', 'lon', 'found', 'top', 'basis', 'rec', 'geo', 'geoPct', 'fam', 'holes', 'near', 'files', 'readFiles', 'shows', 'heat', 'pieces', 'due6', 'nextDue', 'daysLeft', 'part', 'made'];
@@ -265,20 +331,33 @@
   function admin() {
     if (!adm) return;
     api('/api/ranks/status').then(function (s) {
-      var left = Math.max(0, s.toDo - s.done - s.failed), eta = s.avgSecs ? left * s.avgSecs * 1.5 / 3600 : null;
-      adm.innerHTML = '<b>Making the reports</b> (Admins only) · ' + (s.running
-        ? 'running: ' + n(s.done) + ' made, ' + n(s.failed) + ' failed, ' + n(left) + ' to go' + (s.avgSecs ? ' · about ' + s.avgSecs + ' s each' + (eta != null ? ', ~' + (eta < 1 ? Math.round(eta * 60) + ' min' : eta.toFixed(1) + ' h') + ' left' : '') : '') +
-          '<br><small>Now: ' + esc(s.current || '') + '</small> <button type="button" class="btn" id="rks-stop">Stop</button>'
-        : (s.note ? esc(s.note) + ' ' : 'Not running. ') + '<button type="button" class="btn" data-go="20">Make the next 20 (test)</button> <button type="button" class="btn gold" data-go="0">Make all that are missing</button>' +
-          ' <small class="muted">One at a time with a rest after each, so the site stays usable. Already-made ground is skipped. Free: our own tables only, no AI, no MLAS.</small>');
-      var stop = document.getElementById('rks-stop');
-      if (stop) stop.addEventListener('click', function () { api('/api/ranks/stop', { method: 'POST', headers: { 'X-OB': '1' } }).then(admin); });
-      adm.querySelectorAll('[data-go]').forEach(function (b) { b.addEventListener('click', function () { api('/api/ranks/start' + (+b.dataset.go ? '?limit=' + b.dataset.go : ''), { method: 'POST', headers: { 'X-OB': '1' } }).then(admin); }); });
+      lastStatus = s; paint(s);
       if (s.running) { setTimeout(admin, 5000); if (Date.now() - lastLoad > 60000) { lastLoad = Date.now(); load(); } }
       else if (wasRunning) load();
       wasRunning = s.running;
     }).catch(function () { adm.textContent = 'Status did not load.'; });
   }
-  var lastLoad = Date.now(), wasRunning = false;
+  // the whole picture from the saved list (every property), not only what the last run made
+  function overall() {
+    var all = rows.filter(function (r) { return r.kind !== 'whole'; }), made = 0, failed = 0;
+    all.forEach(function (r) { if (r.made) made++; else if (r.err) failed++; });
+    return { all: all.length, made: made, failed: failed, missing: all.length - made - failed };
+  }
+  function paint(s) {
+      var o = overall(), last = s.note && /^Finished/.test(s.note) ? 'Last run made ' + n(s.done) + (s.failed ? ', ' + n(s.failed) + ' failed' : '') + ' (the rest were already made).' : (s.note ? esc(s.note) : '');
+      var idle = !o.all ? 'No list yet.'
+        : (o.missing || o.failed ? n(o.made) + ' of ' + n(o.all) + ' made · <b>' + n(o.missing) + ' missing</b>' + (o.failed ? ' · <b>' + n(o.failed) + ' failed</b>' : '')
+          : '<b>All ' + n(o.all) + ' made.</b> Nothing missing.');
+      var left = Math.max(0, s.toDo - s.done - s.failed), eta = s.avgSecs ? left * s.avgSecs * 1.5 / 3600 : null;
+      adm.innerHTML = '<b>Making the reports</b> (Admins only) · ' + (s.running
+        ? 'running: ' + n(s.done) + ' made, ' + n(s.failed) + ' failed, ' + n(left) + ' to go' + (s.avgSecs ? ' · about ' + s.avgSecs + ' s each' + (eta != null ? ', ~' + (eta < 1 ? Math.round(eta * 60) + ' min' : eta.toFixed(1) + ' h') + ' left' : '') : '') +
+          '<br><small>Now: ' + esc(s.current || '') + '</small> <button type="button" class="btn" id="rks-stop">Stop</button>'
+        : idle + ' ' + (last ? '<small class="muted">' + last + '</small> ' : '') + (o.missing || o.failed || !o.all ? '<button type="button" class="btn" data-go="20">Make the next 20 (test)</button> ' : '') + '<button type="button" class="btn' + (o.missing || o.failed || !o.all ? ' gold' : '') + '" data-go="0">' + (o.missing || o.failed || !o.all ? 'Make all that are missing' : 'Check for new or changed ground') + '</button>' +
+          ' <small class="muted">One at a time with a rest after each, so the site stays usable. Ground already made and unchanged is skipped; new or changed claims are made. Free: our own tables only, no AI, no MLAS.</small>');
+      var stop = document.getElementById('rks-stop');
+      if (stop) stop.addEventListener('click', function () { api('/api/ranks/stop', { method: 'POST', headers: { 'X-OB': '1' } }).then(admin); });
+      adm.querySelectorAll('[data-go]').forEach(function (b) { b.addEventListener('click', function () { api('/api/ranks/start' + (+b.dataset.go ? '?limit=' + b.dataset.go : ''), { method: 'POST', headers: { 'X-OB': '1' } }).then(admin); }); });
+  }
+  var lastLoad = Date.now(), wasRunning = false, lastStatus = null;
   load(); admin();
 })();
