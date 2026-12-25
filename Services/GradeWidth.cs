@@ -102,6 +102,8 @@ public static partial class GradeWidth
                     if (skips[doc].Any(o => o.Sample is not null ? name.Contains(o.Sample) : f.PageNo >= o.From && f.PageNo <= o.To)) continue;
                     var chk = checks.GetValueOrDefault((doc, f.PageNo, name, raw));
                     if (chk?.Drop is not null) continue;
+                    // outside Development (or Data:CheckedOnly=true) only values read a second time off their page, or a lab's whole-sample result, count: the card's rule (PropertyFacts.CheckedOnly), 2026-12-25 going-live audit SEC-4
+                    if (PropertyFacts.CheckedOnly && chk is null && !wholes[doc].Any(w => Regex.IsMatch(name, $@"\b{Regex.Escape(w.Sample)}\b"))) continue;
                     // nil, trace and "less than" are real results of nothing
                     double? g = Regex.IsMatch(raw, @"^\s*(<|nil\b|tr\b|trace|n\.?d)", RegexOptions.IgnoreCase) ? 0 : PropertyFacts.Gpt(chk?.Value ?? raw, chk?.Unit ?? S(d, "unit"));
                     if (g is null) continue;
