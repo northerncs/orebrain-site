@@ -213,8 +213,17 @@ public static class Terrain
             if (await db.DrillHoles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) is not { } hole) return Results.NotFound();
             var (gold, note) = await PackGold.ReadAsync(db, env, [hole], ct);
             var ss = gold.SelectMany(g => g.Samples).ToList();
+            // "cut" (2026-12-25, Graham): where the report says the company used a lower value in its averages (checked-values.json "cut", "cutPage")
+            var cuts = new List<System.Text.Json.Nodes.JsonNode>();
+            var cvf = Path.Combine(env.ContentRootPath, "Data", "Seed", "checked-values.json");
+            if (File.Exists(cvf) && System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(cvf, ct)) is System.Text.Json.Nodes.JsonArray arr)
+                cuts = arr.Where(c => c?["cut"] is not null).Select(c => c!).ToList();
+            System.Text.Json.Nodes.JsonNode? CutOf(PackGold.Sample x) => cuts.FirstOrDefault(c => (string?)c["report"] == x.Report && (int?)c["page"] == x.Page
+                && double.TryParse((string?)c["was"], NumberStyles.Float, CultureInfo.InvariantCulture, out var w) && Math.Abs(w - x.Gpt) < 0.01);
             var best = ss.OrderByDescending(x => x.Gpt).ThenByDescending(x => x.To - x.From).Take(5)
-                .Select(x => new { from = x.From, to = x.To, gpt = x.Gpt, report = x.Report, page = x.Page, @checked = x.Checked }).ToList();
+                .Select(x => (x, c: CutOf(x)))
+                .Select(t => new { from = t.x.From, to = t.x.To, gpt = t.x.Gpt, report = t.x.Report, page = t.x.Page, @checked = t.x.Checked,
+                    cut = double.TryParse((string?)t.c?["cut"], NumberStyles.Float, CultureInfo.InvariantCulture, out var cv) ? cv : (double?)null, cutPage = (int?)t.c?["cutPage"] }).ToList();
             return Results.Json(new { note, samples = ss.Count, over1 = ss.Count(x => x.Gpt >= 1), checkedOnly = PropertyFacts.CheckedOnly, best });
         }).RequireAuthorization("DataRoom");
     }
