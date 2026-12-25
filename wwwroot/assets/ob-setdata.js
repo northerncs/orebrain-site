@@ -7,6 +7,15 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function title(d) { return d.name + (d.label ? ' ' + d.label : ''); }
   var cache = {};
+  // Conductors (EM / IP picks) as a symbol, not the words "Conductor 25" (Graham 2026-12-24: "Conductor should be images...not words"):
+  // a point whose type or name says conductor gets a lightning-bolt badge in the set's colour; its name moves to the hover tip and the card.
+  function isCond(f) { var q = f.properties || {}, p = q.p || {}; return /conductor/i.test(p.type || q.type || '') || /^conductor\b/i.test(q.name || ''); }
+  var BOLT = [[19, 5], [9, 18], [15, 18], [12, 27], [23, 13], [17, 13], [20, 5]];   // on a 32 px square
+  function condSvg(col) {
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="' + esc(col) + '" stroke="#16232f" stroke-width="2.5"/>' +
+      '<path d="M' + BOLT.map(function (b) { return b.join(' '); }).join(' L') + 'Z" fill="#fff" stroke="#16232f" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  }
+  function condIcon(col) { return L.divIcon({ className: 'ob-sd-cond', html: condSvg(col), iconSize: [20, 20], iconAnchor: [10, 10] }); }
   // a grid line's name as a chainage, the way grids are written on maps (kirklandgold.com): "1600E" -> "16+00E", "350N" -> "3+50N"
   function chain(n) { var m = /^(-?\d+)\s*([NSEW])$/i.exec(String(n || '').trim()); if (!m) return n; var v = Math.abs(+m[1]); return Math.floor(v / 100) + '+' + ('0' + v % 100).slice(-2) + m[2].toUpperCase(); }
 
@@ -170,6 +179,7 @@
               if (d.kind === 'samples') return L.circleMarker(ll, { pane: 'setdata', radius: b ? 5 : 3.5, color: '#222', weight: 1, fillColor: b ? b[1] : '#8a8f96', fillOpacity: .95 });
               if (holes) { var hb0 = band(holeGold(f.properties.p).reduce(function (m, a) { return Math.max(m, a[2]); }, -1));
                 return L.circleMarker(ll, { pane: 'setdata', radius: hb0 ? 4.5 : 3, color: d.colour, weight: 1.5, fillColor: hb0 ? hb0[1] : d.colour, fillOpacity: .95 }); }
+              if (isCond(f)) return L.marker(ll, { pane: 'setdata', icon: condIcon(d.colour || '#00e5ff'), keyboard: false });
               return L.circleMarker(ll, { pane: 'setdata', radius: f.properties.name && !holes ? 2 : 3.5, color: d.colour, weight: 1.5, fillOpacity: .9 });
             },
             onEachFeature: function (f, layer) {
@@ -180,6 +190,7 @@
                 dot.on('click', function (e) { L.DomEvent.stopPropagation(e); L.popup().setLatLng(e.latlng).setContent(holeCard(n, p, d)).openOn(map); });
               }
               if (holes) n = null;   // hole names: in the card, not on the map (dozens of collars)
+              if (isCond(f)) { if (n) layer.bindTooltip(esc(n), { direction: 'top', offset: [0, -8], sticky: f.geometry.type !== 'Point' }); n = null; }   // the badge (or the axis line itself), not the words
               if (grid && st && f.geometry.type === 'LineString' && !/^base/i.test(n || '')) {   // the line carried on faint and dotted across the whole grid, up to its name (kirklandgold.com)
                 var c1 = f.geometry.coordinates, sp = st.span(c1[0][1] > c1[c1.length - 1][1] ? c1[0] : c1[c1.length - 1]);
                 L.polyline(sp.map(function (q) { return [q[1], q[0]]; }), { pane: 'setdata', color: d.colour, weight: 1, opacity: .45, dashArray: '1 5', interactive: false }).addTo(g);
@@ -373,6 +384,15 @@
     return shown;
   }
   // a round dot with a dark rim, white inside (vertex colours tint it)
+  function condSprite(col) {   // the 2D badge, drawn for the 3D ground (screen-sized like the names)
+    var px = 64, cv = document.createElement('canvas'); cv.width = cv.height = px; var x = cv.getContext('2d'), k = px / 32;
+    x.beginPath(); x.arc(16 * k, 16 * k, 14 * k, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 2.5 * k; x.strokeStyle = '#16232f'; x.stroke();
+    x.beginPath(); BOLT.forEach(function (b, i) { x[i ? 'lineTo' : 'moveTo'](b[0] * k, b[1] * k); }); x.closePath();
+    x.fillStyle = '#fff'; x.fill(); x.lineWidth = 1.2 * k; x.lineJoin = 'round'; x.stroke();
+    var t = new THREE.CanvasTexture(cv); t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, transparent: true }));
+    sp.userData.cw = sp.userData.ch = 1.1; sp.userData.keep = true; sp.renderOrder = 12; return sp;   // keep: never hidden by tidy3 (a missing conductor would mislead)
+  }
   function disc() {
     if (disc.t) return disc.t; var cv = document.createElement('canvas'); cv.width = cv.height = 32; var x = cv.getContext('2d');
     x.beginPath(); x.arc(16, 16, 14, 0, 7); x.fillStyle = '#222'; x.fill(); x.beginPath(); x.arc(16, 16, 10.5, 0, 7); x.fillStyle = '#fff'; x.fill();
@@ -384,6 +404,7 @@
     mine.forEach(function (sp) {
       var on = true; for (var o = sp.parent; o; o = o.parent) if (!o.visible) { on = false; break; }
       if (!on) return;
+      if (sp.userData.keep) { sp.visible = true; return; }
       sp.getWorldPosition(v); v.project(cam); if (v.z > 1) { sp.visible = false; return; }
       sp.getWorldScale(ws);   // world scale: the height stretch (vex) reaches the names too
       var sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * Hh, w = ws.x * f * Hh / 2, h = ws.y * f * Hh / 2;
@@ -630,7 +651,8 @@
       else if (g.type === 'Polygon') { polys.push(g.coordinates); if (many) { var q0 = ob3.xz(g.coordinates[0][0]); ok = ob3.at(q0[0], q0[1]) != null; } else { g.coordinates.forEach(function (r) { ok = lay(r, pts) || ok; }); at = g.coordinates[0][0]; } }
       else if (g.type === 'Point') { at = g.coordinates; var q = ob3.xz(at); ok = ob3.at(q[0], q[1]) != null; }
       if (ok) shown++;
-      if (n && at && named(String(n))) { var sp = txt(String(n), false); sp.center.set(-.05, .5); place(sp, at, 3); }
+      if (g.type === 'Point' && isCond(f)) { if (ok) place(condSprite(fc.colour || '#00e5ff'), at, 3); }   // conductors: the badge, not the words
+      else if (n && at && named(String(n)) && !isCond(f)) { var sp = txt(String(n), false); sp.center.set(-.05, .5); place(sp, at, 3); }
     });
     // letter size from the gap between named lines (names never touch), 8-150 m: about the 2D map's size against the grid
     var gap = Infinity; flats.forEach(function (a) { flats.forEach(function (b) { if (a !== b) gap = Math.min(gap, Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])); }); });
