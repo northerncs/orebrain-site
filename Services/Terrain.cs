@@ -170,6 +170,43 @@ public static class Terrain
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }).RequireAuthorization("DataRoom");
+
+        // the best gold down the area's holes, for the 3D Drill holes summary (2026-12-24, Graham: "Add best assays"). Same reading rules as a
+        // property pack (PackGold: held reports, checked values, standards, CheckedOnly outside Development); holes in the 3D block only.
+        // Best interval per hole, best 10 holes; each with its report and page.
+        app.MapGet("/api/3d/gold", async (string? p, string? box, HttpContext h, AppDbContext db, IWebHostEnvironment env, CancellationToken ct) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (await Find(h, db, p, box) is not { } f) return Results.NotFound();
+            var a = AreaOf(f.Outline);
+            bool In((double E, double N) q) => q.E >= a.E0 && q.E <= a.E1 && q.N >= a.N0 && q.N <= a.N1;
+            var mid = f.Outline.EnvelopeInternal.Centre;
+            double dLat = (a.N1 - a.N0) / 111000 / 2 * 1.1, dLon = (a.E1 - a.E0) / 111000 / Math.Cos(mid.Y * Math.PI / 180) / 2 * 1.1;
+            double s = mid.Y - dLat, n = mid.Y + dLat, w = mid.X - dLon, e = mid.X + dLon;
+            var holes = (await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e).ToListAsync(ct))
+                .Where(x => In(Utm(x.Lat, x.Lon, a.Zone))).ToList();
+            var (gold, note) = await PackGold.ReadAsync(db, env, holes, ct);
+            var best = gold.Where(g => g.Samples.Count > 0)
+                .Select(g => new { g, b = g.Samples.OrderByDescending(x => x.Gpt).ThenByDescending(x => x.To - x.From).First() })
+                .Where(x => x.b.Gpt >= 0.1).OrderByDescending(x => x.b.Gpt)
+                .DistinctBy(x => x.g.Name.Trim().ToUpperInvariant()).Take(10)   // 0.1 g/t+, one per hole name (the province lists some holes twice)
+                .Select(x => new { id = x.g.Id, name = x.g.Name, from = x.b.From, to = x.b.To, gpt = x.b.Gpt, report = x.b.Report, page = x.b.Page, @checked = x.b.Checked })
+                .ToList();
+            return Results.Json(new { note, holes = gold.Count(g => g.Samples.Count > 0), samples = gold.Sum(g => g.Samples.Count), checkedOnly = PropertyFacts.CheckedOnly, best });
+        }).RequireAuthorization("DataRoom");
+
+        // one hole's gold, for the 3D hole card (2026-12-25, Graham: "Selected drill hole needs more information"): same reading rules,
+        // how many samples were read and its best intervals, each with its report page
+        app.MapGet("/api/3d/gold/hole/{id:int}", async (int id, HttpContext h, AppDbContext db, IWebHostEnvironment env, CancellationToken ct) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (await db.DrillHoles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) is not { } hole) return Results.NotFound();
+            var (gold, note) = await PackGold.ReadAsync(db, env, [hole], ct);
+            var ss = gold.SelectMany(g => g.Samples).ToList();
+            var best = ss.OrderByDescending(x => x.Gpt).ThenByDescending(x => x.To - x.From).Take(5)
+                .Select(x => new { from = x.From, to = x.To, gpt = x.Gpt, report = x.Report, page = x.Page, @checked = x.Checked }).ToList();
+            return Results.Json(new { note, samples = ss.Count, over1 = ss.Count(x => x.Gpt >= 1), checkedOnly = PropertyFacts.CheckedOnly, best });
+        }).RequireAuthorization("DataRoom");
     }
 
     // ---------- Ontario's image services ----------

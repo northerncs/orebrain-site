@@ -63,7 +63,8 @@
     var canvas = $('ob3'), renderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, preserveDrawingBuffer: true }); }   // (kept so "? Ask" can take its picture)
     catch (e) { msg('This browser can\'t show 3D. Try Chrome or Edge on a computer.'); return; }
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    // at most 1.5x, as on Kirkland Gold (2026-12-24, Graham: "still a little clunky" next to KG): 2x drew ~1.8x the pixels on a 2.25 screen for little gain
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     var scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2430);
     var camera = new THREE.PerspectiveCamera(45, 1, SIZE / 2000, SIZE * 8), controls = new THREE.OrbitControls(camera, canvas);
     controls.enableDamping = true; controls.minDistance = SIZE / 150; controls.maxDistance = SIZE * 4;
@@ -74,8 +75,9 @@
     controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     var world = new THREE.Group(); world.scale.y = VEX; scene.add(world);   // everything in true metres; the height slider only stretches this
 
-    // ---- the ground mesh: every k-th height, at most ~480 a side; the picture on it carries the finer detail
-    var k = Math.max(1, Math.ceil(Math.max(COLS, ROWS) / 480)), mc = Math.ceil((COLS - 1) / k) + 1, mr = Math.ceil((ROWS - 1) / k) + 1;
+    // ---- the ground mesh: every k-th height, at most ~320 a side (was 480 until 2026-12-24, Graham: "Lighten the ground" - moving was clunky
+    // next to KG's flat ground); the picture on it carries the finer detail. Heights for holes, clicks and zoom still use the full grid (at())
+    var k = Math.max(1, Math.ceil(Math.max(COLS, ROWS) / 320)), mc = Math.ceil((COLS - 1) / k) + 1, mr = Math.ceil((ROWS - 1) / k) + 1;
     var pos = new Float32Array(mc * mr * 3), uv = new Float32Array(mc * mr * 2), idx = new Uint32Array((mc - 1) * (mr - 1) * 6), o = 0, r, c;
     for (r = 0; r < mr; r++) for (c = 0; c < mc; c++) {
       i = r * mc + c; var gc = Math.min(COLS - 1, c * k), gr = Math.min(ROWS - 1, r * k);
@@ -213,13 +215,19 @@
 
     // ---- drill holes: a collar on the ground and, where the record gives length, dip and bearing, the path below (faint through the ground)
     var holesG = new THREE.Group(), seg = [], col = [], segHole = [], colHole = [], under = 0; world.add(holesG);
-    S.holes.forEach(function (h) {
-      var q = xz([h[2], h[1]]), y = at(q[0], q[1]); if (y == null) return;
-      col.push(q[0], y + 1, q[1]); colHole.push(h); if (h[6]) under++;
-      if (h[3] == null) return;
-      var dip = h[5] * Math.PI / 180, az = h[4] * Math.PI / 180, out = h[3] * Math.cos(dip);
-      seg.push(q[0], y + 1, q[1], q[0] + out * Math.sin(az), y - h[3] * Math.sin(dip), q[1] - out * Math.cos(az)); segHole.push(h);
-    });
+    // (rebuilt in place by the Drill holes filters: the hover, the depth bar, the tour and ob-pack.js read these same arrays)
+    function buildHoles(keep) {
+      seg.length = col.length = segHole.length = colHole.length = 0; under = 0;
+      S.holes.forEach(function (h) {
+        if (keep && !keep(h)) return;
+        var q = xz([h[2], h[1]]), y = at(q[0], q[1]); if (y == null) return;
+        col.push(q[0], y + 1, q[1]); colHole.push(h); if (h[6]) under++;
+        if (h[3] == null) return;
+        var dip = h[5] * Math.PI / 180, az = h[4] * Math.PI / 180, out = h[3] * Math.cos(dip);
+        seg.push(q[0], y + 1, q[1], q[0] + out * Math.sin(az), y - h[3] * Math.sin(dip), q[1] - out * Math.cos(az)); segHole.push(h);
+      });
+    }
+    buildHoles();
     var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
     var lines = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xff3df2 }));
     var ghost = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xff3df2, transparent: true, opacity: .45, depthFunc: THREE.GreaterDepth, depthWrite: false }));
@@ -237,6 +245,128 @@
     }
     var collars = new THREE.Points(cg, new THREE.PointsMaterial(dot(7, '#222', true, '#ffe600'))); collars.renderOrder = 6; holesG.add(collars);   // one picture, so crowded ones stay yellow
     $('ob3-holes-n').textContent = '(' + S.holesTotal.toLocaleString() + ')';
+    // ---- Drill holes: summary, Decade / Company filters and the minerals on record here (2026-12-24, Graham: "Can the drill holes (221) have
+    // additional drop downs and maybe a summary or minerals"). From the scene's own rows only (no extra request). The record has no metal per
+    // hole, so the minerals come from the mines and showings (MDI) in the same area, said so.
+    // (the box and its style are made here, so the page itself needs no rebuild)
+    var holesMore = document.createElement('div'); holesMore.id = 'ob3-holes-more'; holesMore.setAttribute('data-m', 'drilling');
+    $('l-holes').closest('label').insertAdjacentElement('afterend', holesMore);
+    // ---- colour keys (2026-12-25, Graham: "why are some blue and some yellow" → "Add the key", "on the left white section"): under the
+    // Drill holes and Mines and showings switches, and at the foot of a hole or showing card. Colours = collars / lines above and MDI (top of file).
+    var KEYW = { 'Producing Mine': 'producing mine', 'Past Producing Mine': 'past-producing mine', 'Past Producing Mine (Low Tonnage)': 'past-producing mine, small', 'Deposit': 'deposit (a measured body of ore)', 'Prospect': 'prospect (promising results)', 'Occurrence': 'occurrence (mineral seen)', 'Discretionary Occurrence': 'occurrence, minor' };
+    function kDot(c, rim) { return '<i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:' + c + ';box-shadow:0 0 0 2px ' + (rim || '#fff') + ', 0 0 0 3px #888;margin:0 8px 0 3px;vertical-align:-1px"></i>'; }
+    function keyHoles() {
+      return '<div>' + kDot('#ffe600', '#222') + 'drill hole, where it starts at the surface</div>' +
+        '<div><i style="display:inline-block;width:16px;height:3px;background:#ff3df2;margin:0 6px 0 0;vertical-align:3px"></i>its path underground (only where the record gives length, dip and direction)</div>' +
+        '<div><i style="display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #e3b23c;margin:0 6px 0 1px;vertical-align:-2px"></i>the hole you picked</div>';
+    }
+    function keyMdi() {
+      return Object.keys(MDI).map(function (k) { return '<div>' + kDot(MDI[k]) + KEYW[k] + '</div>'; }).join('');
+    }
+    var kcss = document.createElement('style'); kcss.textContent = '.ob3-key { font-size:12.5px; color:var(--muted, #5b6168); margin:2px 0 8px 26px; line-height:1.75; } .ob3-key-c { font-size:12.5px; color:#5b6168; line-height:1.75; margin-top:14px; padding-top:8px; border-top:1px solid rgba(128,128,128,.25); } .ob3-key-c b { color:#1d1d1b; font-weight:600; }'; document.head.appendChild(kcss);
+    [['l-holes', 'drilling', keyHoles], ['l-mdi', 'minerals', keyMdi]].forEach(function (k) {
+      var d = document.createElement('div'); d.className = 'ob3-key'; d.setAttribute('data-m', k[1]); d.innerHTML = k[2]();
+      $(k[0]).closest('label').insertAdjacentElement('afterend', d);
+    });
+    function keyCard() {
+      return '<div class="ob3-key-c"><b>What the dots mean</b>' + keyHoles() + '<div style="margin-top:4px">Mines and showings (Ontario\'s mineral records), by rank:</div>' + keyMdi() + '</div>';
+    }
+    var hcss = document.createElement('style'); hcss.textContent = '#ob3-holes-more { font-size:13px; margin:2px 0 8px 4px; } #ob3-holes-more summary { cursor:pointer; color:var(--muted); font-size:12px; } #ob3-holes-more > details > div > div { padding:2px 0; } .ob3-hf { display:flex; flex-direction:column; gap:6px; margin:8px 0; } .ob3-hf select { font:inherit; padding:4px 6px; border:1px solid #c8ced4; border-radius:5px; background:#fff; max-width:100%; } #ob3-hmin, #ob3-hgold { margin-top:6px; } .ob3-hgl { border-collapse:collapse; width:100%; margin:4px 0; font-size:12.5px; } .ob3-hgl th { text-align:left; font-weight:600; color:var(--muted); font-size:11px; padding:0 6px 2px 0; } .ob3-hgl td { padding:2px 6px 2px 0; white-space:nowrap; border-top:1px solid rgba(128,128,128,.18); } .ob3-hgl td:nth-child(3) { white-space:normal; } .ob3-ok { color:#1f8a3b; font-weight:700; } .ob3-hc-t { font-size:17px; } .ob3-hc { border-collapse:collapse; margin:8px 0; font-size:13.5px; } .ob3-hc th { text-align:left; font-weight:600; color:var(--muted); padding:2px 10px 2px 0; vertical-align:top; white-space:nowrap; } .ob3-hc td { padding:2px 0; } .ob3-hc-h { font-weight:700; margin:12px 0 2px; } .ob3-hc-b { font:inherit; padding:5px 12px; border:1px solid #c8ced4; border-radius:6px; background:#fff; cursor:pointer; }'; document.head.appendChild(hcss);
+    function holeDecade(h) { return h[8] ? Math.floor(h[8] / 10) * 10 : null; }
+    function holeFirm(h) { return h[9] || ''; }
+    function tally(list, f) { var m = {}; list.forEach(function (h) { var k = f(h); m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); }
+    function holeName(h) { return h[7] || 'Hole ' + h[0]; }
+    function flyHole(h) {
+      var q = xz([h[2], h[1]]), y = (at(q[0], q[1]) || 0) * VEX, to = new THREE.Vector3(q[0], y, q[1]), off = camera.position.clone().sub(controls.target);
+      var r = Math.min(off.length(), SIZE / 4); off.setLength(r); controls.target.copy(to); camera.position.copy(to).add(off); spin(false); anim++;
+      setPick(h); draw();
+    }
+    function setPick(h) {
+      var q = xz([h[2], h[1]]); pick = { p: new THREE.Vector3(q[0], at(q[0], q[1]) || 0, q[1]), id: String(h[0]) };
+      pickTag.firstChild.textContent = holeName(h); pickEl.style.display = 'block';
+      pickEl.classList.remove('go'); void pickEl.offsetWidth; pickEl.classList.add('go');   // (restart the pulse on every pick)
+      markPickRow(); draw();
+    }
+    // the hole picked from a list: a pulsing gold ring with its name, kept on it while you move around (2026-12-25, Graham: "make the selected
+    // hole more obvious... a circle around the hole"); its row in the list stays marked too. Esc or the ring's x clears it
+    var pick = null, pickEl = document.createElement('div'), pickTag = document.createElement('span'), pickX = document.createElement('button');
+    pickEl.className = 'ob3-pick'; pickEl.innerHTML = '<i></i><i></i>'; pickTag.className = 'ob3-pick-tag'; pickX.type = 'button'; pickX.textContent = '×'; pickX.title = 'Clear';
+    pickTag.appendChild(document.createTextNode('')); pickTag.appendChild(pickX); pickEl.appendChild(pickTag); canvas.parentElement.appendChild(pickEl);
+    (function () { var c = document.createElement('style'); c.textContent = '.ob3-pick { position:absolute; z-index:5; left:0; top:0; width:0; height:0; display:none; pointer-events:none; } ' +
+      '.ob3-pick i { position:absolute; left:-17px; top:-17px; width:34px; height:34px; border-radius:50%; border:3px solid #ffcc33; box-shadow:0 0 0 2px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.55); box-sizing:border-box; } ' +
+      '.ob3-pick i + i { border-width:2px; box-shadow:none; opacity:0; } .ob3-pick.go i + i { animation:ob3pulse 1.6s ease-out 3; } ' +
+      '@keyframes ob3pulse { 0% { transform:scale(1); opacity:.9; } 100% { transform:scale(3.2); opacity:0; } } ' +
+      '.ob3-pick-tag { position:absolute; left:22px; top:-34px; white-space:nowrap; background:rgba(22,35,47,.88); color:#fff; font:600 13px system-ui,sans-serif; padding:3px 4px 3px 8px; border-radius:5px; border-left:3px solid #ffcc33; pointer-events:auto; } ' +
+      '.ob3-pick-tag button { margin-left:6px; border:0; background:none; color:#cfd6dc; font:inherit; cursor:pointer; padding:0 3px; } .ob3-pick-tag button:hover { color:#fff; } ' +
+      '[data-fly].ob3-on { outline:2px solid #ffcc33; outline-offset:1px; border-radius:3px; background:rgba(255,204,51,.22); font-weight:600; }'; document.head.appendChild(c); })();
+    function placePick() {
+      if (!pick) return; var v = pick.p.clone(); v.y *= VEX; v.project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { pickEl.style.visibility = 'hidden'; return; }
+      pickEl.style.visibility = ''; pickEl.style.transform = 'translate(' + ((v.x + 1) / 2 * canvas.clientWidth + canvas.offsetLeft) + 'px,' + ((1 - v.y) / 2 * canvas.clientHeight + canvas.offsetTop) + 'px)';
+    }
+    function markPickRow() { document.querySelectorAll('[data-fly]').forEach(function (a) { a.classList.toggle('ob3-on', !!pick && a.getAttribute('data-fly') === pick.id); }); }
+    function clearPick() { if (!pick) return; pick = null; pickEl.style.display = 'none'; markPickRow(); draw(); }
+    pickX.onclick = clearPick; document.addEventListener('keydown', function (e) { if (e.key === 'Escape') clearPick(); });
+    function holeFilter() {
+      var dc = $('ob3-hf-dec').value, fm = $('ob3-hf-firm').value, pth = $('ob3-hf-path').checked;
+      buildHoles(dc || fm || pth ? function (h) {
+        return (!dc || String(holeDecade(h)) === dc) && (!fm || holeFirm(h) === fm) && (!pth || h[3] != null);
+      } : null);
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)); sg.computeBoundingSphere();
+      cg.setAttribute('position', new THREE.Float32BufferAttribute(col, 3)); cg.computeBoundingSphere();
+      if (depth.m) setDepth(depth.m);
+      holeSummary(); draw();
+    }
+    function holeSummary() {
+      var list = colHole, all = S.holes.length, shown = list.length, paths = segHole.length, m = 0, deep = null, y0 = 9999, y1 = 0;
+      list.forEach(function (h) { if (h[3] != null) { m += h[3]; if (!deep || h[3] > deep[3]) deep = h; } if (h[8]) { y0 = Math.min(y0, h[8]); y1 = Math.max(y1, h[8]); } });
+      var dec = tally(list.filter(holeDecade), holeDecade)[0], firms = tally(list.filter(holeFirm), holeFirm).slice(0, 3);
+      var x = '<div><b>' + shown.toLocaleString() + '</b>' + (shown < all ? ' of ' + all.toLocaleString() : '') + ' holes · ' + paths.toLocaleString() + ' with a path · <b>' + Math.round(m).toLocaleString() + ' m</b> drilled (recorded lengths)</div>';
+      if (y1) x += '<div>Years ' + y0 + (y1 > y0 ? '–' + y1 : '') + (dec ? ' · busiest: the ' + dec[0] + 's (' + dec[1] + ')' : '') + '</div>';
+      if (deep) x += '<div>Longest: <a href="#" data-fly="' + deep[0] + '">' + esc(holeName(deep)) + '</a>, ' + Math.round(deep[3]).toLocaleString() + ' m' + (deep[8] ? ', ' + deep[8] : '') + (deep[9] ? ', ' + esc(deep[9]) : '') + '</div>';
+      if (firms.length) x += '<div>Most holes: ' + firms.map(function (f) { return esc(f[0]) + ' (' + f[1] + ')'; }).join(', ') + '</div>';
+      x += '<div class="fine">Source: Ontario Drill Hole Database (Ontario Geological Survey)</div>';
+      $('ob3-hsum').innerHTML = x; if (typeof markPickRow === 'function') markPickRow();
+      var mr = mdiRec || [], mins = mr.length ? tally(mr.filter(function (r) { return r.c; }), function (r) { return String(r.c).split(',')[0].trim(); }).slice(0, 6) : [];
+      var big = mr.filter(function (r) { return ['Producing Mine', 'Past Producing Mine', 'Deposit'].indexOf(r.s) >= 0; }).length;
+      $('ob3-hmin').innerHTML = mr.length ? '<div><b>Minerals on record in this area</b></div><div>' + (mins.length ? mins.map(function (f) { return esc(f[0]) + ' ' + f[1]; }).join(' · ') : 'none named') + '</div>' +
+        '<div class="fine">' + mr.length + ' mines and showings' + (big ? ', ' + big + ' of them mines or deposits' : '') + ', by main mineral. Source: Ontario MDI. The drill-hole record gives no mineral per hole.</div>' : '';
+    }
+    (function () {
+      if (!holesMore || !S.holes.length) return;
+      var decs = tally(S.holes.filter(holeDecade), holeDecade).sort(function (a, b) { return a[0] - b[0]; }), firms = tally(S.holes.filter(holeFirm), holeFirm);
+      holesMore.innerHTML = '<details open><summary>Summary and filters</summary><div id="ob3-hsum"></div>' +
+        '<div class="ob3-hf"><select id="ob3-hf-dec" aria-label="Decade"><option value="">All decades</option>' + decs.map(function (d) { return '<option value="' + d[0] + '">' + d[0] + 's (' + d[1] + ')</option>'; }).join('') + '</select>' +
+        '<select id="ob3-hf-firm" aria-label="Company"><option value="">All companies</option>' + firms.slice(0, 60).map(function (f) { return '<option value="' + esc(f[0]) + '">' + esc(f[0]) + ' (' + f[1] + ')</option>'; }).join('') + '</select>' +
+        '<label><input type="checkbox" id="ob3-hf-path"> Only holes with a path</label></div><div id="ob3-hgold"></div><div id="ob3-hmin"></div></details>';
+      $('ob3-hf-dec').onchange = $('ob3-hf-firm').onchange = $('ob3-hf-path').onchange = holeFilter;
+      holesMore.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-fly]'); if (!a) return; e.preventDefault();
+        var h = S.holes.find(function (x) { return String(x[0]) === a.getAttribute('data-fly'); }); if (h) flyHole(h);
+      });
+      holeSummary(); holeGold();
+    })();
+    // best gold: the best interval of each hole, best 10 (/api/3d/gold = a property pack's reading rules over the holes in this block), each
+    // linked to its report at its page (kg-pdfview.js opens the PDF there); a click on the hole's name flies to it
+    function holeGold() {
+      var box = $('ob3-hgold'), q = root.dataset.box ? 'box=' + root.dataset.box : 'p=' + encodeURIComponent(NAME);
+      box.innerHTML = '<div class="fine">Best gold assays: loading…</div>';
+      get('/api/3d/gold?' + q).then(function (g) {
+        var seen = {};   // 0.1 g/t and up, as a pack's Best gold (nil results are most rows); one line per hole name (the province lists some holes twice)
+        g.best = g.best.filter(function (b) { var k = String(b.name).toUpperCase(); if (b.gpt < .1 || seen[k]) return false; seen[k] = 1; return true; });
+        if (!g.best.length) { box.innerHTML = '<div><b>Best gold assays</b></div><div class="fine">' + (g.samples ? g.samples.toLocaleString() + ' gold samples read from the reports of these holes, none of 0.1 g/t or more.' : esc(g.note || 'None read from the reports of these holes yet.')) + '</div>'; return; }
+        var gpt = function (v) { return v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3); }, m = function (v) { return (Math.round(v * 10) / 10).toLocaleString(); };
+        var has = {}; S.holes.forEach(function (h) { has[h[0]] = 1; });
+        // one line each (2026-12-24, Graham: "Do top 10, one per line"): g/t · length · hole · depth · report page (the report number on hover)
+        box.innerHTML = '<div><b>Best gold assays</b> <span class="fine">(' + g.samples.toLocaleString() + ' samples in ' + g.holes + ' holes)</span></div><table class="ob3-hgl"><thead><tr><th>g/t</th><th>over</th><th>hole</th><th>depth</th><th>source</th></tr></thead><tbody>' +
+          g.best.slice(0, 10).map(function (b) {
+            var nm = has[b.id] ? '<a href="#" data-fly="' + b.id + '">' + esc(b.name) + '</a>' : esc(b.name);
+            return '<tr><td><b>' + gpt(b.gpt) + '</b>' + (b.checked ? '<span class="ob3-ok" title="read a second time off its page and matched">✓</span>' : '') + '</td><td>' + m(b.to - b.from) + ' m</td><td>' + nm + '</td><td>' + Math.round(b.from).toLocaleString() + ' m</td>' +
+              '<td><a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(b.report) + '.html" data-report="' + esc(b.report) + '" data-page="' + b.page + '" target="_blank" rel="noopener" title="Report ' + esc(b.report) + ', page ' + b.page + '">p. ' + b.page + '</a></td></tr>';
+          }).join('') + '</tbody></table><div class="fine">Best sample of each hole, as printed in the assessment reports; depth = down the hole; source = the report page (point at it for the report number)' + (g.checkedOnly ? '. Only values a second read matched' : '. ✓ = a second read matched, the rest are AI readings not yet checked') + '. Not NI 43-101.</div>';
+        markPickRow();
+      }, function () { box.innerHTML = ''; });   // (an older server without /api/3d/gold: nothing shown)
+    }
 
     // ---- mines and showings, names on the mines and deposits
     var mdiG = new THREE.Group(), mdiPos = [], mdiRec = [], labels = [], cutLabels = []; world.add(mdiG);
@@ -250,7 +380,7 @@
 
     // ---- camera, drawing only when something moved
     var labelsOn = true, queued = false, urlSoon = function () { };   // (urlSoon: the link follows the view, set near the end)
-    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); if (corners && !cDrag) placeCorners(); tidy(); renderer.render(scene, camera); compass(); urlSoon(); }); }
+    function draw() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; controls.update(); if (corners && !cDrag) placeCorners(); tidy(); placePick(); renderer.render(scene, camera); compass(); urlSoon(); }); }
     function tidy() {   // names that would cover one already shown wait until you zoom in; mines before deposits
       var h = canvas.clientHeight, w = canvas.clientWidth, used = [], v = new THREE.Vector3(), f = .024 * h / 2 / Math.tan(camera.fov * Math.PI / 360);
       // a section's labels first (2026-12-22: zoomed out, the "N m" height labels ran into each other): A, B and Target always, then the
@@ -367,19 +497,33 @@
     // and an outline shows the new area (the far corner stays put); let go and the page opens that area. Same 10 km cap as ?box= (Terrain.ParseBox).
     // The server pads a box (Terrain.AreaOf: 8%, at least 500 m, each side; at least 3 km across), so the outline here is the padded block and
     // the box sent is that block less the pad (unpad), which comes back as the same block. CMAX = a 9.9 km box padded.
-    var CMAX = 11480, CMIN = 3000, corners = [], cDrag = null, cTop = (hi - lo) / 10;
+    var CMAX = 11480, CMIN = 3000, corners = [], cDrag = null, cTop = (hi - lo) / 10, mat, matHot, cHot = null;
     (function () {
+      // handles as a picture in Word, kept subtle (2026-12-24, Graham: "The circles don't seem like industry standard drag marks", "Think an image
+      // in Word", "Subtle"): small squares, thin white edge, see-through dark fill, faint until pointed at; a thin frame round the block
       var cv = document.createElement('canvas'); cv.width = cv.height = 64; var x = cv.getContext('2d');
-      x.beginPath(); x.arc(32, 32, 22, 0, 7); x.fillStyle = '#f2b631'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#fff'; x.stroke();
-      var mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), sizeAttenuation: false, depthTest: false, transparent: true });
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (s) { var sp = new THREE.Sprite(mat); sp.scale.set(.035, .035, 1); sp.renderOrder = 10; sp.userData.s = s; scene.add(sp); corners.push(sp); });
+      x.fillStyle = 'rgba(20,26,36,.55)'; x.fillRect(14, 14, 36, 36); x.lineWidth = 4; x.strokeStyle = '#fff'; x.strokeRect(14, 14, 36, 36);
+      var tx = new THREE.CanvasTexture(cv);
+      mat = new THREE.SpriteMaterial({ map: tx, sizeAttenuation: false, depthTest: false, transparent: true, opacity: .55 });
+      matHot = new THREE.SpriteMaterial({ map: tx, sizeAttenuation: false, depthTest: false, transparent: true, opacity: 1 });
+      // corners, then (2026-12-24, Graham: "there should be drags on the sides and not just corners") the middle of each side: moves that edge only
+      [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]].forEach(function (s) { var sp = new THREE.Sprite(mat); sp.scale.set(.026, .026, 1); sp.renderOrder = 10; sp.userData.s = s; scene.add(sp); corners.push(sp); });
     })();
     var cLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(function () { return new THREE.Vector3(); })),
-      new THREE.LineBasicMaterial({ color: 0xf2b631, depthTest: false, transparent: true }));
+      new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: .9 }));   // the new area while dragging (white, as the handles)
     cLine.renderOrder = 9; cLine.visible = false; scene.add(cLine);
+    // the frame: a thin line along the block's edges on the ground, redrawn when the height slider changes
+    var FN = 48, cFrame = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(FN * 4 * 3), 3)),
+      new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: .35 })), cFrameV = -1;
+    cFrame.renderOrder = 9; scene.add(cFrame);
     function placeCorners() {   // (called each frame: follows the height slider)
       corners.forEach(function (sp) { var x = sp.userData.s[0] * W / 2, z = sp.userData.s[1] * D / 2; sp.position.set(x, (at(x, z) || 0) * VEX + 2, z); });
+      if (cFrameV === VEX) return; cFrameV = VEX;
+      var fp = cFrame.geometry.attributes.position, j = 0, ed = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
+      ed.forEach(function (e) { for (var q = 0; q < FN; q++) { var f = q / FN, x = (e[0] + (e[2] - e[0]) * f) * W / 2 * .999, z = (e[1] + (e[3] - e[1]) * f) * D / 2 * .999; fp.setXYZ(j++, x, (at(x, z) || 0) * VEX + 2, z); } });
+      fp.needsUpdate = true; cFrame.geometry.computeBoundingSphere();
     }
+    function cornerHot(sp) { if (cHot === sp) return; if (cHot) cHot.material = mat; cHot = sp; if (sp) sp.material = matHot; draw(); }
     function cornerAt(e) {   // the corner dot under the pointer, if any
       var b = canvas.getBoundingClientRect(), r = e.pointerType === 'touch' ? 26 : 14, best = null;
       corners.forEach(function (sp) {
@@ -388,17 +532,24 @@
       });
       return best;
     }
+    function handleCursor(sp) {   // which way the handle pulls on the screen: a side handle moves out from the middle of the block
+      if (sp.userData.s[0] && sp.userData.s[1]) return 'nwse-resize';
+      var a = sp.position.clone().project(camera), m = new THREE.Vector3(0, sp.position.y, 0).project(camera), b = canvas.getBoundingClientRect();
+      return Math.abs((a.x - m.x) * b.width) >= Math.abs((a.y - m.y) * b.height) ? 'ew-resize' : 'ns-resize';
+    }
     function cornerRect(e) {   // the new block in scene metres while dragging: the far corner fixed, sizes kept between CMIN and CMAX
       var ray = rayAt(e.clientX, e.clientY), y = cDrag.y; if (Math.abs(ray.direction.y) < 1e-6) return cDrag.rect;
       var t = (y - ray.origin.y) / ray.direction.y; if (t <= 0) return cDrag.rect;
       var px = ray.origin.x + ray.direction.x * t, pz = ray.origin.z + ray.direction.z * t, fx = cDrag.fx, fz = cDrag.fz, sx = cDrag.s[0], sz = cDrag.s[1];
       var w = Math.max(CMIN, Math.min(CMAX, (px - fx) * sx)), d = Math.max(CMIN, Math.min(CMAX, (pz - fz) * sz));
-      return [Math.min(fx, fx + sx * w), Math.min(fz, fz + sz * d), Math.max(fx, fx + sx * w), Math.max(fz, fz + sz * d)];
+      var x0 = sx ? Math.min(fx, fx + sx * w) : -W / 2, x1 = sx ? Math.max(fx, fx + sx * w) : W / 2;   // a side handle leaves the other way as it is
+      var z0 = sz ? Math.min(fz, fz + sz * d) : -D / 2, z1 = sz ? Math.max(fz, fz + sz * d) : D / 2;
+      return [x0, z0, x1, z1];
     }
     function cornerShow(rc, e) {
       var p = cLine.geometry.attributes.position, y = cDrag.y;
       [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].forEach(function (q, j) { p.setXYZ(j, q[0], y, q[1]); }); p.needsUpdate = true; cLine.visible = true;
-      corners.forEach(function (sp) { sp.visible = sp === cDrag.sp; }); cDrag.sp.position.set(cDrag.s[0] > 0 ? rc[2] : rc[0], y, cDrag.s[1] > 0 ? rc[3] : rc[1]);
+      corners.forEach(function (sp) { sp.visible = sp === cDrag.sp; }); cFrame.visible = false; cornerHot(cDrag.sp); cDrag.sp.position.set(cDrag.s[0] > 0 ? rc[2] : cDrag.s[0] < 0 ? rc[0] : (rc[0] + rc[2]) / 2, y, cDrag.s[1] > 0 ? rc[3] : cDrag.s[1] < 0 ? rc[1] : (rc[1] + rc[3]) / 2);
       var km = function (m) { return (m / 1000).toFixed(m < 10000 ? 1 : 0); }, wd = rc[2] - rc[0], dp = rc[3] - rc[1];
       tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? 'the largest it can be · ' : '') + 'let go to open this area</small>';
       tip.hidden = false; var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top - 44) + 'px';
@@ -414,9 +565,11 @@
     }, { capture: true });
     canvas.parentElement.addEventListener('pointermove', function (e) {
       if (cDrag) { if (e.pointerId === cDrag.id) { e.stopImmediatePropagation(); cDrag.rect = cornerRect(e); cornerShow(cDrag.rect, e); } return; }
-      if (e.target === canvas && !e.buttons && !tumble && !cut.pick && !cLoad && cornerAt(e)) {
-        e.stopImmediatePropagation(); clearTimeout(curW); curW = 0; canvas.style.cursor = 'nwse-resize';
-        tip.innerHTML = '<b>Drag to make the 3D area bigger or smaller</b><br><small>3 to 11 km a side</small>'; tip.hidden = false;
+      var hv = e.target === canvas && !e.buttons && !tumble && !cut.pick && !cLoad ? cornerAt(e) : null;
+      cornerHot(hv);
+      if (hv) {
+        e.stopImmediatePropagation(); clearTimeout(curW); curW = 0; canvas.style.cursor = handleCursor(hv);
+        tip.innerHTML = '<b>' + (hv.userData.s[0] && hv.userData.s[1] ? 'Drag to make the 3D area bigger or smaller' : 'Drag to move this side') + '</b><br><small>3 to 11 km a side</small>'; tip.hidden = false;
         var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top + 16) + 'px';
       }
     }, { capture: true });
@@ -425,25 +578,37 @@
       var rc = cDrag.rect, moved = Math.hypot(e.clientX - cDrag.x0, e.clientY - cDrag.y0) > 4 && (Math.abs(rc[2] - rc[0] - W) > 50 || Math.abs(rc[3] - rc[1] - D) > 50);
       cDrag = null; tip.hidden = true; canvas.style.cursor = '';
       if (moved && e.type !== 'pointercancel') { cornerGo(rc); return; }
-      cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); draw();
+      cLine.visible = false; cFrame.visible = true; cornerHot(null); corners.forEach(function (sp) { sp.visible = true; }); draw();
     }
     // Let go: the view stays as it is with the outline on it while the new area's ground and photos are made ready on the server (the slow part,
     // 1-3 min the first time), then the page opens it from the cache with the same angle, zoom, depth and section where they still fit (cornerUrl).
-    var cLoad = null, cBusy = null;
-    function cornerBusy(text, cancel) {
+    // Status card with a progress bar: the server gives no progress, so step 1 (the scene, where Ontario's LiDAR and photos are fetched: the slow part)
+    // creeps toward 50% by the last first-load's time, then step 2 runs by time to 99% (photos fill half until the ground, then the ground's 12 s cap sets an even pace).
+    var cLoad = null, cBusy = null, cTick = 0;
+    function cornerBusy(text, cancel, bar) {
       if (!cBusy) {
         cBusy = document.createElement('div'); cBusy.setAttribute('role', 'status');
-        cBusy.style.cssText = 'position:absolute;z-index:7;top:56px;left:50%;transform:translateX(-50%);background:#fff;color:#1d1d1b;border-left:4px solid #d9a23b;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:7px 12px;font-size:13px;max-width:80%;overflow:hidden';
+        cBusy.style.cssText = 'position:absolute;z-index:7;top:56px;left:50%;transform:translateX(-50%);background:#fff;color:#1d1d1b;border-left:4px solid #d9a23b;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.35);padding:14px 18px;font-size:16px;width:520px;max-width:90%';
         canvas.parentElement.appendChild(cBusy);
       }
-      cBusy.innerHTML = '<span></span> <button type="button" style="font:inherit;font-size:12px;margin-left:8px;border:1px solid #c8ced4;background:#f4f6f8;border-radius:4px;cursor:pointer;padding:1px 8px"></button>' +
-        (cancel ? '<i style="position:absolute;left:0;bottom:0;height:3px;width:30%;background:#d9a23b;animation:ob3-go 1.1s ease-in-out infinite"></i><style>@keyframes ob3-go{from{left:-30%}to{left:100%}}</style>' : '');
-      cBusy.querySelector('span').textContent = text; cBusy.querySelector('button').textContent = cancel ? 'Cancel' : 'Close';
+      clearInterval(cTick);
+      cBusy.innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-weight:600;font-size:18px"></b>' +
+        '<button type="button" style="font:inherit;font-size:14px;border:1px solid #c8ced4;background:#f4f6f8;border-radius:5px;cursor:pointer;padding:4px 14px"></button></div>' +
+        (bar ? '<div class="pg" role="progressbar" aria-valuemin="0" aria-valuemax="100" style="margin-top:12px;height:16px;background:#e8ebee;border-radius:8px;overflow:hidden">' +
+          '<i style="display:block;height:100%;width:0;background:#d9a23b;border-radius:8px;transition:width .4s"></i></div>' +
+          '<div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:14px;color:#5b6168"><span class="st"></span><span class="pc" style="white-space:nowrap;font-weight:600;color:#1d1d1b"></span></div>' : '');
+      cBusy.querySelector('b').textContent = text; cBusy.querySelector('button').textContent = cancel ? 'Cancel' : 'Close';
       cBusy.querySelector('button').onclick = cornerStop; cBusy.hidden = false;
     }
+    function cornerProg(pct, step, t0) {   // pct 0-100; step = the line under the bar
+      if (!cBusy || cBusy.hidden) return; var pg = cBusy.querySelector('.pg'); if (!pg) return;
+      pct = Math.max(0, Math.min(100, pct)); pg.firstChild.style.width = pct.toFixed(1) + '%'; pg.setAttribute('aria-valuenow', Math.round(pct));
+      var s = Math.round((Date.now() - t0) / 1000);
+      cBusy.querySelector('.st').textContent = step; cBusy.querySelector('.pc').textContent = Math.floor(pct) + '% · ' + (s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s');
+    }
     function cornerStop() {
-      if (cLoad) cLoad.abort(); cLoad = null; if (cBusy) cBusy.hidden = true;
-      cLine.visible = false; corners.forEach(function (sp) { sp.visible = true; }); draw();
+      clearInterval(cTick); if (cLoad) cLoad.abort(); cLoad = null; if (cBusy) cBusy.hidden = true;
+      cLine.visible = false; cFrame.visible = true; cornerHot(null); corners.forEach(function (sp) { sp.visible = true; }); draw();
     }
     function areaKey(search) { var q = new URLSearchParams(search); return q.get('box') ? 'box=' + q.get('box') : q.get('prop') ? 'prop=' + q.get('prop') : 'p=' + (q.get('p') || NAME); }
     function cornerGo(rc) {
@@ -451,14 +616,41 @@
       var xc = (rc[0] + rc[2]) / 2, zc = (rc[1] + rc[3]) / 2, f = function (v) { return v.toFixed(4); };
       var bx = [lonlat(rc[0] + pd, zc)[0], lonlat(xc, rc[3] - pd)[1], lonlat(rc[2] - pd, zc)[0], lonlat(xc, rc[1] + pd)[1]];   // edge middles (x east, z south): no growth from the grid's turn
       var box = bx.map(f).join(','), ac = new AbortController(), o = { credentials: 'same-origin', signal: ac.signal };
+      if (cLoad) cLoad.abort();   // a load still running from an earlier drag must not keep writing on the card
       corners.forEach(function (sp) { sp.visible = false; }); draw(); cLoad = ac;
-      cornerBusy('Loading the new area… the first time can take 1-3 minutes', true);
+      // Step 1 moves at a steady pace: straight to 50% at the time the last first-load took here (60 s if none yet), then on slowly toward 60%.
+      var exp = +localStorage.getItem('ob3-load1') || 60000, t0 = Date.now(), pct = 0, inStep1 = true, gotG = false, tg = 0, pg = 0, base = 0, step = 'Step 1 of 2: getting ground and photos from Ontario';
+      cornerBusy('Loading the new area', true, true); cornerProg(0, step, t0);
+      var tick = cTick = setInterval(function () {
+        if (cLoad !== ac) { clearInterval(tick); return; }
+        if (inStep1) { var t = (Date.now() - t0) / exp; pct = t <= 1 ? 50 * t : 60 - 10 * Math.exp(-(t - 1) * 1.5); }
+        else if (!gotG) pct += (base + (99 - base) * .5 - pct) * .006;   // waiting on the ground: creep, never stall
+        else pct = Math.max(pct, pg + (99 - pg) * Math.min(1, (Date.now() - tg) / 12000));   // after the ground: even pace to the 12 s cap
+        cornerProg(pct, step, t0);
+      }, 250);
       fetch('/api/3d/scene?box=' + box, o).then(function (r) { if (!r.ok) throw new Error('scene ' + r.status); return r.json(); }).then(function (N) {
-        var photos = []; for (var j = 0; j < N.photos; j++) photos.push(fetch('/api/3d/photo/' + j + '?box=' + box, o).then(function (r) { return r.blob(); }).catch(function () { }));
-        return Promise.all([fetch('/api/3d/ground?box=' + box, o).then(function (r) { return r.ok ? r.arrayBuffer() : null; })].concat(photos)).then(function (got) {
-          if (cLoad !== ac) return;
+        if (cLoad !== ac) return;
+        var t1 = Date.now() - t0; if (t1 > 5000) localStorage.setItem('ob3-load1', Math.min(t1, 300000));   // a cached area (fast) doesn't set the pace
+        var total = 1 + N.photos, done = 0, pdone = 0; base = pct; inStep1 = false;
+        // Step 2 by time, not by count (2026-12-25, Graham: "goes very fast to 90 and then slow for the last 10": 3 of 4 = 91% and the
+        // last, slow photo waited up to 12 s). Photos before the ground fill only half; the ground sets the pace for an even run to 99%.
+        var one = function (v, isG) {
+          if (cLoad !== ac) return v; done = Math.min(done + 1, total);
+          if (isG) { gotG = true; tg = Date.now(); pg = pct; }
+          else { pdone++; pct = Math.max(pct, gotG ? pg + (99 - pg) * pdone / Math.max(1, N.photos) * .8 : base + (99 - base) * .5 * pdone / total); }
+          step = 'Step 2 of 2: downloading ' + done + ' of ' + total; cornerProg(pct, step, t0); return v;
+        };
+        step = 'Step 2 of 2: downloading 0 of ' + total; pct = base; cornerProg(pct, step, t0);
+        var photos = []; for (var j = 0; j < N.photos; j++) photos.push(fetch('/api/3d/photo/' + j + '?box=' + box, o).then(function (r) { return r.blob(); }).catch(function () { }).then(function (b) { return one(b); }));
+        // Open once the ground is in and the photos too, or at most 12 s after the ground (2026-12-24, Graham: "Drag does not work": one of
+        // Ontario's photo services can take minutes, and the page sat at "3 of 4"). The photos only dress the ground: a slow one carries on
+        // on the server (it isn't cancelled there), lands in the cache, and the new page asks for it itself.
+        var gp = fetch('/api/3d/ground?box=' + box, o).then(function (r) { return r.ok ? r.arrayBuffer() : null; }).then(function (b) { return one(b, true); });
+        var late = gp.then(function () { return new Promise(function (ok) { setTimeout(ok, 12000); }); });
+        return Promise.race([Promise.all([gp].concat(photos)), late]).then(function () { return gp; }).then(function (buf) {
+          if (cLoad !== ac) return; clearInterval(cTick); cornerProg(100, 'Done', t0);
           writeUrl(); sessionStorage.setItem('ob3-prev', JSON.stringify({ to: 'box=' + box, url: location.href }));
-          cornerBusy('Opening the new area…', false); location.href = cornerUrl(N, got[0], box);
+          cornerBusy('Opening the new area…', false); location.href = cornerUrl(N, buf, box);
         });
       }).catch(function (err) {
         if (ac.signal.aborted) return; console.error(err); cLoad = null;
@@ -615,6 +807,7 @@
       });
       var mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(mdiPos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
       mdiG.add.apply(mdiG, dots(mg, 10, '#fff', { vertexColors: true }, 8));
+      if ($('ob3-hsum')) holeSummary();
       labels.sort(function (a, b) { return a.userData.rank - b.userData.rank; }); sizeLabels(); draw();
     }).catch(function () { });
 
@@ -804,14 +997,33 @@
       if (cut.pick) { pickCut(e); return; }
       var w = hit(e); card.sc = null; if (!w) { if (!claimAt(e)) heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
       if (heat && heat.at) { heat.at = null; paint(); }
-      if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h); }); return; }   // the card: wwwroot/assets/ob-showing.js
-      var h = w.hole; show('Loading…');
-      get('/api/geo/drill/' + h[0]).then(function (d) {
-        show('<b>Drill hole ' + esc(d.companyHoleId || d.id) + (d.year ? ' (' + d.year + ')' : '') + '</b>' + (d.company ? '<p>' + esc(d.company) + '</p>' : '') +
-          '<p>' + esc([d.holeType, d.lengthM != null ? Math.round(d.lengthM) + ' m' : '', d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) + '</p>' +
-          (h[3] == null ? '<p>' + (h[6] ? 'Drilled from underground. The record doesn\'t give its starting depth, so no path is drawn.' : 'The record doesn\'t give a usable length and direction, so no path is drawn.') + '</p>' : '') +
-          (d.elements ? '<p>Assayed: ' + esc(d.elements) + '</p>' : '') +
-          '<p>' + [d.techId ? '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(d.techId) + '.html" data-report="' + esc(d.techId) + '" target="_blank" rel="noopener">Read report ' + esc(d.techId) + '</a>' : '', link(d.infoLink, 'Drill-hole record')].filter(Boolean).join(' · ') + '</p>');
+      if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h === 'Loading…' ? h : h + keyCard()); }); return; }   // the card: wwwroot/assets/ob-showing.js
+      var h = w.hole; setPick(h); show('Loading…');
+      // the hole card (2026-12-25, Graham: "Selected drill hole needs more information"): what the record says, where it is, and the gold
+      // read from its reports (best intervals with their report pages), plus buttons to fly to it and to show it in the list
+      var row = function (k, v) { return v == null || v === '' ? '' : '<tr><th>' + k + '</th><td>' + v + '</td></tr>'; };
+      Promise.all([get('/api/geo/drill/' + h[0]), get('/api/3d/gold/hole/' + h[0]).catch(function () { return null; })]).then(function (r) {
+        var d = r[0], g = r[1], q = xz([h[2], h[1]]), el = at(q[0], q[1]);
+        var gpt = function (v) { return v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3); }, m1 = function (v) { return (Math.round(v * 10) / 10).toLocaleString(); };
+        var rep = function (id, page, t) { return '<a href="https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/' + encodeURIComponent(id) + '.html" data-report="' + esc(id) + '"' + (page ? ' data-page="' + page + '"' : '') + ' target="_blank" rel="noopener" title="Report ' + esc(id) + (page ? ', page ' + page : '') + '">' + t + '</a>'; };
+        var gold = '';
+        if (g && g.best && g.best.length) {
+          gold = '<div class="ob3-hc-h">Gold read from the reports</div><table class="ob3-hgl"><thead><tr><th>g/t</th><th>over</th><th>from</th><th>source</th></tr></thead><tbody>' +
+            g.best.map(function (b) { return '<tr><td><b>' + gpt(b.gpt) + '</b>' + (b.checked ? '<span class="ob3-ok" title="read a second time off its page and matched">✓</span>' : '') + '</td><td>' + m1(b.to - b.from) + ' m</td><td>' + Math.round(b.from).toLocaleString() + ' m</td><td>' + rep(b.report, b.page, 'p. ' + b.page) + '</td></tr>'; }).join('') +
+            '</tbody></table><div class="fine">' + g.samples.toLocaleString() + ' gold sample' + (g.samples === 1 ? '' : 's') + ' read' + (g.over1 ? ', ' + g.over1 + ' of 1 g/t or more' : '') + (g.best.length > 1 ? '. Best ' + g.best.length + ' shown' : '') + '; from = depth down the hole. ' + (g.checkedOnly ? 'Only values a second read matched.' : '✓ = a second read matched, the rest are AI readings not yet checked.') + ' Not NI 43-101.</div>';
+        } else if (g) gold = '<div class="ob3-hc-h">Gold read from the reports</div><div class="fine">' + esc(g.samples ? g.samples + ' samples read, none with gold.' : (g.note || 'No gold assays read from this hole\'s reports yet.')) + '</div>';
+        show('<b class="ob3-hc-t">' + esc(d.companyHoleId || ('Hole ' + d.id)) + '</b>' + (d.company ? '<div>' + esc(d.company) + '</div>' : '') +
+          '<table class="ob3-hc">' +
+          row('Drilled', d.year) + row('Type', esc(d.holeType || '')) + row('Length', d.lengthM != null ? Math.round(d.lengthM).toLocaleString() + ' m' : '') +
+          row('Direction', [d.azimuth != null ? 'az ' + d.azimuth + '°' : '', d.dip != null ? 'dip ' + d.dip + '°' : ''].filter(Boolean).join(' · ')) +
+          row('Property', esc(d.property || '')) + row('Township', esc(d.township || '')) +
+          row('Collar', (+h[1]).toFixed(5) + ', ' + (+h[2]).toFixed(5) + (el != null ? ' · ground ' + Math.round(el) + ' m' : '')) +
+          row('Assayed for', esc(d.elements || '')) + row('Record no.', d.id) + '</table>' +
+          (h[3] == null ? '<p class="fine">' + (h[6] ? 'Drilled from underground. The record doesn\'t give its starting depth, so no path is drawn.' : 'The record doesn\'t give a usable length and direction, so no path is drawn.') + '</p>' : '') +
+          gold +
+          '<p>' + [d.techId ? rep(d.techId, 0, 'Read report ' + esc(d.techId)) : '', link(d.infoLink, 'Drill-hole record')].filter(Boolean).join(' · ') + '</p>' +
+          '<p><button type="button" class="ob3-hc-b" data-go>Fly to it</button></p>' + keyCard());
+        var go = card.querySelector('[data-go]'); if (go) go.onclick = function () { flyHole(h); };
       }).catch(function () { show('That record didn\'t load. Click the hole to try again.'); });
     });
     // ---- a vertical section: two clicks on the ground; then only a slice that wide is kept, seen from the side, with the ground line and a height grid
