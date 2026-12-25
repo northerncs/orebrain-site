@@ -27,6 +27,8 @@
   }
 
   // ---------- filtering and sorting ----------
+  // Combined 0-100 = half from what's been found (100 - its top %) + half from what the geology beats; nothing found = the geology half only (no found half)
+  function comb(r) { if (r.geoPct == null && r.top == null) return null; return Math.round(((r.top != null ? 100 - r.top : 0) + (r.geoPct || 0)) / 2); }
   function km2(r) { return Math.max(0.01, r.ha / 100); }
   // a letter against a from-to range of stops (5 = no letter)
   function letterOk(v, r) { var i = v ? LET.indexOf(v) : 5; return i >= r[0] && i <= r[1]; }
@@ -58,6 +60,8 @@
     best: { label: 'Best known ground', tip: "What's been found A, best place first", set: { f: [0, 0], sort: 'found' } },
   };
   var KEYS = {
+    comb: function (r) { var c = comb(r); return c == null ? 1e9 : -c; },
+    top: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); }, beats: function (r) { return r.geoPct != null ? -r.geoPct : 1e9; },
     found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); },
     geo: function (r) { return r.geoPct != null ? -r.geoPct : 1e9; },
     name: function (r) { return (r.name || '').toLowerCase(); }, company: function (r) { return (r.company || '').toLowerCase(); }, town: function (r) { return (r.town || '').toLowerCase(); },
@@ -94,14 +98,15 @@
       '<td class="rks-tg">' + (can ? (isOpen ? '▾' : '▸') : '') + '</td><td class="num muted">' + (i + 1) + '</td>' +
       '<td class="rks-c rks-cn" title="' + esc(r.name) + '">' + name + '</td><td class="rks-c" title="' + esc(r.company || '') + '">' + esc(r.company || '') + '</td>' +
       '<td class="rks-c rks-ct">' + esc(r.town || '') + '</td><td class="num">' + n(Math.round(r.ha)) + '</td>' +
-      '<td class="rks-l" title="' + esc(r.rec || '') + '">' + chip(r.found) + (r.top != null ? ' <small>top ' + r.top + '%' + (r.basis === 'near' ? '*' : '') + '</small>' : '') + '</td>' +
-      '<td class="rks-l" title="' + esc(r.fam || '') + '">' + chip(r.geo, true) + (r.geoPct != null ? ' <small>' + Math.round(r.geoPct) + '%</small>' : '') + '</td>' +
+      '<td class="rks-l" title="' + esc(r.rec || '') + '">' + chip(r.found) + '</td><td class="num rks-pc" title="' + (r.basis === 'near' ? 'The record is just off the ground (within 1 km)' : esc(r.rec || '')) + '">' + (r.top != null ? r.top + '%' + (r.basis === 'near' ? '*' : '') : '') + '</td>' +
+      '<td class="rks-l" title="' + esc(r.fam || '') + '">' + chip(r.geo, true) + '</td><td class="num rks-pc" title="Share of graded records its geology beats' + (r.fam ? ' (' + esc(r.fam) + ')' : '') + '">' + (r.geoPct != null ? Math.round(r.geoPct) + '%' : '') + '</td>' +
+      '<td class="num" title="Half from what\'s been found (100 − top %), half from what the geology beats' + (r.top == null ? '; nothing found, so geology half only' : '') + '"><b class="rks-cb">' + (comb(r) == null ? '' : comb(r)) + '</b></td>' +
       '<td class="num">' + n(r.holes) + '</td><td class="num">' + n(r.files) + '</td><td class="num">' + n(r.shows) + '</td>' +
       '<td class="num" title="' + (r.nextDue ? 'Next due ' + esc(r.nextDue) + (r.due6 ? ' · ' + n(r.due6) + ' due within 6 months' : '') : '') + '">' +
         (d == null ? '' : d < 0 ? '<span class="rks-past">past</span>' : d === 0 ? '<b class="rks-soon">today</b>' : d <= 90 ? '<b class="rks-soon">' + n(d) + '</b>' : n(d)) + '</td>' +
       '<td class="num">' + (r.heat != null ? Math.max(0.1, 100 - r.heat).toFixed(1).replace(/\.0$/, '') + '%' : '') + '</td>' +
       '<td class="rks-go">' + open + '</td></tr>';
-    if (isOpen) h += '<tr class="rks-sub"><td></td><td colspan="13">' + (r.kind === 'whole' ? grid(r) + ' <a href="/map/ranks?whole=' + encodeURIComponent(r.key) + '">List the parts ›</a>'
+    if (isOpen) h += '<tr class="rks-sub"><td></td><td colspan="16">' + (r.kind === 'whole' ? grid(r) + ' <a href="/map/ranks?whole=' + encodeURIComponent(r.key) + '">List the parts ›</a>'
       : '<div class="rks-more" data-k="' + esc(r.key) + '">' + (cache[r.key] ? more(r, cache[r.key]) : '<span class="muted">Loading…</span>') + '</div>') + '</td></tr>';
     return h;
   }
@@ -132,9 +137,41 @@
       '<div><h4>Claims</h4><p>' + n((d.tenure || {}).count || 0) + ' pieces' + (r.nextDue ? '<br>Next due <b>' + esc(r.nextDue) + '</b>' + (daysLeft(r) >= 0 ? ' (' + n(daysLeft(r)) + ' days)' : ' (past)') : '') +
         (r.due6 ? '<br>' + n(r.due6) + ' due within 6 months' : '') + '</p>' + (r.heat != null ? '<p>Heat map: best square top ' + Math.max(0.1, 100 - r.heat).toFixed(1) + '%</p>' : '') + '</div>' +
       '<div><h4>In its favour</h4>' + li(d.plus) + '</div><div><h4>Against</h4>' + li(d.minus) + '</div></div>' +
-      '<p class="rks-mlinks"><a class="btn" href="/map/rank?unit=' + encodeURIComponent(r.key) + '">Open the full report ›</a> <a href="/map?at=' + r.lat + ',' + r.lon + '" target="_blank" rel="noopener">On the big map ›</a>' +
+      '<p class="rks-mlinks"><a class="btn" href="/map/rank?unit=' + encodeURIComponent(r.key) + '">Open the full report ›</a> <a href="/map?at=' + r.lat + ',' + r.lon + '&unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">On the big map ›</a>' +
+      (url3d(r, d) ? ' <a href="' + url3d(r, d) + '" target="_blank" rel="noopener" title="Opens this ground in 3D in a new tab. A first visit to new ground fetches the terrain (1-3 min).">On the 3D map ›</a>' : '') +
       (r.whole ? ' <a href="/map/ranks?whole=' + encodeURIComponent(r.whole) + '">All parts of this ground ›</a>' : '') + '</p>';
     return c;
+  }
+  // the ground in 3D, in a new tab (2026-12-25, Graham: "open on 3d map but new tab"): same box and outline as the report's "3D view" button (url3d / olParam
+  // in ob-rank.js): ground + 0.5 km, at most 10 km a side round its middle (Terrain.ParseBox's limit); outline simplified to ~400 points.
+  function url3d(r, d) {
+    if (!d.bbox) return '';
+    var b = d.bbox, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, k = 111.2, cl = Math.cos(cy * Math.PI / 180);
+    var hw = Math.min(4.95, (b[2] - b[0]) * k * cl / 2 + 0.5) / (k * cl), hh = Math.min(4.95, (b[3] - b[1]) * k / 2 + 0.5) / k;
+    return '/map/3d?box=' + [cx - hw, cy - hh, cx + hw, cy + hh].map(function (v) { return v.toFixed(4); }).join(',') + '&t=' + encodeURIComponent(r.name + ' (Rank report)') + olParam(d.outline, cy);
+  }
+  function olParam(outline, lat) {
+    if (!outline || !outline.length) return '';
+    var kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 111.2;
+    function dp(pts, tol) {
+      if (pts.length < 3) return pts;
+      var keep = new Array(pts.length); keep[0] = keep[pts.length - 1] = true;
+      (function rec(i, j) {
+        var ax = pts[i][1] * kx, ay = pts[i][0] * ky, bx = pts[j][1] * kx, by = pts[j][0] * ky, L = Math.hypot(bx - ax, by - ay), m = -1, at = -1;
+        for (var q = i + 1; q < j; q++) {
+          var px = pts[q][1] * kx, py = pts[q][0] * ky, dd = L === 0 ? Math.hypot(px - ax, py - ay) : Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / L;
+          if (dd > m) { m = dd; at = q; }
+        }
+        if (m > tol) { keep[at] = true; rec(i, at); rec(at, j); }
+      })(0, pts.length - 1);
+      return pts.filter(function (p, i) { return keep[i]; });
+    }
+    var rings = [].concat.apply([], outline), res, tol = 0.005;   // km
+    for (var t = 0; t < 12; t++, tol *= 2) {
+      res = rings.map(function (x) { return dp(x, tol); }).filter(function (x) { return x.length >= 3; });
+      if (res.reduce(function (s, x) { return s + x.length; }, 0) <= 400) break;
+    }
+    return '&ol=' + res.map(function (x) { return x.map(function (p) { return p[1].toFixed(5) + ',' + p[0].toFixed(5); }).join(';'); }).join('|');
   }
   function dens2(k, r) { var t = dens(k, r); return t ? ' <span class="muted">(' + t + ')</span>' : ''; }
   // days left until the next claim on it is due (2026-12-24, Graham: "Change to days left"), counted from today; the stored date is as of the report
@@ -165,11 +202,11 @@
       '<a href="/map/ranks">All properties ›</a>' + grid(byKey[st.whole]) + '</div>';
     h += '<div class="rks-lsum"><span class="rks-lsl">Found</span>' + lettersLine(list, 'found') + '<span class="rks-lsl">Geology</span>' + lettersLine(list, 'geo') + '</div>';
     h += '<div class="rks-tw"><table class="rks-t"><thead><tr><th></th><th>#</th>' + th('name', 'Property') + th('company', 'Holder') + th('town', 'Township') + th('ha', 'ha', 'num') +
-      th('found', 'Found') + th('geo', 'Geology') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
+      th('found', 'Found') + th('top', 'Top', 'num') + th('geo', 'Geology') + th('beats', 'Beats', 'num') + th('comb', 'Combined', 'num') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
       list.slice(0, st.shown).map(row).join('') + '</tbody></table></div>';
     if (!list.length) h += '<p class="muted">Nothing matches. Widen a slider or press Clear.</p>';
     if (list.length > st.shown) h += '<p><button type="button" class="btn" id="rks-more">Show ' + n(Math.min(500, list.length - st.shown)) + ' more</button></p>';
-    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Found "top N%*" = the record is just off the ground (within 1 km); Geology % = share of graded records it beats. ' +
+    h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Top = where the found record sits among all graded records (* = just off the ground, within 1 km); Beats = share of graded records its geology beats. Combined (0–100) = half found (100 − top %) + half geology (beats %); ground with nothing found gets the geology half only. ' +
       'Letters are the same A–E as Rank my property (first draft, not reviewed by a geologist). Holes, reports and showings count what is on the ground; "per km²" filters use the same counts. ' +
       '"Days left" = days until the next claim is due, from the claim list as of its report. Heat = the best heat-map square, only where the first-draft heat map reaches (Kirkland Lake – Larder Lake belt). ' +
       'Only the public record counts: ground can be drilled without filing, and held or closed ground is not free to stake. ' + n(made) + ' of ' + n(all.length) + ' reports made' +
@@ -351,9 +388,9 @@
     var m = document.getElementById('rks-more'); if (m) m.addEventListener('click', function () { st.shown += 500; draw(); });
   }
   function csv(list) {
-    var cols = ['name', 'kind', 'company', 'town', 'ha', 'lat', 'lon', 'found', 'top', 'basis', 'rec', 'geo', 'geoPct', 'fam', 'holes', 'near', 'files', 'readFiles', 'shows', 'heat', 'pieces', 'due6', 'nextDue', 'daysLeft', 'part', 'made'];
+    var cols = ['name', 'kind', 'company', 'town', 'ha', 'lat', 'lon', 'found', 'top', 'basis', 'rec', 'geo', 'geoPct', 'fam', 'holes', 'near', 'files', 'readFiles', 'shows', 'heat', 'pieces', 'due6', 'nextDue', 'daysLeft', 'combined', 'part', 'made'];
     var lines = [cols.concat(['report']).join(',')].concat(list.map(function (r) {
-      return cols.map(function (k) { var v = k === 'daysLeft' ? (daysLeft(r) == null ? '' : String(daysLeft(r))) : r[k] == null ? '' : String(r[k]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).concat([location.origin + '/map/rank?unit=' + r.key]).join(',');
+      return cols.map(function (k) { var v = k === 'combined' ? (comb(r) == null ? '' : String(comb(r))) : k === 'daysLeft' ? (daysLeft(r) == null ? '' : String(daysLeft(r))) : r[k] == null ? '' : String(r[k]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).concat([location.origin + '/map/rank?unit=' + r.key]).join(',');
     }));
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'ore-brain-every-property.csv'; a.click();
   }

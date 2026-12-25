@@ -97,3 +97,5 @@
 .rks > p, .rks-note { max-width:1180px; }
 #rks-map { height:min(60vh, 620px); }
 .rks-cn { max-width:380px; } .rks-c { max-width:280px; } .rks-ct { max-width:170px; }
+.rks-pc { color:#374151; font-size:12px; padding-left:2px !important; }
+.rks-cb { font-variant-numeric:tabular-nums; }
