@@ -40,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<PropertyBlock> PropertyBlocks => Set<PropertyBlock>();
     public DbSet<SetDataset> SetDatasets => Set<SetDataset>();   // a set's own data: grid lines, surveys... (Data/SetData.cs)
     public DbSet<SetFeature> SetFeatures => Set<SetFeature>();
+    public DbSet<OntarioSurvey> OntarioSurveys => Set<OntarioSurvey>();   // surveys found in filed reports (Data/OntarioSurveys.cs)
 
     protected override void OnModelCreating(ModelBuilder b)
     {

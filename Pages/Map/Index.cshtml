@@ -296,6 +296,7 @@ else
   <script src="~/assets/ob-layers.js" asp-append-version="true"></script>
   <script>window.OB_SETDATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ownData.Select(d => new { d.Id, d.Name, d.Label, d.Kind, d.Colour, d.Count, d.Source }), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));</script>
   <script src="~/assets/ob-setdata.js" asp-append-version="true"></script>
+  <script src="~/assets/ob-surveys.js" asp-append-version="true"></script>
   <script src="~/assets/ob-rail.js" asp-append-version="true"></script>
   <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
   @if (User.IsInRole(OreBrain.Data.Seeder.AdminRole)) { <script src="~/assets/ob-shortlist.js" asp-append-version="true"></script> }@* Admins only: our area short lists *@
@@ -564,7 +565,7 @@ else
           { id: 'drill', label: 'Drill holes', layer: drill, minZoom: 10, zoomNote: 'Zoom in to township scale to see them', key: '<div>' + sw('#ffe600', 1) + 'Drill hole collar</div><small>Collars filed with the province. Click one for its year, company and report.</small>' } ] },
         { menu: 'surveys', rows: [
           { id: 'afri', label: 'Assessment work areas', layer: afri, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
-            key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') + '<small>Where each filed report\'s work was done. Click one for the report.</small>' } ] } ]
+            key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') + '<small>Where each filed report\'s work was done. Click one for the report.</small>' } ].concat(window.obSurveysRows ? obSurveysRows(map, { canvas: canvas, esc: esc, cite: cite }) : []) } ]
         // the set's own data, one group per menu (ob-setdata.js `groups`); targets / land go to the top of those tabs, access / other sit under Surveys until Access has a button
         .concat(!ownGroup ? [] : !ownGroup.groups ? [Object.assign(ownGroup, { menu: 'surveys' })] : ownGroup.groups.map(function (g) {
           var tab = { targets: 'targets', land: 'who' }[g.menu];

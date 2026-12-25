@@ -18,7 +18,7 @@ namespace OreBrain.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1353,6 +1353,83 @@ namespace OreBrain.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("OgsFaults");
+                });
+
+            modelBuilder.Entity("OreBrain.Data.OntarioSurvey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Airborne")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Contractors")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("HasDigitalData")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("HasGridTie")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Instruments")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<double?>("LineKm")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("LineSpacingM")
+                        .HasColumnType("float");
+
+                    b.Property<int>("MapPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReadingPages")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReadingPagesUtm")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Run")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<double?>("StationSpacingM")
+                        .HasColumnType("float");
+
+                    b.Property<string>("TechId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind");
+
+                    b.HasIndex("TechId");
+
+                    b.ToTable("OntarioSurveys");
                 });
 
             modelBuilder.Entity("OreBrain.Data.OreProperty", b =>

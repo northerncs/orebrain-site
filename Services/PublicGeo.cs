@@ -245,8 +245,8 @@ public static class PublicGeo
     }
 
     static string Pt(Geometry g) => $"{{\"type\":\"Point\",\"coordinates\":[{F(g.Coordinate.X)},{F(g.Coordinate.Y)}]}}";
-    static string F(double v) => Math.Round(v, 5).ToString(CultureInfo.InvariantCulture);
-    static string Coords(Geometry g)
+    internal static string F(double v) => Math.Round(v, 5).ToString(CultureInfo.InvariantCulture);
+    internal static string Coords(Geometry g)
     {
         string Line(Coordinate[] cs) => "[" + string.Join(",", cs.Select(c => $"[{F(c.X)},{F(c.Y)}]")) + "]";
         string Poly(Polygon p) => "[" + string.Join(",", new[] { Line(p.Shell.Coordinates) }.Concat(p.Holes.Select(h => Line(h.Coordinates)))) + "]";
@@ -394,7 +394,7 @@ public static class PublicGeo
         var parts = System.Text.RegularExpressions.Regex.Split(name, @"\s*[/,;]\s*").Where(IsCompany).ToList();
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
-    static string? Who(string? name) => Firms(name) ?? (name is null ? null : "an individual (see the province's record)");
+    internal static string? Who(string? name) => Firms(name) ?? (name is null ? null : "an individual (see the province's record)");
 
     static string? S(JsonObject a, string k, int max)
     {

@@ -41,3 +41,14 @@ rule a report, reason in each note). 89 stay without one: never guess. After `up
 misread some (0.95 as 1.95). `App_Data/belt-read/goldfields_table.py` reads them exactly. Check for a text layer before a second pass. (2) `upright.py` can turn a good page wrong (20000008726-5 p. 168, the best hole in the
 file); `upright4.py` put it back. (3) For small print, give Sonnet enlarged quarter-page tiles (`App_Data/belt-read/build3.py`). (4) `load_reads.py` now stores gold units in the spellings the site knows when the unit
 says per ton / tonne. (5) Marked low so they don't rank: 32D04SE2019 p. 23 (2448 "ppm" is ppb) and hand-sorted 1937 ore (10 and 17 oz from 1-ton lots).
+
+## Ontario surveys layer, step 1 (2026-12-24/25, free, no AI)
+Graham: "If the information is in the assessment credits its public so put in the ontario laywers. Allow clients to add thier own data. Start with step 1."
+- First the Kirkland Lake belt PDFs (`App_Data/reports-belt`, 4,352 files) were added to `text.db` (`index_text.py`): now 61,598 reports, 3.9 M pages. An index `ix_pageinfo_file_page` was added to text.db (page look-ups by file + page were full scans).
+- `find_surveys.py <text.db> <out.jsonl> [--workers 8] [--only id,id]`: regex pass over every page (~20 min, 8-10 workers). One row per report and survey kind; kinds from the province's work-type codes (`CODES`) plus words in the text (`K`).
+  Each row: instruments, contractors, line / station spacing (m, printed text kept; feet converted), line-km, line direction, grid tie (quote centred on a UTM point near baseline / tie line / 0+00 / picket words), reading-table pages (15+ station tokens or UTM pairs and 60+ numbers), map pages, digital data mentioned, evidence pages; every value with file + page.
+  Found only in the text (province doesn't list it) = kept only with signs of the work (spacing, line-km, reading pages, map pages + instrument, or 25+ mentions): history sections naming older surveys otherwise flood in (first try: 5,316 text-only EM rows, mostly mentions).
+- `load_surveys.py <jsonl> --run surveys1` → table OntarioSurveys (replaces that run). Never loads a report on `App_Data/held-reports.txt`; refuses without the file.
+- **Check on Eby-Otto (28 filed survey reports):** 27 found (the 28th, 20000005962, is a held report, not on disk) with the right kinds: 1995 MaxMin (50 m lines, 25 m stations, 17.3 line-km) + Envi-Mag, 2022 drone mag (25 m lines, 684 line-km), 2022 IP (IPR-12, 150 m lines), 2015 IP (Elrec Pro) + GSM-19 mag.
+  Still wrong sometimes: newer reports that describe the old MaxMin survey with its line-km get an extra text-only EM row; spacing found on a page is given to every kind named on that page.
+- Results: see the end of this section after each run.
