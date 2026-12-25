@@ -19,6 +19,7 @@ AppDomain.CurrentDomain.UnhandledException += (_, e) =>
 };
 
 var builder = WebApplication.CreateBuilder(args);
+OreBrain.Services.FileLogProvider.Add(builder);   // warnings + errors to App_Data/logs/orebrain-yyyyMMdd.log, 30 days (going-live plan, 2026-12-25)
 var cfg = builder.Configuration;
 // DEV OWNER / DEV AUTO LOGIN (development runs from the source folder only) – see Services/DevOwner.cs
 var devOwner = OreBrain.Services.DevOwner.Configure(builder);
