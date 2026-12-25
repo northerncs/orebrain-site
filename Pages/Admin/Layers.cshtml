@@ -26,13 +26,31 @@
   <form method="post" asp-page-handler="Load" style="margin-top:1rem"><input type="hidden" name="key" value="all"><button class="btn" type="submit">Load all</button></form>
 
   <h2 style="margin-top:2rem">"Where to look" heat map <span class="tag red">first draft</span></h2>
-  <p class="muted">@Prospect.AreaName only, 250 m cells, scored from the public layers above against the known gold mines and deposits
-    (weights of evidence). Build it again after reloading a layer.</p>
+  <p class="muted">250 m cells over a chosen area, scored from the public layers above against the known gold mines and deposits
+    (weights of evidence). Build it again after reloading a layer. After a run goes on the map, build the holder map, the targets list and the deal list again.</p>
   @if (Model.Run is { } r)
   {
-    <p>Current: run @r.Id, built @r.CreatedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"), @r.Cols × @r.Rows cells, learned from @r.Deposits deposits.<br><small class="muted">@r.Check</small></p>
+    <p>On the map: run @r.Id, @r.Area, built @r.CreatedUtc.ToString("yyyy-MM-dd HH:mm 'UTC'"), @r.Cols × @r.Rows cells, learned from @r.Deposits deposits.<br><small class="muted">@r.Check</small>@if (r.CampCheck is { } cc) {<br><small class="muted">@cc</small>}</p>
   }
-  <form method="post" asp-page-handler="Heat"><button class="btn" type="submit">Build the heat map</button></form>
+  @if (Prospect.Busy) { <p><b>Building:</b> @Prospect.Status</p> }
+  else if (Prospect.LastResult is { } lr) { <p><small>Last build: @lr</small></p> }
+  <form method="post" asp-page-handler="Heat">
+    <select name="area">@foreach (var a in Prospect.Areas) { <option value="@a.Key">@a.Name</option> }</select>
+    <label style="margin-left:.6rem"><input type="checkbox" name="current" value="true"> Put it on the map when done</label>
+    <button class="btn" type="submit" @(Prospect.Busy ? "disabled" : "")>Build the heat map</button>
+  </form>
+  @if (Model.Runs.Count > 0)
+  {
+    <table class="table" style="margin-top:.8rem"><tr><th>Run</th><th>Area</th><th>Built (UTC)</th><th>Cells</th><th>Deposits</th><th></th></tr>
+    @foreach (var x in Model.Runs)
+    {
+      <tr><td>@x.Id</td><td>@x.Area</td><td>@x.CreatedUtc.ToString("yyyy-MM-dd HH:mm")</td><td>@((x.Cols * x.Rows).ToString("N0"))</td><td>@x.Deposits</td>
+        <td>@if (x.Current) { <b>on the map</b> } else { <a href="/map?heatrun=@x.Id">Preview</a>
+          <form method="post" asp-page-handler="HeatCurrent" style="display:inline" onsubmit="return confirm('Put run @x.Id on the map? Everyone signed in will see it.')"><input type="hidden" name="id" value="@x.Id"><button class="btn" type="submit">Make current</button></form> }</td></tr>
+      @if (!x.Current && x.CampCheck is { } c2) { <tr><td></td><td colspan="5"><small class="muted">@x.Check<br>@c2</small></td></tr> }
+    }
+    </table>
+  }
 
   <h2 style="margin-top:2rem">Who holds what</h2>
   <p class="muted">Every mining claim, lease, patent and licence in Ontario from the province's claims service (MLAS), joined into one block per holder for the map.

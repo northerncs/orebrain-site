@@ -1625,6 +1625,10 @@ namespace OreBrain.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("Cls")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<int>("Col")
                         .HasColumnType("int");
 
@@ -1672,12 +1676,19 @@ namespace OreBrain.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<string>("CampCheck")
+                        .HasMaxLength(3000)
+                        .HasColumnType("nvarchar(3000)");
+
                     b.Property<double>("CellM")
                         .HasColumnType("float");
 
                     b.Property<string>("Check")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Classes")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("Cols")
                         .HasColumnType("int");

@@ -8,7 +8,7 @@ namespace OreBrain.Pages.Admin;
 
 /// <summary>Admin › Public map layers (2026-12-18): the free Ontario Geological Survey layers under every set's map - where each came
 /// from, when it was loaded, how many rows - and a button to load it again from the province's service.</summary>
-public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
+public class LayersModel(AppDbContext db, IWebHostEnvironment web, IServiceScopeFactory scopes) : PageModel
 {
     [TempData] public string? Flash { get; set; }
     public List<GeoSource> Sources { get; private set; } = [];
@@ -17,16 +17,28 @@ public class LayersModel(AppDbContext db, IWebHostEnvironment web) : PageModel
     {
         Sources = await db.GeoSources.AsNoTracking().ToListAsync();
         Run = await db.ProspectRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        Runs = await db.ProspectRuns.AsNoTracking().OrderByDescending(r => r.Id).Take(6).ToListAsync();
         Target = await Targets.CurrentAsync(web);
         Deal = await db.DealRuns.AsNoTracking().Where(r => r.Current).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
     }
 
     public ProspectRun? Run { get; private set; }
 
-    public async Task<IActionResult> OnPostHeatAsync(CancellationToken ct)
+    public List<ProspectRun> Runs { get; private set; } = [];
+
+    /// <summary>Starts a build in the background (the Abitibi takes several minutes); the page shows its progress. 2026-12-25: area choice and
+    /// "put it on the map" tick; unticked = build only, preview on /map?heatrun=id, then "Make current".</summary>
+    public IActionResult OnPostHeat(string area, bool current)
     {
-        try { Flash = await Prospect.BuildAsync(db, ct); }
-        catch (Exception ex) { Flash = "Heat map not built: " + ex.Message; }
+        Flash = Prospect.Start(scopes, area ?? "kl", current) ? "Heat map build started in the background. Reload this page to see how far it has got."
+            : "A heat map build is already running.";
+        return RedirectToPage();
+    }
+
+    public async Task<IActionResult> OnPostHeatCurrentAsync(int id)
+    {
+        try { await Prospect.MakeCurrentAsync(db, id); Flash = $"Heat map run {id} is now on the map. Build the holder map, the targets list and the deal list again next."; }
+        catch (Exception ex) { Flash = "Not changed: " + ex.Message; }
         return RedirectToPage();
     }
 

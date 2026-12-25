@@ -43,7 +43,7 @@
     draw();
     get('/api/geo/mdi/' + encodeURIComponent(id)).then(function (x) { d = x; draw(); }).catch(function () { if (my === turn) set('<div class="ob-pop">This record didn\'t load. Click the dot again to try again.</div>'); });
     get('/api/geo/prospect/at?lat=' + lat.toFixed(5) + '&lon=' + lon.toFixed(5) + '&view=all').then(function (c) {
-      if (!c) return; var top = Math.max(0.1, 100 - c.pct); rank = 'This spot is in the top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the Kirkland Lake–Larder Lake belt.'; draw();
+      if (!c) return; var top = Math.max(0.1, 100 - c.pct); rank = 'This spot is in the top ' + (top < 1 ? top.toFixed(1) : Math.round(top)) + '% of the ' + (c.area || 'Kirkland Lake–Larder Lake belt') + '.'; draw();
     }).catch(function () { });
     get('/api/geo/holders/at?lat=' + lat.toFixed(6) + '&lon=' + lon.toFixed(6)).then(function (g) {
       var seen = {}, rows = [];

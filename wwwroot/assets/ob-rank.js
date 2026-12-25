@@ -587,7 +587,7 @@
         '<p class="rk-note">Darker = better: <span class="rk-sw" style="background:#1c0010"></span>top 0.1% <span class="rk-sw" style="background:#800026"></span>1% <span class="rk-sw" style="background:#d21e1e"></span>5% <span class="rk-sw" style="background:#f56e1e"></span>10% <span class="rk-sw" style="background:#faaf32"></span>20% <span class="rk-sw" style="background:#ffeb78"></span>40%. Gold outline: the ground. Click a square for its rank and the reasons behind it.</p>';
       h += '<details class="rk-about"><summary>ⓘ How we tested this</summary><p class="rk-note">First draft over ' + esc(d.heat.area) + ' only, trained on ' + d.heat.deposits + ' known gold mines and deposits. ' + esc(d.heat.check || '') + '</p></details>';
     } else if (d.heat) h += sec('rk-s-heat', '"Where to look" heat map', 'No square of the heat map falls on this ground.') + '<p class="rk-note">The heat map (' + esc(d.heat.area) + ') reaches near here but no square falls on this ground.</p>';
-    else h += sec('rk-s-heat', '"Where to look" heat map', 'Not built for this part of Ontario yet.') + '<p class="rk-note">Today it covers the Kirkland Lake–Larder Lake belt only.</p>';
+    else h += sec('rk-s-heat', '"Where to look" heat map', 'Not built for this part of Ontario yet.') + '<p class="rk-note">So far it covers only part of Ontario (the Kirkland Lake area and, once switched on, the Ontario part of the Abitibi belt).</p>';
     h += '</section>';
 
     // ---------- drilling: two tiles ----------

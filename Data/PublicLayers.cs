@@ -200,6 +200,11 @@ public class ProspectRun
     [MaxLength(4000)] public string? Weights { get; set; }   // JSON: evidence class -> weight
     [MaxLength(2000)] public string? Check { get; set; }     // held-out result, plain words
     public bool Current { get; set; }
+    /// <summary>Since 2026-12-25 (Abitibi run): per evidence piece, its classes in index order with their weights, JSON [{f, c:[label...], w:[weight...]}].
+    /// A cell's <see cref="ProspectCell.Cls"/> indexes into it, so the reasons need not be stored per cell. Null on older runs (they keep Why).</summary>
+    public string? Classes { get; set; }
+    /// <summary>Whole-camp check (2026-12-25): each camp hidden in turn, weights learned outside it, where its mines rank. Plain words.</summary>
+    [MaxLength(3000)] public string? CampCheck { get; set; }
 }
 
 /// <summary>One 250 m cell of a heat-map run: its score, its rank in the area, and why (the evidence that added or took away points).</summary>
@@ -213,5 +218,6 @@ public class ProspectCell
     public double Lon { get; set; }
     public double Score { get; set; }        // sum of weights (log-odds)
     public double Pct { get; set; }          // 0-100: share of the area that scores lower
-    [MaxLength(1500)] public string Why { get; set; } = "";   // JSON [{f,c,w}]
+    [MaxLength(1500)] public string Why { get; set; } = "";   // JSON [{f,c,w}]; "" on runs with Classes (read with Prospect.WhyOf)
+    [MaxLength(40)] public string? Cls { get; set; }          // since 2026-12-25: class index per evidence piece, "3,0,1,2,0,1" (see ProspectRun.Classes)
 }

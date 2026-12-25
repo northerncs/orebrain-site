@@ -93,7 +93,7 @@ public static class Targets
 
             // the purple squares, each with its holder, water share and things to check
             var (_, pct, drill) = await Prospect.GeoRanksAsync(db, heat);
-            var why = await db.ProspectCells.AsNoTracking().Where(c => c.RunId == heat.Id).Select(c => new { c.Col, c.Row, c.Lat, c.Lon, c.Why }).ToListAsync(ct);
+            var why = await db.ProspectCells.AsNoTracking().Where(c => c.RunId == heat.Id).Select(c => new { c.Col, c.Row, c.Lat, c.Lon, c.Why, c.Cls }).ToListAsync(ct);
             double hLon = (why.Max(c => c.Lon) - why.Min(c => c.Lon)) / (heat.Cols - 1) / 2, hLat = (why.Max(c => c.Lat) - why.Min(c => c.Lat)) / (heat.Rows - 1) / 2;
             var cells = new Dictionary<(int C, int R), (Cell Cell, List<string> Flags, Dictionary<string, string> Geo, string? Lake)>();
             int purple = 0, outside = 0;
@@ -118,7 +118,7 @@ public static class Targets
                 foreach (var dx in new[] { -2 / 3.0, 0, 2 / 3.0 })
                     foreach (var dy in new[] { -2 / 3.0, 0, 2 / 3.0 })
                         if (water.At(Gf.CreatePoint(new Coordinate(c.Lon + dx * hLon, c.Lat + dy * hLat))) is [var w, ..]) { wet++; lake ??= w.Length > 0 ? w : null; }
-                var geo = JsonNode.Parse(c.Why)!.AsArray().Where(w => (string?)w!["f"] is "Rock" or "Fault" or "Contact").ToDictionary(w => (string)w!["f"]!, w => (string)w!["c"]!);
+                var geo = Prospect.WhyOf(heat, c.Why, c.Cls).Where(w => w.f is "Rock" or "Fault" or "Contact").ToDictionary(w => w.f, w => w.c);
                 cells[(c.Col, c.Row)] = (new Cell { Lat = c.Lat, Lon = c.Lon, Pct = pct[i], Kind = kind, Who = name, Water = Math.Round(wet / 9.0, 2) }, flags, geo, lake);
             }
 

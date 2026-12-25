@@ -326,8 +326,11 @@ public static partial class RankProperty
         {
             var half = run.CellM / 2000.0;   // a cell counts when its centre is on the ground, or within half a cell of it for small ground
             var gb = Grow(box, half);
-            var cells = (await db.ProspectCells.AsNoTracking().Where(c => c.RunId == run.Id && c.Lat >= gb.MinY && c.Lat <= gb.MaxY && c.Lon >= gb.MinX && c.Lon <= gb.MaxX)
-                .Select(c => new { c.Lat, c.Lon, c.Pct, c.Why }).ToListAsync(ct)).Where(c => Km(ground, c.Lat, c.Lon) <= (ha < 50 ? half : 0)).ToList();
+            // by column and row, so the (RunId, Col, Row) index finds them: the Abitibi run has ~580,000 cells (2026-12-25)
+            double cw = (run.East - run.West) / run.Cols, rh = (run.North - run.South) / run.Rows;
+            int c0 = (int)Math.Floor((gb.MinX - run.West) / cw), c1 = (int)Math.Floor((gb.MaxX - run.West) / cw), r0 = (int)Math.Floor((run.North - gb.MaxY) / rh), r1 = (int)Math.Floor((run.North - gb.MinY) / rh);
+            var cells = (await db.ProspectCells.AsNoTracking().Where(c => c.RunId == run.Id && c.Col >= c0 && c.Col <= c1 && c.Row >= r0 && c.Row <= r1)
+                .Select(c => new { c.Lat, c.Lon, c.Pct, c.Why, c.Cls }).ToListAsync(ct)).Where(c => Km(ground, c.Lat, c.Lon) <= (ha < 50 ? half : 0)).ToList();
             if (cells.Count > 0)
             {
                 var best = cells.MaxBy(c => c.Pct)!;
@@ -335,7 +338,7 @@ public static partial class RankProperty
                 {
                     area = run.Area, cellM = run.CellM, cells = cells.Count, best = Math.Round(best.Pct, 1), mean = Math.Round(cells.Average(c => c.Pct), 1),
                     top10 = Math.Round(100.0 * cells.Count(c => c.Pct >= 90) / cells.Count), top1 = cells.Count(c => c.Pct >= 99),
-                    why = JsonDocument.Parse(best.Why).RootElement, deposits = run.Deposits, check = run.Check, built = run.CreatedUtc,
+                    why = Prospect.WhyOf(run, best.Why, best.Cls), deposits = run.Deposits, check = run.Check, built = run.CreatedUtc,
                     // each square's centre and rank, for the report map and the small picture (colours as Prospect.Colour, in ob-rank.js)
                     squares = cells.Select(c => new[] { Math.Round(c.Lat, 5), Math.Round(c.Lon, 5), Math.Round(c.Pct, 1) }),
                 };

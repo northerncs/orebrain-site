@@ -87,8 +87,8 @@ public static class Deals
             if (tenure.Count == 0 || grid.Count == 0 || clientsOf.Count == 0) throw new InvalidOperationException("MLAS answered with no claims or no grid; the old list was kept.");
 
             // ---- the heat map, with a second rank from geology alone (rock + fault + contact) ----
-            var cells = await db.ProspectCells.AsNoTracking().Where(c => c.RunId == heat.Id).Select(c => new { c.Col, c.Row, c.Lat, c.Lon, c.Pct, c.Why }).ToListAsync(ct);
-            var geo = cells.Select(c => JsonNode.Parse(c.Why)!.AsArray().Where(w => (string?)w!["f"] is "Rock" or "Fault" or "Contact").Sum(w => (double)w!["w"]!)).ToArray();
+            var cells = await db.ProspectCells.AsNoTracking().Where(c => c.RunId == heat.Id).Select(c => new { c.Col, c.Row, c.Lat, c.Lon, c.Pct, c.Why, c.Cls }).ToListAsync(ct);
+            var geo = cells.Select(c => Prospect.WhyOf(heat, c.Why, c.Cls).Where(w => w.f is "Rock" or "Fault" or "Contact").Sum(w => w.w)).ToArray();
             var sorted = geo.Order().ToArray();
             double GeoPct(double v) { int lo = 0, hi = sorted.Length; while (lo < hi) { int m = (lo + hi) / 2; if (sorted[m] < v - 1e-9) lo = m + 1; else hi = m; } return 100.0 * lo / sorted.Length; }
 

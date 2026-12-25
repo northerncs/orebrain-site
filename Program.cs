@@ -130,6 +130,13 @@ OreBrain.Services.MailSettings.Init(app.Services);   // the mail password: a dat
 
 Directory.CreateDirectory(Path.Combine(app.Environment.ContentRootPath, "App_Data"));
 await Seeder.RunAsync(app.Services, app.Environment, cfg);
+// one-off heat-map build from the command line, no web server (2026-12-25): dotnet OreBrain.dll --heatmap abitibi [--current]
+if (Array.IndexOf(args, "--heatmap") is var hm and >= 0 && hm + 1 < args.Length)
+{
+    using var hs = app.Services.CreateScope();
+    Console.WriteLine(await OreBrain.Services.Prospect.BuildAsync(hs.ServiceProvider.GetRequiredService<OreBrain.Data.AppDbContext>(), args[hm + 1], args.Contains("--current"), m => Console.WriteLine(DateTime.Now.ToString("HH:mm:ss ") + m)));
+    return 0;
+}
 await OreBrain.Services.CmsConnect.EnsureTablesAsync(app.Services);   // bridge_passes / bridge_allowed, only when connected to the CMS
 await OreBrain.Services.PersonNames.ScrubAsync(app.Services, app.Logger);   // showings named after a person lose the name (rule: never show people)
 
