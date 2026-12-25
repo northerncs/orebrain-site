@@ -14,6 +14,7 @@ namespace OreBrain.Services;
 ///   GET /api/3d/scene?p=name       the box, outlines of the set's ground in it, and the drill holes
 ///   GET /api/3d/ground?p=name      heights: uint16 decimetres, rows from the north, 0 = none; one more uint16 at the end = % LiDAR
 ///   GET /api/3d/photo/{n}?p=name   aerial photo n (PhotoServices), 404 where that service has no picture
+///   GET /api/3d/ready?box=w,s,e,n  { ground }: is that box's ground in the cache yet (no Ontario call)
 /// Ground: Ontario LiDAR DTM where flown, gaps from the Provincial DEM (30 m). © King's Printer for Ontario (Ontario GeoHub / LIO).
 /// The box comes from the property, or from a drawn box (?box=, checked and capped at 10 km a side by ParseBox), never a free size, and each answer is kept in App_Data/terrain-cache (not in git), so
 /// Ontario is asked once per property. A changed outline gives a new box and a new fetch.
@@ -151,6 +152,15 @@ public static class Terrain
                 app.Logger.LogWarning(ex, "3D ground for {Property} did not load from Ontario", f.Name);
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
+        }).RequireAuthorization("DataRoom");
+
+        // has this box's ground been fetched from Ontario yet? For the 3D drag corners' "first time: 1-3 min" note (2026-12-25, Graham). Files only, no Ontario call.
+        app.MapGet("/api/3d/ready", (string? box) =>
+        {
+            if (ParseBox(box) is not { } b) return Results.NotFound();
+            var a = AreaOf(Wgs84.CreatePolygon([new(b[0], b[1]), new(b[2], b[1]), new(b[2], b[3]), new(b[0], b[3]), new(b[0], b[1])]));
+            var f = Path.Combine(cacheDir, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"g2|{a.Key}")))[..24] + ".u16");   // as Cached()
+            return Results.Json(new { ground = File.Exists(f) });
         }).RequireAuthorization("DataRoom");
 
         app.MapGet("/api/3d/photo/{i:int}", async (int i, string? p, string? box, HttpContext h, AppDbContext db) =>

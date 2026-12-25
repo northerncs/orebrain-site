@@ -13,7 +13,8 @@
     // or a box drawn on /map, or a best target's block: ?box=west,south,east,north (checked, at most 10 km a side) &t=its title
     // or one property's pack (2026-12-23, property packs stage 2): ?prop=<slug> from Admin › Properties; its box, its name, and ob-pack.js
     var packProp = Request.Query["prop"].ToString() is { Length: > 0 } ps ? await OreBrain.Services.PropertyPacks.FindAsync(HttpContext, Db, ps) : null;
-    var box = OreBrain.Services.Terrain.ParseBox(packProp is not null ? await OreBrain.Services.PropertyPacks.Box3dAsync(Db, packProp, Request.Query["at"]) : Request.Query["box"].ToString());
+    var qbox = Request.Query["box"].ToString();   // a pack resized with the 3D drag corners keeps ?prop= and brings its own ?box= (2026-12-25)
+    var box = OreBrain.Services.Terrain.ParseBox(packProp is not null && qbox.Length == 0 ? await OreBrain.Services.PropertyPacks.Box3dAsync(Db, packProp, Request.Query["at"]) : qbox);
     var boxText = box is null ? null : string.Join(",", box.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     var title = packProp?.Name ?? Request.Query["t"].ToString().Trim();
     var name = box is not null ? (title.Length is > 0 and <= 80 ? title : "Selected area") : names.Contains(want) ? want : names.FirstOrDefault();

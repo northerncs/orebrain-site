@@ -551,7 +551,9 @@
       [[rc[0], rc[1]], [rc[2], rc[1]], [rc[2], rc[3]], [rc[0], rc[3]]].forEach(function (q, j) { p.setXYZ(j, q[0], y, q[1]); }); p.needsUpdate = true; cLine.visible = true;
       corners.forEach(function (sp) { sp.visible = sp === cDrag.sp; }); cFrame.visible = false; cornerHot(cDrag.sp); cDrag.sp.position.set(cDrag.s[0] > 0 ? rc[2] : cDrag.s[0] < 0 ? rc[0] : (rc[0] + rc[2]) / 2, y, cDrag.s[1] > 0 ? rc[3] : cDrag.s[1] < 0 ? rc[1] : (rc[1] + rc[3]) / 2);
       var km = function (m) { return (m / 1000).toFixed(m < 10000 ? 1 : 0); }, wd = rc[2] - rc[0], dp = rc[3] - rc[1];
-      tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? 'the largest it can be · ' : '') + 'let go to open this area</small>';
+      tip.innerHTML = '<b>' + km(wd) + ' × ' + km(dp) + ' km</b><br><small>' + (wd >= CMAX || dp >= CMAX ? 'the largest it can be · ' : '') + 'let go to open this area</small>' +
+        (function (r) { return r === false ? '<br><small style="color:#a15c00">new ground: about 1-3 min the first time</small>' : r ? '<br><small>ground ready: opens in seconds</small>' : ''; })(cornerReady(rc));
+      cDrag.lastE = { clientX: e.clientX, clientY: e.clientY };
       tip.hidden = false; var b = canvas.getBoundingClientRect(); tip.style.left = Math.min(b.width - tip.offsetWidth - 6, e.clientX - b.left + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - b.top - 44) + 'px';
       draw();
     }
@@ -611,11 +613,25 @@
       cLine.visible = false; cFrame.visible = true; cornerHot(null); corners.forEach(function (sp) { sp.visible = true; }); draw();
     }
     function areaKey(search) { var q = new URLSearchParams(search); return q.get('box') ? 'box=' + q.get('box') : q.get('prop') ? 'prop=' + q.get('prop') : 'p=' + (q.get('p') || NAME); }
-    function cornerGo(rc) {
+    function cornerBox(rc) {   // the ?box= for a block rc (scene metres)
       var M = Math.max(rc[2] - rc[0], rc[3] - rc[1]), m = M >= 7250 ? M / 1.16 : M - 1000, pd = Math.max(500, m * .08);   // undo AreaOf's pad
       var xc = (rc[0] + rc[2]) / 2, zc = (rc[1] + rc[3]) / 2, f = function (v) { return v.toFixed(4); };
       var bx = [lonlat(rc[0] + pd, zc)[0], lonlat(xc, rc[3] - pd)[1], lonlat(rc[2] - pd, zc)[0], lonlat(xc, rc[1] + pd)[1]];   // edge middles (x east, z south): no growth from the grid's turn
-      var box = bx.map(f).join(','), ac = new AbortController(), o = { credentials: 'same-origin', signal: ac.signal };
+      return bx.map(f).join(',');
+    }
+    // while dragging: is the new block's ground already on our server? (/api/3d/ready, asked once the pointer rests 300 ms; files only)
+    var cReady = {}, cReadyT = 0;
+    function cornerReady(rc) {
+      var box = cornerBox(rc); if (box in cReady) return cReady[box];
+      clearTimeout(cReadyT); cReadyT = setTimeout(function () {
+        fetch('/api/3d/ready?box=' + box, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (!d) return; cReady[box] = d.ground; if (cDrag && cornerBox(cDrag.rect) === box && cDrag.lastE) cornerShow(cDrag.rect, cDrag.lastE);
+        }).catch(function () { });
+      }, 300);
+      return null;
+    }
+    function cornerGo(rc) {
+      var box = cornerBox(rc), ac = new AbortController(), o = { credentials: 'same-origin', signal: ac.signal };
       if (cLoad) cLoad.abort();   // a load still running from an earlier drag must not keep writing on the card
       corners.forEach(function (sp) { sp.visible = false; }); draw(); cLoad = ac;
       // Step 1 moves at a steady pace: straight to 50% at the time the last first-load took here (60 s if none yet), then on slowly toward 60%.
@@ -658,7 +674,7 @@
       });
     }
     function cornerUrl(N, buf, box) {   // the new page's address: this view moved into the new area's own scene metres
-      var q = new URLSearchParams(location.search), n = new URLSearchParams(); n.set('box', box); if (NAME) n.set('t', NAME);
+      var q = new URLSearchParams(location.search), n = new URLSearchParams(); if (q.get('prop')) n.set('prop', q.get('prop')); n.set('box', box); if (NAME) n.set('t', NAME);   // a pack keeps its gold and panel
       ['look', 'vex', 'heat', 'hv', 'd'].forEach(function (k) { if (q.get(k)) n.set(k, q.get(k)); });
       if (N.zone === S.zone) {
         var W1 = (N.cols - 1) * N.cell, D1 = (N.rows - 1) * N.cell, nb = 0, s = state(), tg = controls.target;
