@@ -1,10 +1,11 @@
 """Downloads public assessment reports in list order until <target> reports are on disk (Graham OK'd the first 5,000 on 2026-12-19). Safe to stop and re-run.
-   python fetch_ontario.py <list.csv> <pdf folder> <manifest.csv> <target> [--max-gb 40]
-One request at a time with a pause. Stops by itself after 10 failures in a row, at --max-gb for the folder, or when the drive has under 150 GB free.
+   python fetch_ontario.py <list.csv> <pdf folder> <manifest.csv> <target> [--max-gb 40] [--min-free-gb 150]
+One request at a time with a pause. Stops by itself after 10 failures in a row, at --max-gb for the folder, or when the drive has under --min-free-gb free (default 150).
 Extra PDFs of one report are saved as <id>-2.pdf, -3 ... Same source and file names as fetch_belt.py."""
 import collections, csv, html, os, re, shutil, subprocess, sys, time, urllib.parse
 lst, out, man, target = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 maxgb = float(sys.argv[sys.argv.index('--max-gb') + 1]) if '--max-gb' in sys.argv else 40
+minfree = float(sys.argv[sys.argv.index('--min-free-gb') + 1]) if '--min-free-gb' in sys.argv else 150  # Graham 2026-12-23: "go to within 50GB of free space"
 os.makedirs(out, exist_ok=True)
 REC = 'https://www.geologyontario.mndm.gov.on.ca/mndmfiles/afri/data/records/'
 DOC = 'https://prd-0420-geoontario-0000-blob-cge0eud7azhvfsf7.z01.azurefd.net/lrc-geology-documents/assessment/'
@@ -34,19 +35,19 @@ for tid in [r['tech_id'] for r in csv.DictReader(open(lst, encoding='utf-8'))]:
     if len(have) >= target: break
     if settled(tid): continue
     if size > maxgb * 1e9: sys.exit(f'STOPPED: folder reached {maxgb} GB with {len(have)} reports')
-    if shutil.disk_usage(out).free < 150e9: sys.exit('STOPPED: drive under 150 GB free')
+    if shutil.disk_usage(out).free < minfree * 1e9: sys.exit(f'STOPPED: drive under {minfree:g} GB free')
     def log(f, res, kb='', pg='', src=''):
         w.writerow([tid, f, res, kb, pg, round(os.path.getsize(f'{out}/{f}') / 1e6, 2) if f else '', src]); mf.flush()
     code, h = curl(REC + tid + '.html'); time.sleep(.6)
-    if code == 22: log('', 'no record page'); continue
-    if code: log('', 'record error'); fail(); continue
+    if code and code != 22: log('', 'record error'); fail(); continue
     got = []; seen = set()
-    for row in re.split(r'<div class="rTableRow">|<tr', h.decode('utf-8', 'replace')):
+    for row in ([] if code else re.split(r'<div class="rTableRow">|<tr', h.decode('utf-8', 'replace'))):
         m = re.search(r'/mndmfiles/afri/data/imaging/([^"]+?)\.pdf"', row, re.I)
         if not m or m[1] in seen: continue
         seen.add(m[1]); c = [clean(x).replace(',', '') for x in re.findall(r'<(?:div class="rTableCell"|td)[^>]*>(.*?)</(?:div|td)>', row, re.S)]
         num = [x for x in c if x.isdigit()][-2:]; got.append((html.unescape(m[1]), num[0] if len(num) == 2 else '', num[1] if len(num) == 2 else ''))
-    if not got: log('', 'no pdf link'); continue
+    if not got and '--new-address' not in sys.argv: log('', 'no record page' if code else 'no pdf link'); continue
+    if not got: got = [(f'{tid}/{tid}_01', '', '')]   # recent filings: no old record page, file is <id>/<id>_01.pdf (as fetch_list.py, 2026-12-22)
     broke = False
     for i, (rel, kb, pg) in enumerate(got, 1):
         f = tid + (f'-{i}' if i > 1 else '') + '.pdf'; p = f'{out}/{f}'

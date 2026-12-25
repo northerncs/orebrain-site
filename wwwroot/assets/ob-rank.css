@@ -17,7 +17,7 @@
 .rk-grade i { display:block; font-style:normal; font-size:11px; text-transform:uppercase; letter-spacing:.04em; opacity:.9; margin-bottom:4px; }
 .rk-geo { background-image:repeating-linear-gradient(135deg, rgba(255,255,255,.10) 0 6px, transparent 6px 12px); }   /* striped: a reading of the ground, not a find */
 .rk-grade b { display:block; font-size:56px; line-height:1; } .rk-grade span { font-size:13px; }
-.rk-gA { background:#1b7a3a; } .rk-gB { background:#4f8f2a; } .rk-gC { background:#b58a00; } .rk-gD { background:#c2621b; } .rk-gE { background:#9a3a2a; } .rk-gN { background:#7b8794; }
+.rk-gA { background:#9a3a2a; } .rk-gB { background:#c2621b; } .rk-gC { background:#b58a00; } .rk-gD { background:#4f8f2a; } .rk-gE { background:#1b7a3a; } .rk-gN { background:#7b8794; }
 .rk-sum { flex:1; min-width:260px; font-size:15px; } .rk-sum p { margin:0 0 6px; }
 .rk-pm { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:8px 0; font-size:14px; }
 .rk-pm ul { margin:4px 0 0; padding-left:18px; } .rk-pm h4 { margin:0; font-size:14px; }

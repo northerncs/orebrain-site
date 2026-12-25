@@ -15,7 +15,7 @@ done = {m['report'] for m in json.load(open(sys.argv[sys.argv.index('--skip') + 
 con = sqlite3.connect(f'file:{db}?mode=ro', uri=True); voc = vocab(con); man = []; skipped = []; texts = {}
 PAGES = 'select i.file,i.page,body from pages join pageinfo i on i.id=pages.rowid join files f on f.file=i.file where f.tech_id=? order by length(i.file),i.file,i.page'
 W = re.compile(r'\b(summary|conclusions?|recommend\w*|results?|best|assay\w*|anomal\w*|no further|discussion|introduction)\b', re.I)
-H = re.compile(r'^\W*(?:\d+[.\d]*)?\W*(summary|abstract|conclusions?|recommendations?)\b', re.I | re.M)
+H = re.compile(r'^\W{0,12}(?:\d[\d.]{0,8})?\W{0,6}(summary|abstract|conclusions?|recommendations?)\b', re.I | re.M)  # bounded: \W*..\W* hung on long dotted lines
 def upright_png(job):
     f, p, png = job; d = pymupdf.open(f'{pdfs}/{f}'); g = d[p - 1]
     with tempfile.TemporaryDirectory() as tmp:

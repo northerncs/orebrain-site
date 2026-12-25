@@ -19,6 +19,8 @@
     var title = packProp?.Name ?? Request.Query["t"].ToString().Trim();
     var name = box is not null ? (title.Length is > 0 and <= 80 ? title : "Selected area") : names.Contains(want) ? want : names.FirstOrDefault();
     var ownData = set is null ? [] : await OreBrain.Services.SetData.VisibleAsync(HttpContext, Db, set.Id);   // the set's own grid lines etc. (ob-setdata.js)
+    // a drawn or pack box: only the layers whose own box touches it (Graham 2026-12-25: "Only show surveys in this rectangle"); a layer with no box (all 0) stays
+    if (box is not null) ownData = ownData.Where(d => (d.W == 0 && d.S == 0 && d.E == 0 && d.N == 0) || (d.W <= box[2] && d.E >= box[0] && d.S <= box[3] && d.N >= box[1])).ToList();
 }
 @section Head {
   <link rel="stylesheet" href="~/assets/ob-rail-icons.css" asp-append-version="true">  @* coloured rail icons, KG layout (2026-12-23) *@
@@ -241,6 +243,7 @@ else
   <script>window.OB_SETDATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ownData.Select(d => new { d.Id, d.Name, d.Label, d.Kind, d.Colour, d.Count, d.Source }), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));</script>
   <script src="~/assets/ob-setdata.js" asp-append-version="true"></script><script>obSetData3d();</script> }
   @if (packProp is not null) { <script src="~/assets/ob-pack.js" asp-append-version="true"></script> }
+  @if (!string.IsNullOrEmpty(Request.Query["ol"])) { <script src="~/assets/ob-rank3d.js" asp-append-version="true"></script> }
   <script>
     // the rail (2026-12-23, as /map's ob-rail.js): a button shows its part of the panel; the button that is on, or «, folds the panel away.
     // A card opening brings the panel back (on phones the card is a bottom sheet of its own). Remembered: localStorage ob3-rail = view|shut.

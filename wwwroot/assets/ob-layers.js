@@ -29,6 +29,8 @@ window.obLayers = function (map, o) {
       '.ob-lay-row input[role=switch]:focus-visible,.ob-lay-sub input:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}' +
       '.ob-lay-sub:has(input[type=checkbox]){display:flex !important;align-items:center;gap:8px;padding:5px 0 5px 14px;border-top:1px solid #f2f3f5}.ob-lay-sub input[type=checkbox]{order:2;margin-left:auto;flex-basis:34px;width:34px;height:19px}' +
       '.ob-lay-sub input[type=checkbox]::after{width:15px;height:15px}.ob-lay-sub input[type=checkbox]:checked::after{left:17px}' +
+      '.ob-lay-sub input[type=radio],.ob-lay-base input[type=radio]{appearance:none;-webkit-appearance:none;width:16px;height:16px;margin:0 6px 0 0;border:2px solid #9aa0a6;border-radius:50%;background:#fff;vertical-align:-3px;cursor:pointer;flex:none}' +
+      '.ob-lay-sub input[type=radio]:checked,.ob-lay-base input[type=radio]:checked{border-color:#e3b23c;background:radial-gradient(circle,#e3b23c 0 4px,#fff 4.5px)}' +
       '.ob-lay-key{margin-left:0 !important}.ob-lay-zoom,.ob-lay-off{margin-left:0 !important}';
     document.head.appendChild(css); }
   function groupHtml(g, gi) {

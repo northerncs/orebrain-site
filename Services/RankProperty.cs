@@ -118,6 +118,8 @@ public static partial class RankProperty
             var km = Math.Clamp(r ?? 1, 0.25, MaxKm);
             // the same question within 30 minutes gets the same report (MLAS takes 20-60 s); "made" in the report says when it was built
             // quick=1 (a lat/long only): the same report without the two MLAS questions (who holds it, township), drawn first while the full one is made (2026-12-24)
+            // quick=2 = "lite", for the Rank card on /map only (ob-rank-link.js; 2026-12-25, Graham: "Make it lighter"): quick, and also leaves out what the card never
+            // shows (the read results, the report map's work-area outlines), the heavy SQL steps that queue for memory when this PC is short of it
             var fast = quick is 1 or 2 && ParsePoint(q) is not null; var lite = fast && quick == 2;
             var key = Regex.Replace(q.ToUpperInvariant(), @"\s+", " ") + "|" + (ParsePoint(q) is null ? "" : km.ToString(CultureInfo.InvariantCulture)) + (lite ? "|lite" : fast ? "|quick" : "");
             foreach (var old in Cache.Where(c => c.Value.At < DateTime.UtcNow.AddMinutes(-30)).Select(c => c.Key).ToList()) Cache.TryRemove(old, out _);
@@ -300,7 +302,7 @@ public static partial class RankProperty
         // work-area outlines for the report map (simplified to ~30 m; the 80 newest). Asked apart, by TechId (indexed): putting Shape in the query above
         // made SQL Server time out (2026-12-24)
         var newest80 = files.OrderByDescending(f => f.YearTo ?? f.YearFrom ?? 0).Take(80).ToList();
-        var ids80 = newest80.Take(lite ? 0 : 80).Select(f => f.TechId).ToList();
+        var ids80 = newest80.Take(lite ? 0 : 80).Select(f => f.TechId).ToList();   // lite: the card draws no work areas
         var shapes80 = (await db.AssessmentFiles.AsNoTracking().Where(a => ids80.Contains(a.TechId) && a.Shape != null).Select(a => new { a.TechId, a.Shape }).ToListAsync(ct))
             .GroupBy(a => a.TechId).ToDictionary(g => g.Key, g => g.First().Shape!);
         var areas = newest80.Where(f => shapes80.ContainsKey(f.TechId)).Select(f => new
@@ -316,7 +318,7 @@ public static partial class RankProperty
 
         Lap("files");
         // ---------- what was read from those reports (the property card's rules) ----------
-        var read = lite ? null : await PropertyFacts.ReportsAsync(ground, db, env, log);
+        var read = lite ? null : await PropertyFacts.ReportsAsync(ground, db, env, log);   // lite: the card shows no read results (the full report does)
 
         Lap("read results");
         // ---------- heat map, where the current run reaches ----------

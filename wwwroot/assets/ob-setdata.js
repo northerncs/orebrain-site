@@ -239,7 +239,9 @@
         '#ob3-setdata .sd3-row input{appearance:none;-webkit-appearance:none;flex:0 0 40px;width:40px;height:22px;border-radius:11px;background:#d5d8dd;position:relative;margin:0;cursor:pointer;transition:background .15s}' +
         '#ob3-setdata .sd3-row input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}' +
         '#ob3-setdata .sd3-row input:checked{background:#e3b23c}#ob3-setdata .sd3-row input:checked::after{left:20px}#ob3-setdata .sd3-row input:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}' +
-        '#ob3-setdata .sd3-none{padding:10px 12px;color:#7a7f87;display:none}';
+        '#ob3-setdata .sd3-none{padding:10px 12px;color:#7a7f87;display:none}' +
+        '#ob3-setdata .sd3-box > :not(.sd3-row):not(.sd3-h):not(.sd3-none){padding:0 12px 9px 34px;margin:0;font-size:12.5px;color:#5f6670;line-height:1.4}' +
+        '#ob3-setdata .sd3-box > :not(.sd3-row):not(.sd3-h):not(.sd3-none) select{margin:2px 4px 4px 0;font:inherit;max-width:100%}';
       document.head.appendChild(css); }
     var HEAD = { surveys: 'Surveys', drilling: 'Drilling', minerals: 'Gold and samples', geology: 'Geology', targets: 'Targets', land: 'Land', access: 'Access', other: 'Other', old: 'Historic maps' };
     var ORDER = ['surveys', 'drilling', 'minerals', 'geology', 'targets', 'land', 'access', 'old', 'other'];
@@ -284,8 +286,8 @@
           groups[id] = new THREE.Group(); ob3.world.add(groups[id]);
           get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); watchTidy(ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
             if (el && fc.kind === 'picture' && fc.features[0] && !host.querySelector('[data-sdk="' + id + '"]')) {   // the colour key under the tick, not in it
-              var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.style.margin = '0 0 8px 24px'; kd.innerHTML = picKey(fc.features[0].properties.p);
-              el.parentNode.insertAdjacentElement('afterend', kd); } ob3.draw(); });
+              var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.innerHTML = picKey(fc.features[0].properties.p);
+              (el.closest('label') || el.parentNode).insertAdjacentElement('afterend', kd); /* under the whole row, not squeezed beside the switch */ } ob3.draw(); });
         }
         box.addEventListener('change', sync); sync();
       });
@@ -598,7 +600,7 @@
     ui.innerHTML = (gnames.length > 1 || gnames[0] ? '<select data-g style="max-width:100%">' + gnames.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select> ' : '<select data-g hidden><option></option></select>') +
       '<select data-l style="max-width:100%"></select><br><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
     var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
-    if (tick) tick.parentNode.insertAdjacentElement('afterend', ui);
+    if (tick) (tick.closest('label') || tick.parentNode).insertAdjacentElement('afterend', ui);   // under the whole row (2026-12-25: inside it, it squeezed the name beside the switch)
     ui.querySelector('[data-g]').addEventListener('change', function () { opts(); show(); });
     ui.querySelector('[data-l]').addEventListener('change', show);
     opts(); show();
