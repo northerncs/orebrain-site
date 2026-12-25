@@ -23,6 +23,7 @@
 - **Noindex everywhere:** `<meta name="robots">` in `_Layout`, `X-Robots-Tag` on every response, robots.txt `Disallow: /`
   (all in Program.cs). Keep it until Graham says otherwise.
 - **Server set-up** (2026-12-22, Graham: "Start the setup"): `..\Deploy\` = Production build + App_Data allow-list zip, `setup-orebrain-server.ps1` (IIS site/pool, self-signed https until the Cloudflare Origin Certificate, connection string into web.config), `restore-orebrain-db.sql` (NORTHERNSQL2022, db `orebrain`, login `orebrain_web`), README with Graham's steps. DNS untouched until go-live OK. Forwarded proto is trusted only from Cloudflare's IP ranges (Program.cs).
+- **Log file** (2026-12-25): `Services/FileLog.cs` writes warnings, errors and start/stop to `App_Data/logs/orebrain-yyyyMMdd.log` (UTC days, kept `Logging:File:KeepDays` = 30).
 - **Data-protection keys:** `..\Keys` on this PC (never commit/publish/delete), `App_Data\keys` on IIS.
 - **Where it came from:** copied (not linked) from `..\..\kirklandgold.com\Site\` on 2026-12-18. Full kept / modified /
   left-out list and TODOs: `..\Knowledge Base\2026-12-18-site-setup.md`. Script and class names keep KG's `kg-` /
@@ -106,7 +107,7 @@
   `/api/deals` ranks them for the set that is on (heat 30, geology alone 15, gettable 30, nearness 25). "Open" = the province's own staking-grid flag (MLAS
   layer 0), never a gap between claims. The "N km+ from the group" button has a slider (1-50 km, 2026-12-22), starting at the set's `far` rule; group distances are measured out to `Deals.GroupKmMax`. People are never named: MLAS layer 25 spells out persons and gives companies by number only. Holders with 300+ pieces are left out.
 - **Property card** (2026-12-18): click a property in the /map side list. `Services/PropertyFacts.cs` (`/api/facts/property?name=`) + `wwwroot/assets/ob-facts.js`:
-  facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only; where both models read
+  facts from reports whose work area touches the outline, best gold first, each linked to its page. IsTest facts show in Development only (and, since 2026-12-25, to logins listed in `Data:Unverified:Roles` / `Data:Unverified:Logins`, labelled "AI-read, unverified"; `PropertyFacts.CheckedOnly` is per request); where both models read
   a page, Sonnet's is used. `App_Data/held-reports.txt` (git-ignored; reports marked owner-only in the Kirkland Gold project) is never shown, and without that
   file the card shows no reports. `Tools/ReadReports/list_nearest.py` uses the same file. **Headline values** (2026-12-19): low confidence never ranks; a lab's whole-sample (metallic screen) result goes first with every other figure and page beside it,
   from the hand-checked `Data/Seed/whole-sample-assays.json` (never from the word "metallic" in a reading: Baldwin's report misuses it); lab standards are dropped by the reader's note;
