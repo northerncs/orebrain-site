@@ -11,10 +11,11 @@
   var rows = [], byKey = {}, updated = null;
   var q = new URLSearchParams(location.search);
   // search state (2026-12-24, Graham: "This whole search needs a rehaul", "Found and Geology could be sliders from and to"); the address keeps it all
-  function rng(v) { var m = /^([A-E])-?([A-E])?$/.exec(v || ''); return m ? [LET.indexOf(m[1]), LET.indexOf(m[2] || m[1])] : [0, 4]; }
+  var STOP = ['A', 'B', 'C', 'D', 'E', 'none'];
+  function rng(v) { var m = /^([A-EN])-?([A-EN])?$/.exec(v || ''); var ix = function (c) { return c === 'N' ? 5 : LET.indexOf(c); }; return m ? [ix(m[1]), ix(m[2] || m[1])] : [0, 5]; }
   function num(v) { return v == null || v === '' || isNaN(+v) ? '' : String(+v); }
-  var DEF = { text: '', kind: 'top', f: [0, 4], fn: 'and', g: [0, 4], gn: 'and', haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
-  var st = { text: q.get('q') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), f: rng(q.get('found')), fn: q.get('fn') || 'and', g: rng(q.get('geo')), gn: q.get('gn') || 'and',
+  var DEF = { text: '', kind: 'top', f: [0, 5], g: [0, 5], haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
+  var st = { text: q.get('q') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), f: rng(q.get('found')), g: rng(q.get('geo')),
     haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '',
     made: q.get('all') !== '1', whole: q.get('whole') || '', sort: q.get('sort') || 'found', dir: q.get('dir') === 'desc' ? -1 : 1, preset: q.get('p') || '', shown: 200, open: {} };
 
@@ -27,15 +28,15 @@
 
   // ---------- filtering and sorting ----------
   function km2(r) { return Math.max(0.01, r.ha / 100); }
-  // a letter against a from-to range and the "none" choice: and = range or none, no = range only, only = none only
-  function letterOk(v, r, mode) { if (!v) return mode !== 'no'; if (mode === 'only') return false; var i = LET.indexOf(v); return i >= r[0] && i <= r[1]; }
+  // a letter against a from-to range of stops (5 = no letter)
+  function letterOk(v, r) { var i = v ? LET.indexOf(v) : 5; return i >= r[0] && i <= r[1]; }
   function pass(r, anyKind) {   // anyKind: a huge ground's part on the map, checked on its own letters and counts
     if (st.whole && !anyKind) return r.whole === st.whole;
     if (!anyKind && st.kind === 'top' && r.kind === 'part') return false;
     if (!anyKind && st.kind !== 'top' && r.kind !== st.kind) return false;
     if (st.made && !r.made && r.kind !== 'whole') return false;
     if (st.made && r.kind === 'whole' && !(r.grid || []).some(function (g) { return g[3] || g[4]; })) return false;
-    if (!letterOk(r.found, st.f, st.fn) || !letterOk(r.geo, st.g, st.gn)) return false;
+    if (!letterOk(r.found, st.f) || !letterOk(r.geo, st.g)) return false;
     if (st.haMin && r.ha < +st.haMin) return false;
     if (st.haMax && r.ha > +st.haMax) return false;
     if (st.days) { var d = daysLeft(r); if (d == null || d < 0 || d > +st.days) return false; }
@@ -51,10 +52,10 @@
   }
   // ready-made searches: they only set the filters, which stay changeable
   var PRESETS = {
-    under: { label: 'Under-explored', tip: '100 ha+, geology A–B, nothing found above D, under 1 hole and 0.5 reports per km²', set: { g: [0, 1], gn: 'no', f: [3, 4], fn: 'and', haMin: '100', hk: '1', rk: '0.5', sort: 'geo' } },
-    strong: { label: 'Strong geology, nothing found', tip: 'Geology A–B and no graded record on or within 1 km', set: { g: [0, 1], gn: 'no', fn: 'only', sort: 'geo' } },
+    under: { label: 'Under-explored', tip: '100 ha+, geology A–B, nothing found above D, under 1 hole and 0.5 reports per km²', set: { g: [0, 1], f: [3, 5], haMin: '100', hk: '1', rk: '0.5', sort: 'geo' } },
+    strong: { label: 'Strong geology, nothing found', tip: 'Geology A–B and no graded record on or within 1 km', set: { g: [0, 1], f: [5, 5], sort: 'geo' } },
     due: { label: 'Claims due soon', tip: 'Next claim due within 90 days, soonest first', set: { days: '90', sort: 'due' } },
-    best: { label: 'Best known ground', tip: "What's been found A, best place first", set: { f: [0, 0], fn: 'no', sort: 'found' } },
+    best: { label: 'Best known ground', tip: "What's been found A, best place first", set: { f: [0, 0], sort: 'found' } },
   };
   var KEYS = {
     found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (r.geoPct || 0)); },
@@ -181,62 +182,85 @@
   }
 
   // ---------- the filter bar (drawn once; draw() only refreshes the results) ----------
-  function dual(id, label, r, mode) {
-    return '<div class="rks-fg rks-dual" id="' + id + '"><span class="rks-fl">' + label + ' <b class="rks-dv"></b></span>' +
-      '<div class="rks-dr"><input type="range" min="0" max="4" step="1" value="' + r[0] + '" class="rks-d0" aria-label="' + label + ' from"><input type="range" min="0" max="4" step="1" value="' + r[1] + '" class="rks-d1" aria-label="' + label + ' to"></div>' +
-      '<div class="rks-dt">' + LET.map(function (g) { return '<span>' + g + '</span>'; }).join('') + '</div>' +
-      '<select class="rks-dn" aria-label="' + label + ': no letter">' + [['and', 'and "none"'], ['no', 'not "none"'], ['only', '"none" only']].map(function (o) { return '<option value="' + o[0] + '"' + (mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  function rtxt(r) { return r[0] === 0 && r[1] === 5 ? 'any' : r[0] === r[1] ? STOP[r[0]] : STOP[r[0]] + ' – ' + STOP[r[1]]; }
+  function dual(id, label, r) {
+    return '<div class="rks-fg rks-dual" id="' + id + '"><div class="rks-fh"><span class="rks-fl">' + label + '</span><b class="rks-dv"></b></div>' +
+      '<div class="rks-dr"><input type="range" min="0" max="5" step="1" value="' + r[0] + '" class="rks-d0" aria-label="' + label + ' from"><input type="range" min="0" max="5" step="1" value="' + r[1] + '" class="rks-d1" aria-label="' + label + ' to"></div>' +
+      '<div class="rks-dt">' + STOP.map(function (g, i) { return '<button type="button" data-i="' + i + '" style="left:calc(8px + (100% - 16px) * ' + i + ' / 5)" title="Only ' + g + '">' + (i < 5 ? '<i style="background:' + GRADE[g] + '"></i>' : '') + g + '</button>'; }).join('') + '</div></div>';
   }
+  function opts(list, cur) { return list.map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); }
   function bar() {
     var fams = {}, towns = {}; rows.forEach(function (r) { if (r.fam) fams[r.fam] = 1; if (r.town) towns[r.town] = 1; });
     var fb = document.getElementById('rks-fb');
     fb.innerHTML =
-      '<div class="rks-pre"><span class="rks-fl">Ready-made:</span>' + Object.keys(PRESETS).map(function (k) { return '<button type="button" class="rks-pb" data-p="' + k + '" title="' + esc(PRESETS[k].tip) + '">' + esc(PRESETS[k].label) + '</button>'; }).join('') + '</div>' +
+      '<div class="rks-top"><div class="rks-pre">' + Object.keys(PRESETS).map(function (k) { return '<button type="button" class="rks-pb" data-p="' + k + '" title="' + esc(PRESETS[k].tip) + '">' + esc(PRESETS[k].label) + '</button>'; }).join('') + '</div>' +
+        '<input id="rks-text" type="search" placeholder="Search name, holder, township or record" value="' + esc(st.text) + '"></div>' +
       '<div class="rks-fr">' +
-        '<div class="rks-fg rks-fq"><span class="rks-fl">Search</span><input id="rks-text" type="search" placeholder="Name, holder, township or record" value="' + esc(st.text) + '"></div>' +
-        dual('rks-df', "What's been found", st.f, st.fn) + dual('rks-dg', 'What the geology offers', st.g, st.gn) +
-        '<div class="rks-fg"><span class="rks-fl">Size (ha)</span><span class="rks-two"><input id="rks-hamin" type="number" min="0" step="10" placeholder="from" value="' + esc(st.haMin) + '"> – <input id="rks-hamax" type="number" min="0" step="10" placeholder="to" value="' + esc(st.haMax) + '"></span></div>' +
-        '<div class="rks-fg"><span class="rks-fl">Show</span><select id="rks-kind">' + [['top', 'All (huge ones as one row)'], ['company', 'Companies'], ['private', 'Private holders'], ['whole', 'Huge ones'], ['part', 'Every ~20 km part']]
-          .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
-        '<div class="rks-fg"><span class="rks-fl">Next claim due</span><select id="rks-days">' + [['', 'Any time'], ['30', 'Within 30 days'], ['90', 'Within 90 days'], ['180', 'Within 6 months'], ['365', 'Within a year']]
-          .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+        dual('rks-df', "What's been found", st.f) + dual('rks-dg', 'What the geology offers', st.g) +
+        '<div class="rks-fg"><span class="rks-fl">Size (ha)</span><span class="rks-two"><input id="rks-hamin" type="number" min="0" step="10" placeholder="min"><span>–</span><input id="rks-hamax" type="number" min="0" step="10" placeholder="max"></span></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Show</span><select id="rks-kind">' + opts([['top', 'All properties'], ['company', 'Companies'], ['private', 'Private holders'], ['whole', 'Huge ones'], ['part', 'Every ~20 km part']]) + '</select></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Next claim due</span><select id="rks-days">' + opts([['', 'Any time'], ['30', 'In 30 days'], ['90', 'In 90 days'], ['180', 'In 6 months'], ['365', 'In a year']]) + '</select></div>' +
+        '<button type="button" class="rks-advb" id="rks-advb" aria-expanded="false">More <span id="rks-advn"></span> ▾</button>' +
       '</div>' +
-      '<details class="rks-adv" id="rks-adv"><summary>More filters <span id="rks-advn" class="muted"></span></summary><div class="rks-fr">' +
-        '<div class="rks-fg"><span class="rks-fl">Holes per km², under</span><input id="rks-hk" type="number" min="0" step="0.5" placeholder="any"></div>' +
-        '<div class="rks-fg"><span class="rks-fl">Reports per km², under</span><input id="rks-rk" type="number" min="0" step="0.5" placeholder="any"></div>' +
-        '<div class="rks-fg"><span class="rks-fl">Metal family (geology)</span><select id="rks-fam"><option value="">Any</option>' + Object.keys(fams).sort().map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="rks-fr rks-adv" id="rks-adv" hidden>' +
+        '<div class="rks-fg"><span class="rks-fl">Holes / km² under</span><input id="rks-hk" type="number" min="0" step="0.5" placeholder="any"></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Reports / km² under</span><input id="rks-rk" type="number" min="0" step="0.5" placeholder="any"></div>' +
+        '<div class="rks-fg"><span class="rks-fl">Metal family</span><select id="rks-fam"><option value="">Any</option>' + Object.keys(fams).sort().map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('') + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Township</span><input id="rks-town" list="rks-towns" placeholder="any"><datalist id="rks-towns">' + Object.keys(towns).sort().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></div>' +
-        '<div class="rks-fg"><span class="rks-fl">&nbsp;</span><label><input id="rks-made" type="checkbox"> only ground with a report made</label></div>' +
-      '</div></details>' +
-      '<div class="rks-fe"><span id="rks-count"></span><button type="button" class="btn" id="rks-clear">Clear</button><button type="button" class="btn" id="rks-csv">Download CSV</button><span id="rks-pnote" class="muted"></span></div>';
+        '<label class="rks-chk"><input id="rks-made" type="checkbox"> only ground with a report made</label>' +
+      '</div>' +
+      '<div class="rks-fe"><span id="rks-count"></span><span id="rks-chips"></span><span class="rks-sp"></span><button type="button" class="rks-lnk" id="rks-clear">Clear all</button><button type="button" class="btn" id="rks-csv">Download CSV</button></div>';
     wireBar();
   }
-  // the bar follows the state (after a preset, Clear, or an address)
+  // what is on, as chips with an ×; each × undoes just that filter
+  function active() {
+    var a = [];
+    if (st.text) a.push(['text', '"' + st.text + '"']);
+    if (st.f[0] || st.f[1] < 5) a.push(['f', 'Found ' + rtxt(st.f)]);
+    if (st.g[0] || st.g[1] < 5) a.push(['g', 'Geology ' + rtxt(st.g)]);
+    if (st.haMin || st.haMax) a.push(['ha', st.haMin && st.haMax ? n(+st.haMin) + '–' + n(+st.haMax) + ' ha' : st.haMin ? n(+st.haMin) + ' ha +' : 'up to ' + n(+st.haMax) + ' ha']);
+    if (st.kind !== 'top' && !st.whole) a.push(['kind', { company: 'Companies', private: 'Private holders', whole: 'Huge ones', part: 'Every part' }[st.kind]]);
+    if (st.days) a.push(['days', 'Due in ' + st.days + ' days']);
+    if (st.hk !== '') a.push(['hk', '< ' + st.hk + ' holes/km²']);
+    if (st.rk !== '') a.push(['rk', '< ' + st.rk + ' reports/km²']);
+    if (st.fam) a.push(['fam', st.fam]);
+    if (st.town) a.push(['town', st.town]);
+    if (!st.made) a.push(['made', 'incl. not made']);
+    return a;
+  }
+  // the bar follows the state (after a preset, Clear, a chip's ×, or an address)
   function syncBar() {
     var v = function (id, x) { var el = document.getElementById(id); if (el && document.activeElement !== el) { if (el.type === 'checkbox') el.checked = x; else el.value = x; } };
     v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made);
-    [['rks-df', st.f, st.fn], ['rks-dg', st.g, st.gn]].forEach(function (x) {
+    [['rks-df', st.f], ['rks-dg', st.g]].forEach(function (x) {
       var el = document.getElementById(x[0]); if (!el) return;
-      el.querySelector('.rks-d0').value = x[1][0]; el.querySelector('.rks-d1').value = x[1][1]; el.querySelector('.rks-dn').value = x[2];
-      el.querySelector('.rks-dv').textContent = x[2] === 'only' ? 'none only' : (x[1][0] === x[1][1] ? LET[x[1][0]] : LET[x[1][0]] + ' to ' + LET[x[1][1]]) + (x[2] === 'and' && !(x[1][0] === 0 && x[1][1] === 4) ? ' or none' : x[2] === 'no' ? '' : '');
-      el.classList.toggle('rks-off', x[2] === 'only');
-      var a = x[1][0] / 4 * 100, b = x[1][1] / 4 * 100; el.querySelector('.rks-dr').style.setProperty('--a', a + '%'); el.querySelector('.rks-dr').style.setProperty('--b', b + '%');
+      el.querySelector('.rks-d0').value = x[1][0]; el.querySelector('.rks-d1').value = x[1][1];
+      el.querySelector('.rks-dv').textContent = rtxt(x[1]);
+      var dr = el.querySelector('.rks-dr'); dr.style.setProperty('--a', x[1][0] / 5 * 100 + '%'); dr.style.setProperty('--b', x[1][1] / 5 * 100 + '%');
+      el.querySelectorAll('.rks-dt button').forEach(function (b) { var i = +b.dataset.i; b.classList.toggle('on', i >= x[1][0] && i <= x[1][1]); });
     });
     var adv = (st.hk !== '' ? 1 : 0) + (st.rk !== '' ? 1 : 0) + (st.fam ? 1 : 0) + (st.town ? 1 : 0) + (st.made ? 0 : 1);
-    document.getElementById('rks-advn').textContent = adv ? '(' + adv + ' on)' : '';
-    if (adv) document.getElementById('rks-adv').open = true;
+    document.getElementById('rks-advn').textContent = adv ? '(' + adv + ')' : '';
+    // the More panel stays as the person left it: its filters show as chips anyway
     document.querySelectorAll('.rks-pb').forEach(function (b) { b.classList.toggle('on', b.dataset.p === st.preset); });
-    document.getElementById('rks-pnote').textContent = st.preset && PRESETS[st.preset] ? PRESETS[st.preset].tip : '';
+    var a = active();
+    document.getElementById('rks-chips').innerHTML = a.map(function (c) { return '<span class="rks-chipf">' + esc(c[1]) + '<button type="button" data-x="' + c[0] + '" aria-label="Remove ' + esc(c[1]) + '">×</button></span>'; }).join('');
+    document.getElementById('rks-clear').hidden = !a.length;
   }
+  var advTouched = false;
   function changed() { st.preset = ''; st.shown = 200; url(); draw(); }
   function wireBar() {
     var t = document.getElementById('rks-text');
     t.addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { st.text = t.value.trim(); changed(); }, 300); });
-    [['rks-df', 'f', 'fn'], ['rks-dg', 'g', 'gn']].forEach(function (x) {
+    [['rks-df', 'f'], ['rks-dg', 'g']].forEach(function (x) {
       var el = document.getElementById(x[0]), a = el.querySelector('.rks-d0'), b = el.querySelector('.rks-d1');
-      function go(which) { var lo = +a.value, hi = +b.value; if (lo > hi) { if (which === 0) hi = lo; else lo = hi; } st[x[1]] = [lo, hi]; if (st[x[2]] === 'only') st[x[2]] = 'no'; changed(); }
+      function go(which) { var lo = +a.value, hi = +b.value; if (lo > hi) { if (which === 0) hi = lo; else lo = hi; } st[x[1]] = [lo, hi]; changed(); }
       a.addEventListener('input', function () { go(0); }); b.addEventListener('input', function () { go(1); });
-      el.querySelector('.rks-dn').addEventListener('change', function () { st[x[2]] = this.value; changed(); });
+      // a letter under the slider: click = only that stop; shift-click = stretch the range to it
+      el.querySelectorAll('.rks-dt button').forEach(function (btn) { btn.addEventListener('click', function (e) {
+        var i = +btn.dataset.i, r = st[x[1]];
+        st[x[1]] = e.shiftKey ? [Math.min(r[0], i), Math.max(r[1], i)] : (r[0] === i && r[1] === i ? [0, 5] : [i, i]); changed();
+      }); });
     });
     var nums = { 'rks-hamin': 'haMin', 'rks-hamax': 'haMax', 'rks-hk': 'hk', 'rks-rk': 'rk', 'rks-town': 'town' };
     Object.keys(nums).forEach(function (id) { document.getElementById(id).addEventListener('input', function () { var el = this; clearTimeout(typing); typing = setTimeout(function () { st[nums[id]] = el.value.trim(); changed(); }, 400); }); });
@@ -244,6 +268,13 @@
     document.getElementById('rks-days').addEventListener('change', function () { st.days = this.value; changed(); });
     document.getElementById('rks-fam').addEventListener('change', function () { st.fam = this.value; changed(); });
     document.getElementById('rks-made').addEventListener('change', function () { st.made = this.checked; changed(); });
+    document.getElementById('rks-advb').addEventListener('click', function () { advTouched = true; var p = document.getElementById('rks-adv'); p.hidden = !p.hidden; this.setAttribute('aria-expanded', String(!p.hidden)); });
+    document.getElementById('rks-chips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-x]'); if (!b) return;
+      var k = b.dataset.x;
+      if (k === 'ha') { st.haMin = st.haMax = ''; } else if (k === 'made') st.made = true; else if (k === 'kind') st.kind = 'top'; else st[k] = Array.isArray(DEF[k]) ? DEF[k].slice() : DEF[k];
+      changed();
+    });
     document.querySelectorAll('.rks-pb').forEach(function (b) { b.addEventListener('click', function () {
       var k = b.dataset.p, on = st.preset === k;
       reset(); if (!on) { var s2 = PRESETS[k].set; Object.keys(s2).forEach(function (x) { st[x] = Array.isArray(s2[x]) ? s2[x].slice() : s2[x]; }); st.preset = k; st.dir = 1; }
@@ -273,7 +304,7 @@
     }
     lastList = list;
     // under-explored ground has mostly no 'found' letter: colour it by geology unless the person picked otherwise
-    if (!byChosen) { by = st.preset === 'under' || st.preset === 'strong' || st.fn === 'only' ? 'geo' : 'found'; document.querySelectorAll('input[name=rks-by]').forEach(function (i) { i.checked = i.value === by; }); }
+    if (!byChosen) { by = st.f[0] >= 3 ? 'geo' : 'found'; document.querySelectorAll('input[name=rks-by]').forEach(function (i) { i.checked = i.value === by; }); }
     // huge ground shows as its parts (they have their own places)
     var pts = [];
     list.forEach(function (r) {
@@ -297,11 +328,11 @@
   }
   var lastList = [];
   function url() {
-    var p = new URLSearchParams(), L2 = function (r) { return LET[r[0]] + '-' + LET[r[1]]; };
+    var p = new URLSearchParams(), L2 = function (r) { var c = function (i) { return i === 5 ? 'N' : LET[i]; }; return r[0] === r[1] ? c(r[0]) : c(r[0]) + '-' + c(r[1]); };
     if (st.preset) p.set('p', st.preset);
     if (st.text) p.set('q', st.text); if (st.kind !== 'top' && !st.whole) p.set('kind', st.kind);
-    if (st.f[0] || st.f[1] < 4) p.set('found', L2(st.f)); if (st.fn !== 'and') p.set('fn', st.fn);
-    if (st.g[0] || st.g[1] < 4) p.set('geo', L2(st.g)); if (st.gn !== 'and') p.set('gn', st.gn);
+    if (st.f[0] || st.f[1] < 5) p.set('found', L2(st.f));
+    if (st.g[0] || st.g[1] < 5) p.set('geo', L2(st.g));
     if (st.haMin) p.set('hamin', st.haMin); if (st.haMax) p.set('hamax', st.haMax); if (st.days) p.set('days', st.days);
     if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
     if (st.whole) p.set('whole', st.whole); if (st.sort !== 'found') p.set('sort', st.sort); if (st.dir < 0) p.set('dir', 'desc');
