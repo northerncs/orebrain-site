@@ -88,14 +88,14 @@
     return h + '</div><p class="rks-gnote">North at the top. Each square: found letter | geology letter. Click one for its report.</p>';
   }
   // one line per property; ▸ opens a detail row filled from the stored report (2026-12-24, Graham: "Fit all on one line, ajax expand, plus report are available for more info")
-  function row(r, i) {
+  function row(r, i, lab) {   // lab: the number shown (a part under its master shows "7.3")
     var link = r.made ? '<a href="/map/rank?unit=' + encodeURIComponent(r.key) + '">Report ›</a>' : r.err ? '<span class="rks-err" title="' + esc(r.err) + '">failed</span>' : '<span class="muted">not yet</span>';
     var open = r.kind === 'whole' ? '<button type="button" class="rks-parts" data-k="' + esc(r.key) + '">' + r.parts + ' parts ' + (st.open[r.key] ? '▾' : '▸') + '</button>' : link;
     var can = r.kind === 'whole' || r.made, isOpen = !!st.open[r.key];
-    var name = (r.kind === 'private' ? '<span class="rks-priv">' + esc(r.name) + '</span>' : esc(r.name)) + (r.kind === 'whole' ? ' <small class="rks-tag">' + r.rows + '×' + r.cols + '</small>' : '');
+    var name = r.kind === 'part' && lab ? '<span class="rks-pn">↳ ' + esc(r.part || r.name) + '</span>' : (r.kind === 'private' ? '<span class="rks-priv">' + esc(r.name) + '</span>' : esc(r.name)) + (r.kind === 'whole' ? ' <small class="rks-tag">' + r.rows + '×' + r.cols + '</small>' : '');
     var d = daysLeft(r);
     var h = '<tr class="rks-' + r.kind + (can ? ' rks-x' : '') + (isOpen ? ' rks-on' : '') + '" data-k="' + esc(r.key) + '">' +
-      '<td class="rks-tg">' + (can ? (isOpen ? '▾' : '▸') : '') + '</td><td class="num muted">' + (i + 1) + '</td>' +
+      '<td class="rks-tg">' + (can ? (isOpen ? '▾' : '▸') : '') + '</td><td class="num muted">' + (lab || i + 1) + '</td>' +
       '<td class="rks-c rks-cn" title="' + esc(r.name) + '">' + name + '</td><td class="rks-c" title="' + esc(r.company || '') + '">' + esc(r.company || '') + '</td>' +
       '<td class="rks-c rks-ct">' + esc(r.town || '') + '</td><td class="num">' + n(Math.round(r.ha)) + '</td>' +
       '<td class="rks-l" title="' + esc(r.rec || '') + '">' + chip(r.found) + '</td><td class="num rks-pc" title="' + (r.basis === 'near' ? 'The record is just off the ground (within 1 km)' : esc(r.rec || '')) + '">' + (r.top != null ? r.top + '%' + (r.basis === 'near' ? '*' : '') : '') + '</td>' +
@@ -106,8 +106,13 @@
         (d == null ? '' : d < 0 ? '<span class="rks-past">past</span>' : d === 0 ? '<b class="rks-soon">today</b>' : d <= 90 ? '<b class="rks-soon">' + n(d) + '</b>' : n(d)) + '</td>' +
       '<td class="num">' + (r.heat != null ? Math.max(0.1, 100 - r.heat).toFixed(1).replace(/\.0$/, '') + '%' : '') + '</td>' +
       '<td class="rks-go">' + open + '</td></tr>';
-    if (isOpen) h += '<tr class="rks-sub"><td></td><td colspan="16">' + (r.kind === 'whole' ? grid(r) + ' <a href="/map/ranks?whole=' + encodeURIComponent(r.key) + '">List the parts ›</a>'
-      : '<div class="rks-more" data-k="' + esc(r.key) + '">' + (cache[r.key] ? more(r, cache[r.key]) : '<span class="muted">Loading…</span>') + '</div>') + '</td></tr>';
+    // a huge ground opened: its letter grid, then every part as a row of its own with the same columns (2026-12-25, Graham: "all stacked so they have all the same items but just for that part")
+    if (isOpen && r.kind === 'whole') {
+      var parts = sorted((r.grid || []).map(function (g) { return byKey[g[5]]; }).filter(Boolean));
+      h += '<tr class="rks-sub rks-gridrow"><td></td><td colspan="16">' + grid(r) + '</td></tr>' +
+        parts.map(function (p, j) { return row(p, j, (i + 1) + '.' + (j + 1)).replace('<tr class="rks-part', '<tr class="rks-part rks-inpart'); }).join('');
+    }
+    else if (isOpen) h += '<tr class="rks-sub"><td></td><td colspan="16">' + ('<div class="rks-more" data-k="' + esc(r.key) + '">' + (cache[r.key] ? more(r, cache[r.key]) : '<span class="muted">Loading…</span>') + '</div>') + '</td></tr>';
     return h;
   }
   // the detail row: what the stored report says, in short
@@ -203,7 +208,7 @@
     h += '<div class="rks-lsum"><span class="rks-lsl">Found</span>' + lettersLine(list, 'found') + '<span class="rks-lsl">Geology</span>' + lettersLine(list, 'geo') + '</div>';
     h += '<div class="rks-tw"><table class="rks-t"><thead><tr><th></th><th>#</th>' + th('name', 'Property') + th('company', 'Holder') + th('town', 'Township') + th('ha', 'ha', 'num') +
       th('found', 'Found') + th('top', 'Top', 'num') + th('geo', 'Geology') + th('beats', 'Beats', 'num') + th('comb', 'Combined', 'num') + th('holes', 'Holes', 'num') + th('files', 'Reports', 'num') + th('shows', 'Showings', 'num') + th('due', 'Days left', 'num') + th('heat', 'Heat', 'num') + '<th></th></tr></thead><tbody>' +
-      list.slice(0, st.shown).map(row).join('') + '</tbody></table></div>';
+      list.slice(0, st.shown).map(function (r, i) { return row(r, i); }).join('') + '</tbody></table></div>';
     if (!list.length) h += '<p class="muted">Nothing matches. Widen a slider or press Clear.</p>';
     if (list.length > st.shown) h += '<p><button type="button" class="btn" id="rks-more">Show ' + n(Math.min(500, list.length - st.shown)) + ' more</button></p>';
     h += '<p class="muted rks-note">Click a row (▸) for its details; "Report ›" opens the full report. Top = where the found record sits among all graded records (* = just off the ground, within 1 km); Beats = share of graded records its geology beats. Combined (0–100) = half found (100 − top %) + half geology (beats %); ground with nothing found gets the geology half only. ' +

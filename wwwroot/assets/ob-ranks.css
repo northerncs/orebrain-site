@@ -99,3 +99,8 @@
 .rks-cn { max-width:380px; } .rks-c { max-width:280px; } .rks-ct { max-width:170px; }
 .rks-pc { color:#374151; font-size:12px; padding-left:2px !important; }
 .rks-cb { font-variant-numeric:tabular-nums; }
+/* a huge ground's parts stacked under it (2026-12-25) */
+.rks-t tr.rks-inpart td { background:#fdfbf4; border-bottom-color:#f1ead3; }
+.rks-pn { padding-left:14px; color:#6b5a1f; }
+.rks-gridrow td { padding:2px 6px 6px; background:#fdfbf4; }
+.rks-adv[hidden] { display:none; }   /* .rks-fr display:flex would otherwise show it */
