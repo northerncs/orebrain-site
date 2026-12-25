@@ -34,8 +34,9 @@
     if (st.kind === 'part' && r.kind !== 'part') return false;
     if (st.made && !r.made && r.kind !== 'whole') return false;
     if (st.made && r.kind === 'whole' && !(r.grid || []).some(function (g) { return g[3] || g[4]; })) return false;
-    if (st.found && (st.found === '-' ? r.found : r.found !== st.found)) return false;
-    if (st.geo && (st.geo === '-' ? r.geo : r.geo !== st.geo)) return false;
+    // letters: any of the picked ones (st.found / st.geo hold the picked letters, "-" = no letter; 2026-12-24, Graham: "Need to select more than one")
+    if (st.found && st.found.indexOf(r.found || '-') < 0) return false;
+    if (st.geo && st.geo.indexOf(r.geo || '-') < 0) return false;
     if (st.minHa && r.ha < +st.minHa) return false;
     if (st.text) {
       var hay = (r.name + ' ' + (r.company || '') + ' ' + (r.town || '') + ' ' + (r.rec || '')).toLowerCase();
@@ -62,8 +63,8 @@
   function strip(label, f, list) {
     var c = counts(list, f), tot = list.length || 1;
     return '<div class="rks-strip"><span class="rks-strip-l">' + label + '</span>' + LET.concat(['-']).map(function (g) {
-      var k = c[g] || 0, on = st[f === 'found' ? 'found' : 'geo'] === g;
-      return '<button type="button" class="rks-bar' + (on ? ' on' : '') + '" data-f="' + (f === 'found' ? 'found' : 'geo') + '" data-v="' + g + '" title="' + (g === '-' ? 'No letter' : 'Letter ' + g) + ': ' + n(k) + ' – click to show only these">' +
+      var k = c[g] || 0, on = st[f === 'found' ? 'found' : 'geo'].indexOf(g) >= 0;
+      return '<button type="button" class="rks-bar' + (on ? ' on' : '') + '" data-f="' + (f === 'found' ? 'found' : 'geo') + '" data-v="' + g + '" title="' + (g === '-' ? 'No letter' : 'Letter ' + g) + ': ' + n(k) + ' – click to add or take away (several can be picked)">' +
         '<i style="width:' + Math.max(2, 100 * k / tot).toFixed(1) + '%;background:' + (GRADE[g] || '#9aa3ad') + '"></i><b>' + (g === '-' ? 'none' : g) + '</b> ' + n(k) + '</button>';
     }).join('') + '</div>';
   }
@@ -107,6 +108,7 @@
       ' · ' + n(rows.filter(function (r) { return r.kind === 'company'; }).length) + ' company properties, ' + n(rows.filter(function (r) { return r.kind === 'private'; }).length) + ' private blocks, ' +
       n(rows.filter(function (r) { return r.kind === 'whole'; }).length) + ' huge ones in ' + n(rows.filter(function (r) { return r.kind === 'part'; }).length) + ' parts</p>';
     h += strip("What's been found", 'found', base) + strip('What the geology offers', 'geo', base);
+    h += '<p class="rks-gnote">Click letters to pick one or several (A + B = either). Picks in both rows must both match: e.g. geology A or B with nothing found.</p>';
     if (st.whole && byKey[st.whole]) h += '<div class="rks-whole"><b>' + esc(byKey[st.whole].name) + '</b>: ' + n(byKey[st.whole].parts) + ' parts of ~20 km, ' + n(Math.round(byKey[st.whole].ha)) + ' ha in all. ' +
       '<a href="/map/ranks">All properties ›</a>' + grid(byKey[st.whole]) + '</div>';
     h += '<form class="rks-f" onsubmit="return false"><input id="rks-text" type="search" placeholder="Name, holder, township or record" value="' + esc(st.text) + '">' +
@@ -185,7 +187,7 @@
   var typing = 0;
   function wire(list) {
     out.querySelectorAll('[data-sort]').forEach(function (b) { b.addEventListener('click', function () { var k = b.dataset.sort; if (st.sort === k) st.dir = -st.dir; else { st.sort = k; st.dir = 1; } st.shown = 200; url(); draw(); }); });
-    out.querySelectorAll('.rks-bar').forEach(function (b) { b.addEventListener('click', function () { var f = b.dataset.f; st[f] = st[f] === b.dataset.v ? '' : b.dataset.v; st.shown = 200; url(); draw(); }); });
+    out.querySelectorAll('.rks-bar').forEach(function (b) { b.addEventListener('click', function () { var f = b.dataset.f, v = b.dataset.v; st[f] = st[f].indexOf(v) >= 0 ? st[f].replace(v, '') : LET.concat(['-']).filter(function (g) { return g === v || st[f].indexOf(g) >= 0; }).join(''); st.shown = 200; url(); draw(); }); });
     out.querySelectorAll('.rks-parts').forEach(function (b) { b.addEventListener('click', function () { st.open[b.dataset.k] = !st.open[b.dataset.k]; draw(); }); });
     var t = document.getElementById('rks-text');
     t.addEventListener('input', function () { clearTimeout(typing); typing = setTimeout(function () { st.text = t.value.trim(); st.shown = 200; url(); draw(); }, 300); });
