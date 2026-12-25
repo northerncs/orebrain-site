@@ -74,7 +74,7 @@ public static partial class PackGold
             foreach (var m in mates.Where(m => !ids.Contains(m.H.Id))) { outM[m.H.Id] = (int)Math.Round(m.D); holes.Add(m.H); }
         }
         await PropertyFacts.RunsAsync(db, ct);
-        var tests = web.IsDevelopment() || PropertyFacts.CheckedOnly;   // checked results are AI readings (IsTest) too: only checked ones pass below
+        const bool tests = true;   // AI readings are IsTest: with CheckedOnly only checked ones pass below; without it (Development, or a Data:Unverified login) all, labelled
         var facts = (await db.Facts.AsNoTracking().Where(f => f.Kind == "assay" && reports.Contains(f.SourceDoc.TechId) && (tests || !f.IsTest))
             .Select(f => new { f.SourceDoc.TechId, f.PageNo, f.Name, f.Data, f.Confidence, f.Model, f.Run }).ToListAsync(ct)).ToLookup(f => f.TechId);
 

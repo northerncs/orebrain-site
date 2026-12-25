@@ -50,7 +50,26 @@ public static partial class PropertyFacts
 
     /// <summary>Only results whose second read matched (checked-values.json / whole-sample-assays.json) reach the card, with no AI summaries, unchecked hole
     /// lists or low-confidence lists (2026-12-22, Graham: "go ahead"). Always outside Development; on this PC with Data:CheckedOnly=true, to preview the live card.</summary>
-    internal static bool CheckedOnly = true;
+    /// Per request (2026-12-25, going-live plan decision 2): a login named in Data:Unverified (Roles or Logins) sees the unchecked readings too, labelled
+    /// "Unverified AI readings"; everyone else on a server sees checked values only. Set by <see cref="UseUnverified"/>; RankProperty forces it on for its build.
+    internal static bool CheckedOnly { get => flow.Value ?? CheckedOnlyDefault; set => flow.Value = value; }
+    internal static bool CheckedOnlyDefault = true;
+    static readonly AsyncLocal<bool?> flow = new();
+
+    /// <summary>After sign-in: turns CheckedOnly off for this request when the login is listed in Data:Unverified:Roles / Data:Unverified:Logins (none by default).</summary>
+    public static void UseUnverified(WebApplication app)
+    {
+        var roles = app.Configuration.GetSection("Data:Unverified:Roles").Get<string[]>() ?? [];
+        var logins = (app.Configuration.GetSection("Data:Unverified:Logins").Get<string[]>() ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (roles.Length == 0 && logins.Count == 0) return;
+        app.Use(async (h, next) =>
+        {
+            var u = h.User;
+            if (CheckedOnlyDefault && u.Identity?.IsAuthenticated == true && (roles.Any(u.IsInRole) || (u.Identity.Name is { } n && logins.Contains(n))))
+                flow.Value = false;
+            await next();
+        });
+    }
     [GeneratedRegex(@"\bsludge\b", RegexOptions.IgnoreCase)] internal static partial Regex Sludge();
     /// <summary>checked-values.json, for Ask the Brain too.</summary>
     internal static async Task<Checked[]> ChecksAsync(string root, CancellationToken ct = default)
@@ -110,18 +129,18 @@ public static partial class PropertyFacts
     public static void Map(WebApplication app)
     {
         var tests = app.Environment.IsDevelopment();
-        CheckedOnly = !tests || app.Configuration.GetValue<bool>("Data:CheckedOnly");
+        CheckedOnlyDefault = !tests || app.Configuration.GetValue<bool>("Data:CheckedOnly");
         app.MapGet("/api/facts/property", async (string? name, HttpContext h, AppDbContext db) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
             if (await HighlightSets.CurrentAsync(h, db) is not { } set) return Results.NotFound();
             var prop = await db.HighlightProperties.AsNoTracking().FirstOrDefaultAsync(p => p.SetId == set.Id && p.Name == name);
             if (prop is null) return Results.NotFound();
-            if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = Array.Empty<object>() });
+            if (prop.Outline is not { IsEmpty: false } ground) return Results.Json(new { outline = false, test = !CheckedOnly, checkedOnly = CheckedOnly, reports = Array.Empty<object>() });
             // the card takes 7-11 s to work out (2026-12-23 demo walk-through), so keep it 10 minutes; a change to the outline or to any hand-made list it reads starts again
-            var key = $"{prop.Id}|{prop.MatchedUtc:O}|{ground.Area}|{Stamp(app.Environment)}";
+            var key = $"{prop.Id}|{prop.MatchedUtc:O}|{ground.Area}|{Stamp(app.Environment)}|{CheckedOnly}";   // checked-only and unverified cards kept apart
             if (CardCache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(10)) return Results.Json(hit.Card);
-            var card = new { outline = true, test = tests && !CheckedOnly, checkedOnly = CheckedOnly, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) };
+            var card = new { outline = true, test = !CheckedOnly, checkedOnly = CheckedOnly, reports = await ReportsAsync(ground, db, app.Environment, app.Logger), known = await KnownResults.ForAsync(ground, app.Environment) };
             foreach (var old in CardCache.Where(x => DateTime.UtcNow - x.Value.At >= TimeSpan.FromMinutes(10)).Select(x => x.Key).ToList()) CardCache.TryRemove(old, out _);
             CardCache[key] = (DateTime.UtcNow, card);
             return Results.Json(card);
@@ -151,7 +170,7 @@ public static partial class PropertyFacts
     internal static async Task<List<object>> ReportsAsync(NetTopologySuite.Geometries.Geometry ground, AppDbContext db, IWebHostEnvironment env, ILogger log)
     {
         await RunsAsync(db);
-        var tests = env.IsDevelopment() || CheckedOnly;   // checked results are AI readings (IsTest) too: only the checked ones get through below
+        const bool tests = true;   // AI readings are IsTest: with CheckedOnly only the checked ones get through below; without it (Development, or a Data:Unverified login) all, labelled
         var heldFile = Path.Combine(env.ContentRootPath, "App_Data", "held-reports.txt");
         if (!File.Exists(heldFile)) { log.LogWarning("App_Data/held-reports.txt is missing: no report facts are shown"); return []; }
         var held = (await File.ReadAllLinesAsync(heldFile)).Select(x => x.Trim()).Where(x => x.Length > 0 && x[0] != '#').ToHashSet(StringComparer.OrdinalIgnoreCase);

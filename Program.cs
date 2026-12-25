@@ -213,6 +213,7 @@ app.UseAuthentication();
 if (app.Environment.IsDevelopment()) OreBrain.Services.DevOwner.UseDevOwner(app, devOwner);   // localhost = Super admin, no password (DevAutoLogin)
 OreBrain.Services.SignInSecurity.UseOwnerTwoStep(app);      // owners: two-step before Owner pages when Security:RequireOwnerTwoStep
 app.UseAuthorization();
+OreBrain.Services.PropertyFacts.UseUnverified(app);     // logins in Data:Unverified see unchecked AI readings, labelled (going-live plan, 2026-12-25)
 app.Use(OreBrain.Services.ClientSites.ThreeDGate);      // 3D add-on: /map/3d and its data only for sets with 3D on (Admin › Client sites)
 app.Use(OreBrain.Services.PartnerTracking.Middleware);   // signed-in partners' visits (one row per visit)
 app.Use(OreBrain.Services.LastUsed.Middleware);          // every login's "last used" for Admin › People

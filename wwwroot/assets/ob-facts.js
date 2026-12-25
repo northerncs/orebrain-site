@@ -60,7 +60,7 @@
       box.innerHTML = known(d.known || []) + '<h4>Read from public reports</h4>' +
         (!d.outline ? '<p>This property has no outline on the map yet, so reports can\'t be matched to it.</p>'
           : !n ? '<p>No report on this ground has been read yet.</p>'
-          : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>Test data.</b> ' : '') +
+          : '<p>' + n + (n === 1 ? ' report' : ' reports') + ' whose work area touches this ground. Some of the work may be outside it.</p><div class="warn">' + (d.test ? '<b>AI-read, unverified.</b> ' : '') +
             (d.checkedOnly ? 'Read by AI. Only figures that a second AI reading of the same page matched are shown; ' + (d.reports.some(function (r) { return r.gold.some(function (g) { return g.person; }); }) ? 'those marked “checked by a person” were also read off the page by a person. ' : 'no person has checked them yet. ') + 'Historical assessment data, not NI 43-101 resources. Open the page before relying on a number.</div>'
               : 'Read by AI and not checked by a person. Open the page before relying on a number. “Second read matched” means AI read the page a second time and the number matched.</div>') + main.map(report).join('') +
             (near.length ? '<details class="rep"><summary><b>' + near.length + (near.length === 1 ? ' report' : ' reports') + ' that only touch the edge</b></summary><p><small>Less than 5% of the work area is on this ground, so these results are most likely from next door.</small></p>' + near.map(report).join('') + '</details>' : ''));

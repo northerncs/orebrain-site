@@ -178,7 +178,7 @@ public static class PropertyPacks
             {
                 slug = p.Slug, name = p.Name, source = p.Source, company = p.Company?.Name, op = p.Operator, townships = p.Townships, ha = p.Ha, blocks = p.BlockCount,
                 detail = p.Detail, packed = p.PackUtc, holes = p.Holes, paths = p.HolePaths, assays = p.AssayRows, @unchecked = p.AssayRowsUnchecked, showings = p.Showings, reports = p.Reports,
-                outline = HighlightSets.GeoJson(o), checkedOnly = PropertyFacts.CheckedOnly, test = env.IsDevelopment() && !PropertyFacts.CheckedOnly,
+                outline = HighlightSets.GeoJson(o), checkedOnly = PropertyFacts.CheckedOnly, test = !PropertyFacts.CheckedOnly,
                 gold = new { note, holes = gold.Select(g => new { g.Id, g.Name, g.Lat, g.Lon, g.Length, g.Az, g.Dip, @out = g.Out, s = g.Samples.Select(x => new object[] { x.From, x.To, x.Gpt, x.Report, x.Page, x.Checked ? 1 : 0 }) }) },
                 list = reps.Take(60).Select(r => new { id = r.TechId, y0 = r.YearFrom, y1 = r.YearTo, work = r.WorkGroup, who = PublicGeo.Firms(r.PerformedFor), link = r.InfoLink, drill = drilled.Contains(r.TechId) }),
             });
