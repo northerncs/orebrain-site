@@ -67,7 +67,7 @@ function obTargets(map, o) {
     var note = document.getElementById('ob-target-note'); note.textContent = 'Loading…';
     fetch('/api/targets', { credentials: 'same-origin' }).then(function (r) { return r.status === 200 ? r.json() : Promise.reject(r.status); }).then(function (d) {
       data = d;
-      note.textContent = 'Purple squares near Kirkland Lake–Larder Lake joined into ' + d.total + ' blocks, scored out of 100 on geology (40), size of dry land (30) and distance to our ground (30). The best ' + Math.min(d.total, d.targets.length) + ' are listed. Holders from MLAS, ' + d.holders.slice(0, 10) + '; check again before acting.';
+      note.textContent = 'Purple squares in the Ontario Abitibi joined into ' + d.total + ' blocks, scored out of 100 on geology (40), size of dry land (30) and distance to our ground (30). The best ' + Math.min(d.total, d.targets.length) + ' are listed. Holders from MLAS, ' + d.holders.slice(0, 10) + '; check again before acting.';
       draw();
     }).catch(function (s) { asked = s === 204; note.textContent = s === 204 ? 'The list has not been built for this heat map yet.' : 'The list could not be loaded. Switch the view off and on to try again.'; });
   }

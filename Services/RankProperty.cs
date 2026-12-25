@@ -13,7 +13,7 @@ namespace OreBrain.Services;
 /// - Ground: the pieces' outlines from MLAS (asked live), or a circle of r km (default 1) round the point. Who holds it is asked live too (people never named).
 /// - The rating is the best-graded mineral record on the ground (else within 1 km) on the grading table (Services/Grading.cs): its letter and its place
 ///   among every graded record in Ontario. Only the result and its reasons in words go out, never the weights (the method is Admin only).
-/// - The heat map (Services/Prospect.cs) is added where the run reaches (today the Kirkland Lake–Larder Lake belt only).
+/// - The heat map (Services/Prospect.cs) is added where the run reaches (since 2026-12-25 the Ontario part of the Abitibi belt; before, the Kirkland Lake–Larder Lake belt).
 /// - Report facts come from PropertyFacts.ReportsAsync, so the property card's rules hold (test readings only in Development, held reports never).
 /// Public data only: a client's own documents are never used here, so the report is the same whichever highlight set is on.
 /// </summary>

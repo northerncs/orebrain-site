@@ -415,7 +415,7 @@ public static class AskBrain
             blocks = blocks.Where(x => far[x.No].Km <= km).ToList();
             if (blocks.Count == 0 && closest.R is not null) notes.Add($"The closest is #{closest.No}, {far[closest.No].Km:0.#} km from {far[closest.No].Near}.");
         }
-        notes.Add($"First draft: the Kirkland Lake–Larder Lake belt only, claims read {run.CreatedUtc.ToLocalTime():yyyy-MM-dd}. It lists promising ground only, not every claim, and it is a screening list, not advice or a title search. Holders with 300 or more claims are left out.");
+        notes.Add($"First draft: the Ontario part of the Abitibi belt only (Timmins to Kirkland Lake and Larder Lake), claims read {run.CreatedUtc.ToLocalTime():yyyy-MM-dd}. It lists promising ground only, not every claim, and it is a screening list, not advice or a title search. Holders with 300 or more claims are left out.");
         return Done(blocks.Count == 0 ? "Nothing on the deal list matches." : $"{N(blocks.Count, "block on the deal list matches", "blocks on the deal list match")}.", blocks.Count,
             blocks.Take(MaxRows).Select(x => new Row($"#{x.No} {(x.R.T.Open ? "Open ground" : x.R.T.Holder)}",
                 Join($"score {x.R.Score:0.#}", Tw(x.R.T.Township), $"{x.R.T.Ha} ha", x.R.FirstDue is null ? null : "first due " + x.R.FirstDue),
