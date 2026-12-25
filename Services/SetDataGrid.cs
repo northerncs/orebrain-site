@@ -99,7 +99,7 @@ public static partial class SetData
 
     /// <summary>Grids readings (UTM metres) onto a longitude / latitude raster: inverse distance squared over every reading within the radius,
     /// blank where none. Radius = 3 x the typical distance (75th percentile) from a spot inside the survey to its nearest reading (15-120 m), so it bridges the lines and no more.</summary>
-    internal static (byte[] Png, Geometry Bounds, JsonObject Props) Grid(List<Reading> rows, int zone, string? unit, string what, string? extraMethod = null)
+    internal static (byte[] Png, Geometry Bounds, JsonObject Props) Grid(List<Reading> rows, int zone, string? unit, string what, string? extraMethod = null, double smooth = 0, double maxRad = 120)
     {
         double e0 = rows.Min(r => r.E), e1 = rows.Max(r => r.E), n0 = rows.Min(r => r.N), n1 = rows.Max(r => r.N);
         // buckets of 25 m for the spacing check, then of the radius for gridding
@@ -110,25 +110,26 @@ public static partial class SetData
             for (int k = 0; k < rows.Count; k++) { var key = Key((int)Math.Floor(rows[k].E / size), (int)Math.Floor(rows[k].N / size)); if (!b.TryGetValue(key, out var l)) b[key] = l = []; l.Add(k); }
             return b;
         }
-        var b25 = Buckets(25); var rnd = new Random(7); var nn = new List<double>();
+        var b25 = Buckets(25); var rnd = new Random(7); var nn = new List<double>(); var reach2 = Math.Pow(Math.Max(150, maxRad * 1.25), 2);
         for (int s = 0; s < 3000; s++)
         {
             double x = e0 + rnd.NextDouble() * (e1 - e0), y = n0 + rnd.NextDouble() * (n1 - n0), best = double.MaxValue;
             int ci = (int)Math.Floor(x / 25), cj = (int)Math.Floor(y / 25), quad = 0;
-            for (int i = ci - 6; i <= ci + 6; i++) for (int j = cj - 6; j <= cj + 6; j++)
+            int reachCells = (int)Math.Ceiling(Math.Max(150, maxRad * 1.25) / 25);
+            for (int i = ci - reachCells; i <= ci + reachCells; i++) for (int j = cj - reachCells; j <= cj + reachCells; j++)
                     if (b25.TryGetValue(Key(i, j), out var l))
                         foreach (var k in l)
                         {
                             double dx = rows[k].E - x, dy = rows[k].N - y, d = dx * dx + dy * dy;
                             if (d < best) best = d;
-                            if (d < 150 * 150) quad |= (dx >= 0 ? 1 : 2) * (dy >= 0 ? 1 : 4);
+                            if (d < reach2) quad |= (dx >= 0 ? 1 : 2) * (dy >= 0 ? 1 : 4);
                         }
             // only spots inside the survey (readings in all four quarters round them): a survey in patches has wide empty ground in its box
             if (quad == (1 | 2 | 4 | 8)) nn.Add(Math.Sqrt(best));
         }
         nn.Sort();
         var p75 = nn.Count > 0 ? nn[(int)(nn.Count * .75)] : 20;
-        var rad = Math.Clamp(3 * p75, 15, 120);   // 12.5 m lines: ~19 m; 25 m lines: ~30 m; 100 m lines: ~110 m
+        var rad = Math.Clamp(3 * p75, 15, maxRad);   // 12.5 m lines: ~19 m; 25 m lines: ~30 m; 100 m lines: ~110 m
         e0 -= rad / 2; e1 += rad / 2; n0 -= rad / 2; n1 += rad / 2;
         var cell = Math.Max(2.5, Math.Max(e1 - e0, n1 - n0) / 1500);
         // the raster in longitude / latitude: the box round the four UTM corners
@@ -159,6 +160,38 @@ public static partial class SetData
                 val[py * nx + px] = sw > 0 ? (float)(sv / sw) : float.NaN;
             }
         });
+        // optional light smoothing (Ontario survey pictures read off reports: values posted at single stations otherwise show as dots): a Gaussian of
+        // smooth x the radius, over gridded cells only (blanks stay blank). 0 = none, as a set's own readings always were.
+        if (smooth > 0)
+        {
+            var sig = smooth * rad / cell; int k = (int)Math.Ceiling(2.5 * sig);
+            if (k >= 1)
+            {
+                var wts = Enumerable.Range(-k, 2 * k + 1).Select(i => Math.Exp(-i * i / (2 * sig * sig))).ToArray();
+                float[] Pass(float[] src, bool horiz)
+                {
+                    var dst = new float[src.Length];
+                    Parallel.For(0, ny, py =>
+                    {
+                        for (int px = 0; px < nx; px++)
+                        {
+                            var c = src[py * nx + px]; if (float.IsNaN(c)) { dst[py * nx + px] = float.NaN; continue; }
+                            double sw = 0, sv = 0;
+                            for (int i = -k; i <= k; i++)
+                            {
+                                int x = horiz ? px + i : px, y = horiz ? py : py + i;
+                                if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+                                var v = src[y * nx + x]; if (float.IsNaN(v)) continue;
+                                sw += wts[i + k]; sv += wts[i + k] * v;
+                            }
+                            dst[py * nx + px] = (float)(sv / sw);
+                        }
+                    });
+                    return dst;
+                }
+                val = Pass(Pass(val, true), false);
+            }
+        }
         // colours by histogram equalisation (rank among the gridded cells), as kirklandgold.com's magnetics
         var sorted = val.Where(v => !float.IsNaN(v)).ToArray(); Array.Sort(sorted);
         if (sorted.Length == 0) throw new InvalidDataException("Nothing could be gridded.");
@@ -173,7 +206,7 @@ public static partial class SetData
         }
         var legend = new JsonArray();
         foreach (var p in new[] { 0, .05, .25, .5, .75, .95, 1 }) { var (cr, cg, cb) = RampAt(p); legend.Add(new JsonObject { ["p"] = p, ["value"] = Math.Round(Q(p), 2), ["colour"] = $"#{cr:x2}{cg:x2}{cb:x2}" }); }
-        var method = $"inverse distance within {rad:0} m on a {cell:0.#} m grid, colours by rank (histogram-equalised); {what}" + (extraMethod is null ? "" : "; " + extraMethod);
+        var method = $"inverse distance within {rad:0} m on a {cell:0.#} m grid" + (smooth > 0 ? $", smoothed over ~{smooth * rad:0} m" : "") + $", colours by rank (histogram-equalised); {what}" + (extraMethod is null ? "" : "; " + extraMethod);
         var props = new JsonObject
         {
             ["image"] = "grid.png", ["unit"] = unit, ["method"] = method, ["coords"] = $"UTM NAD83 zone {zone}",

@@ -88,11 +88,66 @@
       fetch('/api/surveys/' + encodeURIComponent(e.layer.feature.properties.id), { credentials: 'same-origin' }).then(function (r) { return r.json(); })
         .then(function (d) { pop.setContent(card(d)); }).catch(function () { pop.setContent('Could not load the surveys.'); });
     });
-    return [{ id: 'surveys-ont', label: 'Surveys in filed reports', layer: layer, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
+    // step 2 (2026-12-25): magnetic pictures gridded from readings read off the reports' maps / tables; Admins only until checked
+    var pics = [];
+    if (window.obSurveysAdmin) {
+      if (!map.getPane('surveyPics')) { map.createPane('surveyPics'); map.getPane('surveyPics').style.zIndex = 360; }
+      var picLayer = L.layerGroup(), shown = {}, pseq = 0, pt = null;
+      function picRefresh() {
+        if (!map.hasLayer(picLayer)) return;
+        clearTimeout(pt); pt = setTimeout(function () {
+          var b = map.getBounds(), my = ++pseq;
+          fetch('/api/surveys/pictures?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(3); }).join(','), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+              if (my !== pseq) return;
+              var keep = {};
+              list.forEach(function (p) {
+                keep[p.key] = 1; if (shown[p.key]) return;
+                var bb = p.bounds, ov = L.imageOverlay('/api/surveys/pictures/' + encodeURIComponent(p.key) + '.png', [[bb[1], bb[0]], [bb[3], bb[2]]], { pane: 'surveyPics', opacity: .85, interactive: true });
+                ov.on('click', function (e) { L.DomEvent.stopPropagation(e); picCard(p, e.latlng); });
+                ov.addTo(picLayer); shown[p.key] = ov;
+              });
+              Object.keys(shown).forEach(function (k) { if (!keep[k]) { picLayer.removeLayer(shown[k]); delete shown[k]; } });
+            });
+        }, 300);
+      }
+      map.on('moveend', picRefresh); picLayer.on('add', picRefresh);
+      function picCard(p, ll) {
+        var lg = (p.legend || []).map(function (x) { return '<span style="display:inline-block;width:14px;height:10px;background:' + x.colour + '"></span> ' + Math.round(x.value); }).join(' ');
+        var vlf = p.kind === 'vlf';
+        var h = '<div class="ob-pop"><b>' + (vlf ? 'VLF-EM' : 'Magnetics') + ', report ' + esc(p.id) + '</b><br><small>' + p.readings.toLocaleString() + (vlf ? ' VLF readings' + (p.column ? ' (column "' + esc(p.column) + '")' : ' (in-phase or dip angle: the first signed column)') : ' total-field readings') + ', ' +
+          (p.source === 'map' ? 'read off the values posted on the report\'s plan map and placed by its UTM ticks' : 'read from a printed reading table with UTM points') +
+          (p.datums && p.datums.NAD27 ? (p.datums.NAD83 ? ' (the NAD 27 part shifted to NAD 83)' : ' (NAD 27 points shifted to NAD 83)') : '') + '.</small>' +
+          '<div><small>From:</small> ' + pages(p.id, p.pages, 8) + '</div><div><small>' + esc(p.method || '') + '</small></div><div><small>' + (vlf ? 'Reading' : 'nT') + ':</small> ' + lg + '</div>' +
+          '<div class="ob-sv-chk"><small>' + (p.checked === true ? '<b>Checked: matches the report</b> (' + esc(p.checkedBy || '') + ', ' + esc((p.checkedAt || '').slice(0, 10)) + ')'
+            : p.checked === false ? '<b>Marked wrong</b> (' + esc(p.checkedBy || '') + ')' + (p.note ? ': ' + esc(p.note) : '')
+            : '<b>Not checked yet</b> (Admins only): open the page above and compare before trusting it.') + ' Values as printed, not levelled to other surveys.</small><br>' +
+          '<button type="button" data-ok="1">Matches the report</button> <button type="button" data-ok="0">Wrong</button></div></div>';
+        var pop = L.popup({ maxWidth: 340 }).setLatLng(ll).setContent(h); pop.openOn(map);
+        setTimeout(function () {
+          var el = pop.getElement ? pop.getElement() : null; el = el || document;
+          [].forEach.call(el.querySelectorAll('.ob-sv-chk button'), function (b) {
+            b.addEventListener('click', function () {
+              var ok = b.getAttribute('data-ok') === '1', note = ok ? '' : (prompt('What is wrong with it? (optional)') || '');
+              fetch('/api/surveys/pictures/' + encodeURIComponent(p.key) + '/check?ok=' + ok + '&note=' + encodeURIComponent(note), { method: 'POST', credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+                  if (!m) return;
+                  p.checked = m.ok; p.checkedBy = m.by; p.checkedAt = m.at; p.note = m.note;
+                  if (!ok && shown[p.key]) { picLayer.removeLayer(shown[p.key]); delete shown[p.key]; }
+                  picCard(p, ll);
+                });
+            });
+          });
+        }, 0);
+      }
+      pics = [{ id: 'surveys-pics', label: 'Survey pictures from filed reports (Admins only, unchecked)', layer: picLayer, minZoom: 9, zoomNote: 'Zoom in to see them',
+        key: '<small>Magnetics and VLF-EM gridded from readings read off the filed reports (posted values on their plan maps, or printed tables with UTM). Click a picture for its pages.</small>' }];
+    }
+    return pics.concat([{ id: 'surveys-ont', label: 'Surveys in filed reports', layer: layer, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
       key: '<small>Every geophysical and geochemical survey found in the province\'s filed reports (public record). Tick kinds to show only those; none ticked = all.</small>' +
         '<div id="ob-sv-kinds">' + kindsHtml() + '</div>' +
         '<label class="ob-lay-sub">Only reports with <select id="ob-sv-need"><option value="">anything</option><option value="readings"' + (need === 'readings' ? ' selected' : '') + '>reading tables</option>' +
         '<option value="tie"' + (need === 'tie' ? ' selected' : '') + '>a grid tie</option><option value="digital"' + (need === 'digital' ? ' selected' : '') + '>digital data</option></select></label>' +
-        '<small>Click an area for its surveys and the pages to read.</small>' }];
+        '<small>Click an area for its surveys and the pages to read.</small>' }]);
   };
 })();

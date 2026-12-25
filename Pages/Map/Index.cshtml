@@ -300,6 +300,7 @@ else
   <script src="~/assets/ob-rail.js" asp-append-version="true"></script>
   <environment include="Development"><script src="~/assets/ob-gold.js" asp-append-version="true"></script></environment>
   @if (User.IsInRole(OreBrain.Data.Seeder.AdminRole)) { <script src="~/assets/ob-shortlist.js" asp-append-version="true"></script> }@* Admins only: our area short lists *@
+  @if (User.IsInRole(OreBrain.Data.Seeder.AdminRole)) { <script>window.obSurveysAdmin = true;</script> }@* Admins only: survey pictures from the reports (ob-surveys.js) until checked *@
   <script src="~/assets/ob-facts.js" defer asp-append-version="true"></script>
   <script src="~/assets/ob-ask.js" defer asp-append-version="true"></script>
   <script>

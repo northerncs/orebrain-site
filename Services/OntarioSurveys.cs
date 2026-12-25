@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Simplify;
 using OreBrain.Data;
@@ -13,6 +14,9 @@ namespace OreBrain.Services;
 /// /api/surveys?bbox&amp;z&amp;kinds= = the reports' work areas (AssessmentFiles.Shape) that hold a survey of those kinds, zoom 9+.
 /// /api/surveys/{techId} = the card: each survey with instruments, contractor, spacing, line-km, grid tie, reading / map pages, each with its page.
 /// Drawn by wwwroot/assets/ob-surveys.js (/map, Surveys menu).
+/// Step 2 (2026-12-25, "Start step 2"): magnetic readings read from the reports (Tools/ReadReports/map_readings.py = values posted on vector plan maps,
+/// extract_readings.py = printed tables with UTM) are gridded here with the same code as a set's own readings (SetData.Grid) into
+/// App_Data/ontario-surveys/{key}.png + index.json (POST /api/surveys/pictures/build, Admin). Shown Admins only until checked (/api/surveys/pictures, Admin).
 /// </summary>
 public static class OntarioSurveys
 {
@@ -46,8 +50,167 @@ public static class OntarioSurveys
         finally { gate.Release(); }
     }
 
+    // ---------- step 2: survey pictures from readings in the reports ----------
+    static string PicDir(IWebHostEnvironment env) => Path.Combine(env.ContentRootPath, "App_Data", "ontario-surveys");
+    static JsonArray? picIndex; static DateTime picAt;
+    static JsonArray Pictures(IWebHostEnvironment env)
+    {
+        var f = Path.Combine(PicDir(env), "index.json");
+        if (!File.Exists(f)) return [];
+        var at = File.GetLastWriteTimeUtc(f);
+        if (picIndex is null || at != picAt) { picIndex = JsonNode.Parse(File.ReadAllText(f))!.AsArray(); picAt = at; }
+        return picIndex;
+    }
+
+    public sealed record Mark(bool Ok, string By, string At, string? Note);
+    static Dictionary<string, Mark>? marks; static readonly SemaphoreSlim markLock = new(1, 1);
+    static Dictionary<string, Mark> Marks(IWebHostEnvironment env)
+    {
+        if (marks is not null) return marks;
+        var f = Path.Combine(PicDir(env), "checked.json");
+        return marks = File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, Mark>>(File.ReadAllText(f)) ?? [] : [];
+    }
+
+    /// <summary>Grids every placed survey in the readings folder (index.jsonl / index-maps.jsonl + CSVs) into a picture. Minutes for a few thousand.</summary>
+    public static async Task<string> BuildPicturesAsync(IWebHostEnvironment env, string folder, CancellationToken ct)
+    {
+        var dir = PicDir(env); Directory.CreateDirectory(dir);
+        var outList = new JsonArray(); int made = 0, failed = 0, skipped = 0; var same = new HashSet<string>();
+        var done = new HashSet<string>();   // a report read both ways keeps its table (more readings, the exact numbers)
+        foreach (var (idxName, suffix, kind) in new[] { ("index.jsonl", "", "magnetics"), ("index-maps.jsonl", "-map", "magnetics"), ("index-vlf.jsonl", "-vlf", "vlf") })
+        {
+            var idx = Path.Combine(folder, idxName);
+            if (!File.Exists(idx)) continue;
+            foreach (var line in await File.ReadAllLinesAsync(idx, ct))
+            {
+                ct.ThrowIfCancellationRequested();
+                var r = JsonNode.Parse(line)!.AsObject();
+                if (r["ok"]?.GetValue<bool>() != true) continue;
+                string id = r["id"]!.GetValue<string>(), key = id + (suffix == "" ? "-table" : suffix);
+                if (!done.Add(id + kind)) continue;
+                int zone = r["zone"]!.GetValue<int>();
+                var csv = Path.Combine(folder, id + suffix + ".csv");
+                if (!File.Exists(csv)) continue;
+                var rows = new List<SetData.Reading>();
+                foreach (var l in File.ReadLines(csv).Skip(1))
+                {
+                    var c = l.Split(',');
+                    if (c.Length >= 3 && double.TryParse(c[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var e) && double.TryParse(c[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                        && double.TryParse(c[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) rows.Add(new SetData.Reading(e, n, v));
+                }
+                // a reading with fewer than 3 others within 150 m is a stray (a misread row, a lone check reading): survey lines always have neighbours
+                rows = Neighboured(rows);
+                // separate grids in one report (readings more than ~1 km apart) each get their own picture
+                var parts = Clusters(rows);
+                for (int k = 0; k < parts.Count; k++)
+                {
+                    var part = parts[k]; var pkey = parts.Count > 1 ? $"{key}-{k + 1}" : key;
+                    // only ground that is covered: 300+ readings over at least 150 m both ways, and not the same readings as one already made (a report filed twice)
+                    if (part.Count < 300) { skipped++; continue; }
+                    double w0 = part.Min(x => x.E), w1 = part.Max(x => x.E), s0 = part.Min(x => x.N), s1 = part.Max(x => x.N);
+                    if (Math.Min(w1 - w0, s1 - s0) < 150) { skipped++; continue; }
+                    if (!same.Add($"{part.Count}:{w0:0}:{s0:0}:{w1:0}:{s1:0}")) { skipped++; continue; }
+                    try
+                    {
+                        var how = suffix == "-map" ? "values posted on the report's plan map, placed by its UTM ticks" : "printed reading table with UTM points";
+                        var col = r["column"]?.GetValue<string>();
+                        var (png, bounds, props) = kind == "vlf"
+                            ? SetData.Grid(part, zone, null, $"{part.Count:N0} VLF-EM readings, the first signed column after the coordinates" + (col is null ? "" : $" (\"{col}\")") + $" ({how})", smooth: .3, maxRad: 250)
+                            : SetData.Grid(part, zone, "nT", $"{part.Count:N0} total-field readings ({how})", smooth: .3, maxRad: 250);
+                        await File.WriteAllBytesAsync(Path.Combine(dir, pkey + ".png"), png, ct);
+                        var env0 = bounds.EnvelopeInternal;
+                        outList.Add(new JsonObject
+                        {
+                            ["key"] = pkey, ["id"] = id, ["kind"] = kind, ["source"] = suffix == "-map" ? "map" : "table", ["column"] = r["column"]?.DeepClone(), ["readings"] = part.Count,
+                            ["datum"] = r["datum"]?.GetValue<string>(), ["datums"] = r["datums"]?.DeepClone(), ["zone"] = zone, ["pages"] = r["pages"]?.DeepClone(), ["pagesN"] = r["pages_n"]?.DeepClone(),
+                            ["bounds"] = new JsonArray(env0.MinX, env0.MinY, env0.MaxX, env0.MaxY), ["legend"] = props["legend"]?.DeepClone(), ["method"] = props["method"]?.DeepClone(),
+                        });
+                        made++;
+                    }
+                    catch (Exception) { failed++; }
+                }
+            }
+        }
+        await File.WriteAllTextAsync(Path.Combine(dir, "index.json"), outList.ToJsonString(), ct);
+        return $"{made} pictures made, {skipped} left out (under 300 readings, one line only, or a copy), {failed} could not be gridded";
+    }
+
+    static List<SetData.Reading> Neighboured(List<SetData.Reading> rows)
+    {
+        var cells = new Dictionary<(int, int), List<int>>();
+        for (int i = 0; i < rows.Count; i++) { var c = ((int)Math.Floor(rows[i].E / 150), (int)Math.Floor(rows[i].N / 150)); if (!cells.TryGetValue(c, out var l)) cells[c] = l = []; l.Add(i); }
+        var keep = new List<SetData.Reading>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int cx = (int)Math.Floor(rows[i].E / 150), cy = (int)Math.Floor(rows[i].N / 150), n = 0;
+            for (int dx = -1; dx <= 1 && n < 4; dx++) for (int dy = -1; dy <= 1 && n < 4; dy++)
+                    if (cells.TryGetValue((cx + dx, cy + dy), out var l))
+                        foreach (var j in l) { var ex = rows[j].E - rows[i].E; var ny = rows[j].N - rows[i].N; if (ex * ex + ny * ny <= 150 * 150) n++; }
+            if (n >= 4) keep.Add(rows[i]);   // itself + 3
+        }
+        return keep;
+    }
+
+    /// <summary>Readings joined where they lie within ~1 km of each other (500 m cells, two cells round): one group per separate grid.</summary>
+    static List<List<SetData.Reading>> Clusters(List<SetData.Reading> rows)
+    {
+        var cells = new Dictionary<(int, int), List<int>>();
+        for (int i = 0; i < rows.Count; i++) { var c = ((int)Math.Floor(rows[i].E / 500), (int)Math.Floor(rows[i].N / 500)); if (!cells.TryGetValue(c, out var l)) cells[c] = l = []; l.Add(i); }
+        var seen = new HashSet<(int, int)>(); var outp = new List<List<SetData.Reading>>();
+        foreach (var start in cells.Keys)
+        {
+            if (!seen.Add(start)) continue;
+            var group = new List<SetData.Reading>(); var q = new Queue<(int, int)>(); q.Enqueue(start);
+            while (q.Count > 0)
+            {
+                var (x, y) = q.Dequeue(); group.AddRange(cells[(x, y)].Select(i => rows[i]));
+                for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++) { var n = (x + dx, y + dy); if (cells.ContainsKey(n) && seen.Add(n)) q.Enqueue(n); }
+            }
+            outp.Add(group);
+        }
+        return outp.OrderByDescending(g => g.Count).ToList();
+    }
+
     public static void Map(WebApplication app)
     {
+        app.MapPost("/api/surveys/pictures/build", async (string? folder, IWebHostEnvironment env, CancellationToken ct) =>
+            Results.Text(await BuildPicturesAsync(env, folder ?? @"D:\OreBrain-reports\ontario\surveys\readings", ct))).RequireAuthorization("Admin");
+        app.MapGet("/api/surveys/pictures", (string? bbox, bool? wrong, IWebHostEnvironment env) =>
+        {
+            var b = (bbox ?? "").Split(',').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
+            var all = Pictures(env); var marks = Marks(env);
+            if (b.Length != 4 || b.Any(double.IsNaN))
+                return Results.Json(new { n = all.Count, ok = marks.Values.Count(m => m.Ok), wrong = marks.Values.Count(m => !m.Ok) });
+            var hit = all.Where(x => { var a = x!["bounds"]!.AsArray(); return (double)a[0]! <= b[2] && (double)a[2]! >= b[0] && (double)a[1]! <= b[3] && (double)a[3]! >= b[1]; })
+                .Select(x => { var o = x!.DeepClone().AsObject(); o.Remove("checked"); if (marks.TryGetValue(o["key"]!.GetValue<string>(), out var m)) { o["checked"] = m.Ok; o["checkedBy"] = m.By; o["checkedAt"] = m.At; o["note"] = m.Note; } return o; })
+                .Where(o => wrong == true || o["checked"]?.GetValue<bool>() != false)   // pictures marked wrong are left off unless asked for
+                .Take(300).ToArray<JsonNode?>();
+            return Results.Text(new JsonArray(hit).ToJsonString(), "application/json");
+        }).RequireAuthorization("Admin");
+        // an Admin's check, picture by picture, against its report page: ok = matches, else wrong (left off the map). Kept in App_Data/ontario-surveys/checked.json + -history.jsonl.
+        app.MapPost("/api/surveys/pictures/{key}/check", async (string key, bool ok, string? note, HttpContext http, IWebHostEnvironment env) =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,40}$") || !Pictures(env).Any(x => x!["key"]!.GetValue<string>() == key)) return Results.NotFound();
+            var m = new Mark(ok, http.User.Identity?.Name ?? "?", DateTime.UtcNow.ToString("u"), string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 300)]);
+            await markLock.WaitAsync();
+            try
+            {
+                var all = Marks(env); all[key] = m;
+                var dir = PicDir(env);
+                await File.WriteAllTextAsync(Path.Combine(dir, "checked.json"), JsonSerializer.Serialize(all));
+                await File.AppendAllTextAsync(Path.Combine(dir, "checked-history.jsonl"), JsonSerializer.Serialize(new { key, m.Ok, m.By, m.At, m.Note }) + "\n");
+                marks = null;
+            }
+            finally { markLock.Release(); }
+            return Results.Json(m);
+        }).RequireAuthorization("Admin");
+        app.MapGet("/api/surveys/pictures/{key}.png", (string key, IWebHostEnvironment env) =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,40}$")) return Results.NotFound();
+            var f = Path.Combine(PicDir(env), key + ".png");
+            return File.Exists(f) ? Results.File(f, "image/png") : Results.NotFound();
+        }).RequireAuthorization("Admin");
+
         app.MapGet("/api/surveys/kinds", async (AppDbContext db) =>
         {
             var n = await db.OntarioSurveys.AsNoTracking().GroupBy(s => s.Kind).Select(g => new { g.Key, n = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.n);
