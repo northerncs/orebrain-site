@@ -62,6 +62,29 @@ public static class OntarioSurveys
         return picIndex;
     }
 
+    // ---------- step 3: gold samples read from the reports' tables ----------
+    sealed record GoldPt(double Lon, double Lat, double? Ppb, JsonNode Raw);
+    sealed record GoldSet(string Made, List<GoldPt> Pts);
+    static GoldSet? gold; static DateTime goldAt;
+    /// <summary>gold-samples.json: pts = [lon, lat, ppb|null, au as printed, unit|null, unitFrom page|null, type, sample, file, page, techId, below detection]. Core / RC rows are dropped here.</summary>
+    static GoldSet? Gold(IWebHostEnvironment env)
+    {
+        var f = Path.Combine(PicDir(env), "gold-samples.json");
+        if (!File.Exists(f)) return null;
+        var at = File.GetLastWriteTimeUtc(f);
+        if (gold is not null && at == goldAt) return gold;
+        var o = JsonNode.Parse(File.ReadAllText(f))!.AsObject();
+        var pts = new List<GoldPt>();
+        foreach (var p in o["pts"]!.AsArray())
+        {
+            var a = p!.AsArray(); var typ = a[6]?.GetValue<string>() ?? "";
+            if (typ is "drill core" or "rc chips") continue;
+            pts.Add(new GoldPt((double)a[0]!, (double)a[1]!, a[2] is null ? null : (double)a[2]!, a.DeepClone()));
+        }
+        gold = new GoldSet(o["made"]?.GetValue<string>() ?? "", pts); goldAt = at;
+        return gold;
+    }
+
     public sealed record Mark(bool Ok, string By, string At, string? Note);
     static Dictionary<string, Mark>? marks; static readonly SemaphoreSlim markLock = new(1, 1);
     static Dictionary<string, Mark> Marks(IWebHostEnvironment env)
@@ -209,6 +232,17 @@ public static class OntarioSurveys
             if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,40}$")) return Results.NotFound();
             var f = Path.Combine(PicDir(env), key + ".png");
             return File.Exists(f) ? Results.File(f, "image/png") : Results.NotFound();
+        }).RequireAuthorization("Admin");
+        // step 3 (2026-12-25, Graham: "Run the gold read"): gold in sample tables read by AI from the filed reports (Tools/ReadReports/step3_gold_build.py),
+        // App_Data/ontario-surveys/gold-samples.json. Surface samples only (drill core / RC left out), Admins only until checked. No bbox = the counts.
+        app.MapGet("/api/surveys/gold", (string? bbox, IWebHostEnvironment env) =>
+        {
+            var g = Gold(env);
+            if (g is null) return Results.Json(new { n = 0 });
+            var b = (bbox ?? "").Split(',').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
+            if (b.Length != 4 || b.Any(double.IsNaN)) return Results.Json(new { n = g.Pts.Count, made = g.Made });
+            var hit = g.Pts.Where(p => p.Lon >= b[0] && p.Lon <= b[2] && p.Lat >= b[1] && p.Lat <= b[3]).OrderByDescending(p => p.Ppb ?? -1).Take(8000).Select(p => p.Raw).ToArray<JsonNode?>();
+            return Results.Text(new JsonArray(hit).ToJsonString(), "application/json");
         }).RequireAuthorization("Admin");
 
         app.MapGet("/api/surveys/kinds", async (AppDbContext db) =>

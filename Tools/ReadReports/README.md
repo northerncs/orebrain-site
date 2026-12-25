@@ -71,3 +71,11 @@ Free, no AI. Readings already printed in filed reports become gridded pictures o
 `step3_render.py <picks.json> <out>` makes page images (gold tables: full + two halves + text layer; maps: full + 8 edge strips with a ruler in page thousandths);
 readers follow `PROMPT_GOLD.md` / `PROMPT_MAPS.md` in `D:\OreBrain-reports\ontario\surveys\trial3`; `step3_check.py <trial>` checks rows against the text layer
 (coordinates, gold values in row order) and places them against the work area; map labels are fitted to the ruler. Results and the decision: `Knowledge Base\2026-12-25-surveys-step3-estimate.md` (gold tables work; scanned maps almost never print UTM).
+
+### Ontario surveys, step 3 full gold run (2026-12-25, Graham: "Run the gold read")
+Run folder `D:\OreBrain-reports\ontario\surveys\gold1` (`STATE.md` there = how it was run). Readers follow `AGENT.md` (pages) or `AGENT_SHARP.md` (four sharper strips for pages
+left empty as too small). Then `python step3_check.py D:/OreBrain-reports/ontario/surveys/gold1 out` and
+`python step3_gold_build.py ../../App_Data/ontario-surveys/gold-samples.json D:/OreBrain-reports/ontario/surveys/trial3:out_gold D:/OreBrain-reports/ontario/surveys/gold1:out`
+(held reports skipped; datum/zone per page, carried down; unit rules and the hand `SKIP` list are in the script, with the page that taught each one).
+Served by `/api/surveys/gold` (Admin only; drill core / RC chips dropped) and drawn by `ob-surveys.js`. Results: `Knowledge Base\2026-12-25-surveys-step3-estimate.md`, last section.
+

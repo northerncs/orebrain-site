@@ -1,6 +1,6 @@
 """Step 3 trial: check what the AI readers wrote (free, no AI).
 
-python step3_check.py <trial folder>
+python step3_check.py <trial folder> [reader output subfolder, default out_gold]
 Gold pages: every row's easting/northing and gold value looked for in the page's own text layer (the reader worked from the image), and all
 rows placed on the ground (readings_place.Placer) against the report's work-area box.
 Maps: the UTM labels fitted to the ruler positions (E across, N down), worst miss in metres, same scale both ways, north up, and whether the
@@ -12,6 +12,7 @@ import fitz, pyodbc
 from readings_place import Placer, page_meta
 
 T = sys.argv[1]
+OUT = sys.argv[2] if len(sys.argv) > 2 else 'out_gold'
 picks = json.load(open(f'{T}/picks.json'))
 drv = [d for d in pyodbc.drivers() if 'ODBC Driver' in d][-1]
 q = pyodbc.connect(f'Driver={{{drv}}};Server=.;Database=orebrain_dev;Trusted_Connection=yes;TrustServerCertificate=yes').cursor()
@@ -26,7 +27,7 @@ placer = Placer()
 # ---- gold
 G = collections.Counter()
 for t, f, p in picks['gold']:
-    base = f'{f[:-4]}-p{p}'; fn = f'{T}/out_gold/{base}.json'
+    base = f'{f[:-4]}-p{p}'; fn = f'{T}/{OUT}/{base}.json'
     if not os.path.exists(fn): G['missing'] += 1; out['gold'][base] = {'missing': True}; continue
     try: r = json.load(open(fn, encoding='utf-8'))
     except Exception as ex: G['bad json'] += 1; out['gold'][base] = {'bad': str(ex)}; continue
@@ -60,13 +61,14 @@ for t, f, p in picks['gold']:
     share = None
     if pts and t in box:
         _, share, *_ = placer.place(pts, meta, box[t])
-    res = {'tech': t, 'held': t in held, 'has_gold': r.get('has_gold_table'), 'unit': r.get('gold_unit'), 'heading': r.get('gold_heading'),
+    res = {'tech': t, 'held': t in held, 'has_gold': r.get('has_gold_table'), 'unit': r.get('gold_unit'), 'unit_printed': r.get('unit_printed'), 'sample_type': r.get('sample_type'), 'heading': r.get('gold_heading'),
            'rows': len(rows), 'pair_in_text': pair, 'au_near_pair': au, 'au_in_order': ordered, 'inside_share': share, 'notes': r.get('notes')}
     out['gold'][base] = res
     G['pages'] += 1; G['rows'] += len(rows); G['pair'] += pair; G['au'] += au; G['au in order'] += ordered
     if r.get('has_gold_table'): G['with gold'] += 1
     if share is not None and share >= .8: G['placed ok'] += 1
     if t in held: G['held'] += 1
+    if r.get('has_gold_table'): G['unit ' + str(r.get('gold_unit'))] += 1; G['type ' + str(r.get('sample_type'))] += 1
 
 # ---- maps
 M = collections.Counter()

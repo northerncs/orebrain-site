@@ -140,8 +140,40 @@
           });
         }, 0);
       }
-      pics = [{ id: 'surveys-pics', label: 'Survey pictures from filed reports (Admins only, unchecked)', layer: picLayer, minZoom: 9, zoomNote: 'Zoom in to see them',
-        key: '<small>Magnetics and VLF-EM gridded from readings read off the filed reports (posted values on their plan maps, or printed tables with UTM). Click a picture for its pages.</small>' }];
+      // step 3 (2026-12-25): gold in sample tables read by AI off the filed reports (/api/surveys/gold, Admins only, unchecked); surface samples only
+      if (!map.getPane('surveyGold')) { map.createPane('surveyGold'); map.getPane('surveyGold').style.zIndex = 445; }
+      var goldLayer = L.layerGroup(), gseq = 0, gt = null;
+      var GSTEP = [[1000, '#b30000', '1 g/t+'], [300, '#e34a33', '0.3–1 g/t'], [100, '#fc8d59', '100–300 ppb'], [30, '#fdcc8a', '30–100 ppb'], [0, '#fef0d9', 'under 30 ppb']];
+      function gcol(p) { if (p[2] == null) return '#9e9e9e'; if (p[11]) return '#ffffff'; for (var i = 0; i < GSTEP.length; i++) if (p[2] >= GSTEP[i][0]) return GSTEP[i][1]; return '#fef0d9'; }
+      function goldRefresh() {
+        if (!map.hasLayer(goldLayer)) return;
+        clearTimeout(gt); gt = setTimeout(function () {
+          var b = map.getBounds(), my = ++gseq;
+          fetch('/api/surveys/gold?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(4); }).join(','), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+              if (my !== gseq) return; goldLayer.clearLayers();
+              list.slice().reverse().forEach(function (p) {   // highest drawn last (on top)
+                var big = p[2] != null && p[2] >= 300;
+                var m = L.circleMarker([p[1], p[0]], { pane: 'surveyGold', renderer: o.canvas, radius: big ? 5 : 3.5, weight: 1, color: '#333', fillColor: gcol(p), fillOpacity: .95 });
+                m.on('click', function (e) { L.DomEvent.stopPropagation(e); goldCard(p, e.latlng); });
+                m.addTo(goldLayer);
+              });
+            });
+        }, 300);
+      }
+      map.on('moveend', goldRefresh); goldLayer.on('add', goldRefresh);
+      function goldCard(p, ll) {
+        var unit = p[5] === -1 ? 'ppb <small>(the heading says another unit, but values like these can only be ppb: read as ppb)</small>' : p[4] ? esc(p[4]) + (p[5] ? ' <small>(the page prints no unit; the report\'s own text gives ' + esc(p[4]) + ' on ' + pdf(p[10], p[8], p[5]) + ')</small>' : '') : '<b>unit not printed</b>';
+        var h = '<div class="ob-pop"><b>Gold ' + esc(p[3]) + (p[4] ? ' ' + esc(p[4]) : '') + '</b><br><small>Sample ' + esc(p[7] || '?') + ', ' + esc(p[6]) + ', report ' + esc(p[10]) + '</small>' +
+          '<div><small>Unit:</small> ' + unit + '</div>' + (p[6] === 'mmi' ? '<div><small>MMI is a partial leach: its ppb are far lower than a fire assay\'s and are not comparable with the colours of other samples.</small></div>' : '') + '<div><small>Read from:</small> ' + pdf(p[10], p[8], p[9], (/-(\d+)\.pdf$/i.test(p[8]) ? 'part ' + /-(\d+)\.pdf$/i.exec(p[8])[1] + ' ' : '') + 'p.' + p[9]) + '</div>' +
+          '<div><small><b>AI-read, not checked</b> (Admins only): the value and the coordinates are as the table prints them, placed with the datum the page gives (else NAD 83). Open the page and compare before trusting it.</small></div></div>';
+        L.popup({ maxWidth: 320 }).setLatLng(ll).setContent(h).openOn(map);
+      }
+      pics.push({ id: 'surveys-gold', label: 'Gold in filed sample tables (Admins only, AI-read, unchecked)', layer: goldLayer, minZoom: 10, zoomNote: 'Zoom in to see them',
+        key: '<small>Soil, rock, channel and sediment samples whose gold was read off the reports\' printed tables (drill core left out). Grey = unit not printed; white = below detection.</small><div>' +
+          GSTEP.map(function (s) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #333;background:' + s[1] + '"></span> ' + s[2]; }).join(' &nbsp;') + '</div>' });
+      pics.push({ id: 'surveys-pics', label: 'Survey pictures from filed reports (Admins only, unchecked)', layer: picLayer, minZoom: 9, zoomNote: 'Zoom in to see them',
+        key: '<small>Magnetics and VLF-EM gridded from readings read off the filed reports (posted values on their plan maps, or printed tables with UTM). Click a picture for its pages.</small>' });
     }
     return pics.concat([{ id: 'surveys-ont', label: 'Surveys in filed reports', layer: layer, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
       key: '<small>Every geophysical and geochemical survey found in the province\'s filed reports (public record). Tick kinds to show only those; none ticked = all.</small>' +
