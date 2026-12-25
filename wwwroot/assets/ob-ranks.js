@@ -21,7 +21,7 @@
 
   function load() {
     api('/api/ranks').then(function (d) {
-      rows = d.rows || []; updated = d.updated; CUTS = {}; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
+      rows = d.rows || []; updated = d.updated; CUTS = {}; POS = {}; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
       draw(); if (lastStatus && !lastStatus.running) paint(lastStatus);
     }).catch(function () { out.innerHTML = '<p class="rk-err">The list did not load. Try again.</p>'; });
   }
@@ -32,18 +32,24 @@
   var METALS = [['', 'Best of the five'], ['gold', 'Gold'], ['base', 'Copper, zinc, lead'], ['nickel', 'Nickel, platinum, palladium'], ['lithium', 'Lithium, cesium, tantalum'], ['silver', 'Silver, cobalt']];
   // a letter scale per metal (2026-12-25, Graham: "Own scale per metal"): each metal hands out A-E in the same shares as the best-metal letters
   // (A ~3% of ground, B ~33%...), ranked on that metal's own geology share, so the best gold ground is an A for gold
-  var CUTS = {};
+  // letters go by place in the line, not by a score cut-off, so ties can't swell a letter (2026-12-25, Graham: "Add tie-breaker"):
+  // same share for the metal -> better overall geology (best-metal share) -> bigger ground first
+  var CUTS = {}, POS = {};
   function cuts(m) {
     var u = rows.filter(function (r) { return r.kind !== 'whole' && r.made; });
     var share = {}, n = 0; u.forEach(function (r) { if (r.geo) { share[r.geo] = (share[r.geo] || 0) + 1; n++; } });
-    var vals = u.map(function (r) { return r.gp && r.gp[m]; }).filter(function (v) { return v != null; }).sort(function (a, b) { return b - a; });
-    var c = {}, acc = 0;
-    LET.forEach(function (g) { acc += (share[g] || 0) / (n || 1); c[g] = vals.length ? vals[Math.min(vals.length - 1, Math.max(0, Math.ceil(acc * vals.length) - 1))] : 0; });
-    CUTS[m] = c;
+    var line = u.filter(function (r) { return r.gp && r.gp[m] != null; }).sort(function (a, b) {
+      return (b.gp[m] - a.gp[m]) || ((b.geoPct || 0) - (a.geoPct || 0)) || ((b.ha || 0) - (a.ha || 0));
+    });
+    var lets = {}, pos = {}, acc = 0, k = 0;
+    LET.forEach(function (g) { acc += (share[g] || 0) / (n || 1); var end = g === 'E' ? line.length : Math.round(acc * line.length); for (; k < end; k++) { lets[line[k].key] = g; pos[line[k].key] = k; } });
+    u.forEach(function (r) { if (r.whole && lets[r.key]) { var w = lets[r.whole]; if (!w || LET.indexOf(lets[r.key]) < LET.indexOf(w)) lets[r.whole] = lets[r.key]; if (pos[r.whole] == null || pos[r.key] < pos[r.whole]) pos[r.whole] = pos[r.key]; } });   // a whole = its best part
+    CUTS[m] = lets; POS[m] = pos;
   }
-  function letterFor(p, m) { if (p == null) return null; if (!CUTS[m]) cuts(m); for (var i = 0; i < 4; i++) if (p >= CUTS[m][LET[i]]) return LET[i]; return 'E'; }
+  function placeFor(r, m) { if (!CUTS[m]) cuts(m); var v = POS[m][r.key]; return v == null ? 1e9 : v; }
+  function letterFor(r, m) { if (!CUTS[m]) cuts(m); return CUTS[m][r.key] || null; }
   function gp(r) { return st.metal ? (r.gp && r.gp[st.metal] != null ? r.gp[st.metal] : null) : r.geoPct; }
-  function gl(r) { return st.metal ? letterFor(gp(r), st.metal) : r.geo; }
+  function gl(r) { return st.metal ? letterFor(r, st.metal) : r.geo; }
   function metalName() { var m = METALS.filter(function (x) { return x[0] === st.metal; })[0]; return m ? m[1] : ''; }
   function km2(r) { return Math.max(0.01, r.ha / 100); }
   // a letter against a from-to range of stops (5 = no letter)
@@ -79,9 +85,9 @@
   };
   var KEYS = {
     comb: function (r) { var c = comb(r); return c == null ? 1e9 : -c; },
-    top: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (gp(r) || 0)); }, beats: function (r) { var g = gp(r); return g != null ? -g : 1e9; },
+    top: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (gp(r) || 0)); }, beats: function (r) { if (st.metal) return placeFor(r, st.metal); var g = gp(r); return g != null ? -g : 1e9; },
     found: function (r) { return r.rank != null ? r.rank : 1e9 + (100 - (gp(r) || 0)); },
-    geo: function (r) { var g = gp(r); return g != null ? -g : 1e9; },
+    geo: function (r) { if (st.metal) return placeFor(r, st.metal); var g = gp(r); return g != null ? -g : 1e9; },
     name: function (r) { return (r.name || '').toLowerCase(); }, company: function (r) { return (r.company || '').toLowerCase(); }, town: function (r) { return (r.town || '').toLowerCase(); },
     ha: function (r) { return -r.ha; }, holes: function (r) { return -r.holes; }, files: function (r) { return -r.files; }, shows: function (r) { return -r.shows; },
     heat: function (r) { return r.heat != null ? -r.heat : 1e9; }, pieces: function (r) { return -r.pieces; },
