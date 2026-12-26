@@ -1,6 +1,7 @@
 @page "/map/3d"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
 @inject OreBrain.Data.AppDbContext Db
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Af
 @using Microsoft.EntityFrameworkCore
 @{
     // A property of the set that is on, on its real ground in 3D (2026-12-19). Data: Services/Terrain.cs and the /map layers (/api/geo/*).
@@ -18,6 +19,17 @@
     var boxText = box is null ? null : string.Join(",", box.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     var title = packProp?.Name ?? Request.Query["t"].ToString().Trim();
     var name = box is not null ? (title.Length is > 0 and <= 80 ? title : "Selected area") : names.Contains(want) ? want : names.FirstOrDefault();
+    // ?p= names ground that isn't in the set that's on (2026-12-25, Graham saw Kirkland West open for p=Eby-Otto under Stardust Metal): say so, and offer
+    // to switch to a set this login may open that holds it (own ground, not a neighbour), instead of quietly showing another property
+    string? missing = null; OreBrain.Data.HighlightSet? holdsIt = null;
+    if (box is null && want.Length > 0 && !names.Contains(want))
+    {
+        missing = want;
+        var mine = await OreBrain.Services.HighlightSets.AllowedAsync(HttpContext, Db);
+        var ids = mine.Where(s => s.Id != set?.Id).Select(s => s.Id).ToList();
+        var sid = await Db.HighlightProperties.AsNoTracking().Where(p => ids.Contains(p.SetId) && p.Name == want && p.Outline != null && !p.IsNeighbour).Select(p => (int?)p.SetId).FirstOrDefaultAsync();
+        holdsIt = mine.FirstOrDefault(s => s.Id == sid);
+    }
     var ownData = set is null ? [] : await OreBrain.Services.SetData.VisibleAsync(HttpContext, Db, set.Id);   // the set's own grid lines etc. (ob-setdata.js)
 }
 @section Head {
@@ -52,6 +64,10 @@
     .ob3-btns button { font:inherit; font-size:13px; padding:6px 11px; border:0; border-radius:4px; background:rgba(255,255,255,.92); cursor:pointer; }
     .ob3-btns { flex-wrap:wrap; right:calc(var(--dw) + 250px); }
     /* the Cuts bar: dark, floating at the top right, like Kirkland Gold's (2026-12-21) */
+    .ob3-wrong { position:absolute; left:50%; top:52px; transform:translateX(-50%); z-index:6; max-width:min(560px, calc(100% - var(--dw) - 40px)); background:#fff8e1; color:#3a2a00; border:1px solid #e3b23c;
+                 border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.35); padding:10px 14px; font-size:14px; line-height:1.4; }
+    .ob3-wrong form { margin:0; } .ob3-wrong .b { display:flex; gap:8px; margin-top:8px; } .ob3-wrong button { font:inherit; font-size:13px; padding:5px 11px; border-radius:6px; cursor:pointer; border:1px solid #c99a2e; background:#fff; }
+    .ob3-wrong button.go { background:#e3b23c; border-color:#e3b23c; color:#1c1400; font-weight:600; }
     .ob3-cuts { position:absolute; top:10px; right:calc(var(--dw) + 10px); z-index:5; width:max-content; max-width:min(380px, calc(100% - var(--dw) - 20px)); display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px;
                 padding:5px 6px 5px 10px; background:#17222c; color:#e6ebf0; border:1px solid #2c3a47; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.35); font:12.5px system-ui,sans-serif; }
     .ob3-cuts .ch { font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:#d9a23b; }
@@ -203,6 +219,25 @@ else
     </aside>
     <div class="ob3-view">
       <canvas id="ob3" role="img" aria-label="3D view of the ground at @name"></canvas>
+      @if (missing is not null)
+      {
+        <div class="ob3-wrong" role="alert">
+          @if (holdsIt is not null)
+          {
+            <form method="post" action="/set/switch">
+              <input type="hidden" name="__RequestVerificationToken" value="@Af.GetAndStoreTokens(HttpContext).RequestToken">
+              <input type="hidden" name="slug" value="@holdsIt.Slug"><input type="hidden" name="back" value="/map/3d?p=@Uri.EscapeDataString(missing)">
+              <b>@missing</b> is in @holdsIt.Name's set, not @(set?.Name ?? "this one")'s. @(name is null ? "" : "This view shows " + name + " instead.")
+              <div class="b"><button type="submit" class="go">Switch to @holdsIt.Name</button><button type="button" onclick="this.closest('.ob3-wrong').remove()">Stay on @(set?.Name ?? "this set")</button></div>
+            </form>
+          }
+          else
+          {
+            <span>No property called <b>@missing</b> in the sets you can open. @(name is null ? "" : "This view shows " + name + " instead.")</span>
+            <div class="b"><button type="button" onclick="this.closest('.ob3-wrong').remove()">OK</button></div>
+          }
+        </div>
+      }
       <div class="ob3-btns"><button type="button" id="ob3-home" title="Back to the starting view (stops the tour and fly around)">Reset</button><button type="button" id="ob3-center" title="Keep this angle and zoom, bring the ground back to the middle">Center</button><button type="button" id="ob3-top">From above</button><button type="button" id="ob3-spin" title="Circle slowly round the middle of the view">Fly around</button></div>
       <div class="ob3-nav"><canvas id="ob3-compass" title="Drag to turn (sideways) and tilt (up and down). Click a letter to look that way; click the middle for north up."></canvas><span id="ob3-tilt"></span></div>
       @* Cuts: a dark floating bar at the top right of the view, beside the depth bar, as on Kirkland Gold (2026-12-21). The section moved here from the side panel. *@
@@ -217,7 +252,7 @@ else
           <button type="button" class="on-cut" id="ob3-flip" title="Look at the section from the other side">Flip side</button><button type="button" class="on-cut" id="ob3-cclear" title="Turn the section off">Clear</button></span>
         <p class="sub" id="ob3-cut-note" hidden>Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.</p>
       </div>
-      <div class="ob3-depth" id="ob3-depth" title="Drag down to look below the ground: the ground picture drops to that depth and each drill hole is marked where it crosses it">
+      <div class="ob3-depth" id="ob3-depth" title="Drag down to look below the ground: each drill hole is marked where it crosses that depth, and this set's 3D models are sliced there (a depth slice follows the bar, shells are outlined where they meet it)">
         <div class="dh">Depth</div>
         <div class="dtrack"><span class="dband" id="ob3-dband" title="How deep the drawn holes go"></span><input type="range" id="ob3-dz" min="0" max="500" step="10" value="0" aria-label="Depth below the ground (top = the ground)"></div>
         <div class="dv" id="ob3-dlab"></div>
@@ -245,6 +280,7 @@ else
     // the rail (2026-12-23, as /map's ob-rail.js): a button shows its part of the panel; the button that is on, or «, folds the panel away.
     // A card opening brings the panel back (on phones the card is a bottom sheet of its own). Remembered: localStorage ob3-rail = view|shut.
     (function () {
+      var SETNAME = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(set?.Name ?? "This set")), WORD = { targets: 'target', minerals: 'mineral and sample', drilling: 'drill-hole', surveys: 'survey', geology: 'geology', land: 'land', base: 'map' };
       var side = document.querySelector('.ob3-side'), card = document.getElementById('ob3-card'), btns = document.querySelectorAll('.ob-rail [data-v]'),
           phone = window.matchMedia('(max-width:760px)'), view = 'layers', open = true;
       try { var r = (localStorage.getItem('ob3-rail') || '').split('|'); if (/^(prop|layers|view|m:\w+)$/.test(r[0])) view = r[0]; open = r[1] !== 'shut'; } catch (e) { }
@@ -260,7 +296,9 @@ else
           if (menu) lay.insertBefore(own, none); else if (own.parentNode !== home) home.appendChild(own);
           if (window.obSetData3dMenu) ownN = obSetData3dMenu(menu);
         }
-        document.getElementById('ob3-m-none').hidden = !menu || ownN > 0 || !!lay.querySelector('[data-m]:not(.ob3-mhide):not(h3):not(.key)');
+        var mn = document.getElementById('ob3-m-none'); mn.hidden = !menu || ownN > 0 || !!lay.querySelector('[data-m]:not(.ob3-mhide):not(h3):not(.key)');
+        // why it is empty (2026-12-25, Graham saw "Nothing for this menu" under Stardust Metal and took it for broken): worded like /map's Access note (ob-layers.js `note`)
+        if (!mn.hidden) mn.innerHTML = SETNAME + ' has no ' + (WORD[menu] || menu) + ' data of its own yet. A client\'s own ' + (WORD[menu] || menu) + ' data shows here once loaded (Admin › Highlight sets › Own map data). The province\'s layers for this menu are on <a href="/map">the 2D map</a>.';
         btns.forEach(function (b) { var on = open && b.getAttribute('data-v') === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
         if (!phone.matches) try { localStorage.setItem('ob3-rail', view + '|' + (open ? 'open' : 'shut')); } catch (e) { }
       }
