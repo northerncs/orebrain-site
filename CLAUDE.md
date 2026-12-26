@@ -62,6 +62,9 @@
   Tables ProspectRuns / ProspectCells (the "why" JSON per cell). Admin › Public map layers › Build the heat map (~40 s). /map layer "Where to
   look – FIRST DRAFT" = one PNG (`/api/geo/prospect/{id}.png`); a click calls `/api/geo/prospect/at`. Front-page shots in
   `wwwroot/assets/shots` were taken with the highlight-set panes hidden (public data only).
+  **Areas + stage 1** (2026-12-25): `Prospect.Areas` (kl, abitibi); build in the background from Admin › Public map layers (area + "put it on the map" tick, run list with Preview `/map?heatrun=id` and Make current) or `dotnet OreBrain.dll --heatmap <area> [--current]` (no web server).
+  New runs store a class index per cell (`ProspectCells.Cls`) + the run's classes/weights once (`ProspectRun.Classes`); **read reasons only through `Prospect.WhyOf`** (old runs keep Why JSON); in-memory `Prospect.GridAsync`.
+  Whole-camp check (`ProspectRun.CampCheck`): each camp in `Area.Camps` hidden, weights learned outside it. Run 6 = Abitibi (579,080 cells), **current since 2026-12-25** (Graham: "Make it current").
   **Cobalt Group cover is its own rock class** since run 3 (2026-12-20, `Prospect.RockClass`): younger rock on top of the Archean, none of the 44 deposits on it, weight -2.65; Archean
   sediments went from +0.37 to +1.48. The map's geology layer still shows one "Sedimentary (Precambrian)" colour. After any heat map build, rebuild the targets and deal lists too.
 - **Report reading** (2026-12-18): a Claude Code job on Graham's Max plan, not a server worker and not the API: `Tools/ReadReports/README.md`.
@@ -77,7 +80,7 @@
   load takes 1-3 min. **The services answer black / empty instead of an error when asked for the wrong detail** (photos finer than 5, 7 or 40 m a pixel; LiDAR at
   10-14 m): the limits are in Terrain.cs. Hole paths are drawn only when the record has length, dip and bearing, never for underground holes. **Section** (2026-12-21, side panel): two clicks on the ground keep only a 100 m-1 km slice along the line (renderer clipping planes), seen from the side at ×1, with the ground line, an earth fill and a height grid in metres above sea level. `?cut=lon,lat,lon,lat&cw=<m>&mark=lon,lat,lon,lat` opens one; each best target has a "Section" link (`urlCut` in ob-targets.js: the block's long side + 0.95 km each end, 1 km wide, block in purple).
   "Where to look" tick (off at first) = the current `ProspectRun` over the ground, same colours and same click answer as /map; greyed out with a note where the run
-  doesn't reach (today only the Kirkland Lake-Larder Lake belt). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
+  doesn't reach (since 2026-12-25 the Ontario Abitibi box -82.6..-79.45, 47.55..48.95). The colours and the card's wording are in both `ob-3d.js` and `Map/Index.cshtml`: change both.
   - **KG-style controls** (2026-12-21/22, all in `ob-3d.js` + `ThreeD.cshtml`, copied in behaviour from KG's `3d-viewer-full.html`, not linked): left-drag on the ground pans, right-drag or a drag on the dark space turns/tilts (never below side-on);
     wheel zooms toward the pointer (our own handler, the controls' wheel is blocked); pixel ratio capped at 1.5 as KG and the ground mesh ~320 a side, was 480 (2026-12-24, Graham: "clunky" → "Lighten the ground"; point sizes use the pixel ratio, so don't switch it while moving); `reanchor()` keeps the turn point on the ground at screen centre (`groundRay` steps the height grid, no triangle raycast).
     Compass (drag = turn/tilt, letter = face that way), zoom ± (Alt ± = depth), Fly around, side-panel View buttons (90/180/270/360, Side view), Ctrl/Shift + arrows.
