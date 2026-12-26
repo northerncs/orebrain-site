@@ -138,8 +138,13 @@ def make_one(doc, p, fit, datum, zone, out_png):
     mpp = (e1 - e0) / sw
     return [round(w, 6), round(s, 6), round(e, 6), round(n, 6)], round(mpp, 2), [ow, oh]
 
+STARTED = None   # shared dict tech -> (pid, start time), so the main process can stop a report that hangs
+def init(d):
+    global STARTED; STARTED = d
+
 def work(job):
     db, out, tech, box, pages = job
+    if STARTED is not None: STARTED[tech] = (os.getpid(), time.time())
     import pymupdf
     pymupdf.TOOLS.mupdf_display_errors(False)
     con = sqlite3.connect(f'file:{db}?mode=ro', uri=True); res = []
@@ -204,12 +209,25 @@ def make(a):
     if a.limit: jobs = jobs[:a.limit]
     print(len(jobs), 'reports,', sum(len(j[4]) for j in jobs), 'pages to try; skipped', dict(skip), flush=True)
     idx = open(idxp, 'a', encoding='utf-8'); n = placed = 0; why = collections.Counter(); left = {j[2] for j in jobs}
-    with mp.Pool(a.workers, maxtasksperchild=50) as pool:
+    # a report over SLOW seconds (one PDF hangs even on open, 2026-12-26) is stopped: its worker is killed, the pool makes a new one,
+    # and its pages are written as 'report too slow' so a re-run skips them
+    SLOW = 300; pages_of = {j[2]: j[4] for j in jobs}; mgr = mp.Manager(); started = mgr.dict(); last = time.time()
+    with mp.Pool(a.workers, initializer=init, initargs=(started,), maxtasksperchild=10) as pool:   # 10: frees memory sooner (PC paging 2026-12-26)
         it = pool.imap_unordered(work, jobs, chunksize=1)
-        while True:
-            try: res = it.next(timeout=600)
+        while left:
+            try: res = it.next(timeout=20); last = time.time()
             except StopIteration: break
-            except mp.TimeoutError: print('stopped waiting for', len(left), 'reports:', ','.join(sorted(left)), flush=True); pool.terminate(); break
+            except mp.TimeoutError:
+                for t, (pid, t1) in list(started.items()):
+                    if t in left and time.time() - t1 > SLOW:
+                        try: os.kill(pid, 9)
+                        except OSError: pass
+                        for f, pg, ks in pages_of[t]:
+                            r = {'tech': t, 'file': f, 'page': pg, 'kinds': ks, 'why': f'report too slow (over {SLOW} s)'}
+                            idx.write(json.dumps(r) + '\n'); why[r['why']] += 1
+                        idx.flush(); left.discard(t); n += 1; last = time.time(); print('too slow, stopped:', t, flush=True)
+                if time.time() - last > 1800: print('stopped waiting for', len(left), 'reports:', ','.join(sorted(left)), flush=True); pool.terminate(); break
+                continue
             for r in res:
                 idx.write(json.dumps(r) + '\n'); why[r['why'] or 'placed'] += 1; placed += r['why'] is None
             idx.flush(); n += 1
