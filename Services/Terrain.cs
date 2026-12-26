@@ -87,6 +87,7 @@ public static class Terrain
     }
 
     static readonly GeometryFactory Wgs84 = new(new PrecisionModel(), 4326);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Body)> GoldCache = new();   // /api/3d/gold, 30 min
 
     static async Task<Spot?> Find(HttpContext h, AppDbContext db, string? name, string? box)
     {
@@ -189,12 +190,16 @@ public static class Terrain
             h.Response.Headers.CacheControl = "private, no-store";
             if (await Find(h, db, p, box) is not { } f) return Results.NotFound();
             var a = AreaOf(f.Outline);
+            // kept 30 min per area (2026-12-25): a big area takes 30 s-2 min (PackGold over every hole's reports), and a busy PC times SQL out
+            var gk = $"{a.Key}|{PropertyFacts.CheckedOnly}";
+            if (GoldCache.TryGetValue(gk, out var gc) && gc.At > DateTime.UtcNow.AddMinutes(-30)) return Results.Json(gc.Body);
             bool In((double E, double N) q) => q.E >= a.E0 && q.E <= a.E1 && q.N >= a.N0 && q.N <= a.N1;
             var mid = f.Outline.EnvelopeInternal.Centre;
             double dLat = (a.N1 - a.N0) / 111000 / 2 * 1.1, dLon = (a.E1 - a.E0) / 111000 / Math.Cos(mid.Y * Math.PI / 180) / 2 * 1.1;
             double s = mid.Y - dLat, n = mid.Y + dLat, w = mid.X - dLon, e = mid.X + dLon;
             var holes = (await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e).ToListAsync(ct))
                 .Where(x => In(Utm(x.Lat, x.Lon, a.Zone))).ToList();
+            db.Database.SetCommandTimeout(120);   // a big area's report query passes 30 s when the PC is short of memory (the answer is then kept, above)
             var (gold, note) = await PackGold.ReadAsync(db, env, holes, ct);
             // the same hole under two spellings (2026-12-25, Graham: "Fix the duplicates"): MG04-03 / MG-04-03, MG04-1 / MG-04-01..., one log filed in two
             // reports, plotted ~800 m apart by the province with lengths and directions that do not always agree. One hole = names equal once dashes,
@@ -213,7 +218,9 @@ public static class Terrain
                 .Where(x => OneHole(x.g, x.b)).Take(10)   // 0.1 g/t+, one line per hole (the province lists some holes twice)
                 .Select(x => new { id = x.g.Id, name = x.g.Name, from = x.b.From, to = x.b.To, gpt = x.b.Gpt, report = x.b.Report, page = x.b.Page, @checked = x.b.Checked })
                 .ToList();
-            return Results.Json(new { note, holes = gold.Count(g => g.Samples.Count > 0), samples = gold.Sum(g => g.Samples.Count), checkedOnly = PropertyFacts.CheckedOnly, best });
+            object body = new { note, holes = gold.Count(g => g.Samples.Count > 0), samples = gold.Sum(g => g.Samples.Count), checkedOnly = PropertyFacts.CheckedOnly, best };
+            GoldCache[gk] = (DateTime.UtcNow, body);
+            return Results.Json(body);
         }).RequireAuthorization("DataRoom");
 
         // one hole's gold, for the 3D hole card (2026-12-25, Graham: "Selected drill hole needs more information"): same reading rules,
