@@ -68,7 +68,7 @@
     .ob-redline { filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 6px rgba(227,38,46,.7)); }   /* own ground: the red line, a white edge and a soft red glow (2026-12-23, Graham: "Its our land...make it stand out") */
     .ob-label.ob-own { cursor:pointer; background:rgba(22,35,47,.92); border-left:4px solid #e3262e; border-radius:3px; padding:3px 9px 4px 7px; line-height:1.2; box-shadow:0 2px 8px rgba(0,0,0,.35); }
     .ob-label.ob-own .k { display:block; color:#f2b631; font-size:14px; font-weight:700; letter-spacing:.02em; } .ob-label.ob-own .n { display:block; font-size:11.5px; font-weight:500; opacity:.85; }
-    .ob-other-glow { filter:drop-shadow(0 0 3px #00b8d4) drop-shadow(0 0 8px #00b8d4); } .ob-label.ob-other { background:rgba(0,96,112,.9); } .ob-label.ob-other small { font-weight:400; opacity:.85; }
+    .ob-other-glow { filter:drop-shadow(0 0 2px rgba(0,184,212,.45)); } .leaflet-roads-pane .leaflet-tile-container:not([style*="z-index: 19"]) { display:none; } .ob-label.ob-other { background:rgba(0,96,112,.9); } .ob-label.ob-other small { font-weight:400; opacity:.85; }
     .ob-label { background:rgba(22,35,47,.85); color:#fff; border:0; box-shadow:none; font-weight:600; padding:2px 7px; }
     .ob-label.nbr { background:rgba(255,255,255,.9); color:#1d2730; font-weight:500; }
     .ob-label::before { display:none; }
@@ -558,6 +558,19 @@ else
     var roads = L.layerGroup([
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, opacity: .9, className: 'ob-roads' }),
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources', className: 'ob-roads' }) ]);
+    // (2026-12-25, Graham: "fix the blob"): after a zoom Leaflet keeps the old level's tiles, stretched, until the new ones load - a
+    // highway shield from zoom 6 became a huge blurred maple leaf over Kirkland Lake. Hide the roads and names while zooming; show them
+    // again once the new tiles have loaded (or after 5 s at most). Leaflet can also keep an old level for seconds after that, so the CSS
+    // rule .leaflet-roads-pane (top of the page) shows only the level in front (z-index 19 = these layers' maxZoom).
+    (function () {
+      var pane = map.getPane('roads'), timer = null, since = 0, moved = true;   // moved: the zoom has ended and the new tiles are asked for
+      function check() {
+        var busy = false; roads.eachLayer(function (t) { if (t.isLoading()) busy = true; });
+        if ((moved && !busy) || Date.now() - since > 5000) { clearInterval(timer); timer = null; pane.style.opacity = ''; }
+      }
+      map.on('zoomstart', function () { if (!map.hasLayer(roads)) return; pane.style.opacity = 0; since = Date.now(); moved = false; if (!timer) timer = setInterval(check, 150); });
+      map.on('moveend', function () { setTimeout(function () { moved = true; }, 0); });
+    })();
     var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
     var shortList = window.obShortList ? obShortList(map, { esc: esc }) : null;   // the two area short lists, Admins only (wwwroot/assets/ob-shortlist.js)
     var ownGroup = window.obSetDataMap ? obSetDataMap(map) : null;   // the set's own grid lines etc. (wwwroot/assets/ob-setdata.js)

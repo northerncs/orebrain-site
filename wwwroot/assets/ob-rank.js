@@ -134,6 +134,18 @@
     var roads = L.layerGroup([
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, opacity: .9 }),
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'roads', maxZoom: 19, maxNativeZoom: 17, attribution: 'Roads and places &copy; Esri and its sources' }) ]).addTo(pick);
+    // (2026-12-25, Graham: "fix Rank page", as /map's blob fix): after a zoom Leaflet keeps the old level's tiles, stretched, so a highway
+    // sign became a huge blurred blob. Roads and names hide while zooming and come back once the new tiles load (5 s at most); ob-rank.css
+    // shows only the level in front (z-index 19 = maxZoom), so a leftover stretched level never shows.
+    (function () {
+      var pane = pick.getPane('roads'), timer = null, since = 0, moved = true;
+      function check() {
+        var busy = false; roads.eachLayer(function (t) { if (t.isLoading()) busy = true; });
+        if ((moved && !busy) || Date.now() - since > 5000) { clearInterval(timer); timer = null; pane.style.opacity = ''; }
+      }
+      pick.on('zoomstart', function () { if (!pick.hasLayer(roads)) return; pane.style.opacity = 0; since = Date.now(); moved = false; if (!timer) timer = setInterval(check, 150); });
+      pick.on('moveend', function () { setTimeout(function () { moved = true; }, 0); });
+    })();
     L.control.layers({ 'Map': street, 'Satellite': sat }, { 'Roads and places': roads, 'Claims (who holds what)': claims }, { position: 'topright' }).addTo(pick);
     var zoomNote = L.control({ position: 'bottomleft' });
     zoomNote.onAdd = function () { var d = L.DomUtil.create('div', 'rk-pick-note'); d.textContent = 'Zoom in to see the claims'; return d; };

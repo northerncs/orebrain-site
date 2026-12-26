@@ -170,3 +170,5 @@
 
 /* a report made ahead (Services/AllReports.cs, /map/ranks) */
 .rk-unit { font-size:13px; background:#f3f6fa; border-left:3px solid #8aa4c0; padding:4px 8px; }
+/* roads and names on the pick map: only the tile level in front (2026-12-25 blob fix; see ob-rank.js) */
+.leaflet-roads-pane .leaflet-tile-container:not([style*="z-index: 19"]) { display:none; }

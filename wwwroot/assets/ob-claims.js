@@ -35,7 +35,8 @@ function obClaims(map, o) {
     var i = f.properties.h, h = H(i), c = h ? h.colour : '#888';
     if (!shown(i)) return { stroke: false, fill: false };
     var off = focus !== null && focus !== i, priv = h && h.type === 'private';
-    return { color: off ? '#8a8f96' : map.hasLayer(o.photo) ? c : dark(c), weight: off ? .5 : focus === i ? 3 : 1.6, opacity: off ? .5 : .95, fillColor: off ? '#b8bdc4' : c, fillOpacity: off ? .12 : priv ? .38 : .58 };
+    // (2026-12-24, Graham: borders "the same way" as kirklandgold.com: lighter in the middle, a firm darker edge)
+    return { color: off ? '#8a8f96' : dark(c), weight: off ? .5 : focus === i ? 3.2 : 2.2, opacity: off ? .5 : 1, fillColor: off ? '#b8bdc4' : c, fillOpacity: off ? .12 : priv ? .28 : .42 };
   }
   function restyle() { blocks.setStyle(style); label(); draw(); }
 
@@ -230,7 +231,7 @@ function obClaims(map, o) {
       var svg = L.svg({ pane: 'whoother' }), box = $('ob-who-sets'), html = '';
       d.features.forEach(function (f) {
         var s = f.properties.slug, g = others[s] || (others[s] = { name: f.properties.set, layer: L.layerGroup() });
-        L.geoJSON(f, { renderer: svg, interactive: false, style: { color: '#00b8d4', weight: 3, fillColor: '#00b8d4', fillOpacity: .18, className: 'ob-other-glow' } }).addTo(g.layer);
+        L.geoJSON(f, { renderer: svg, interactive: false, style: { color: '#00b8d4', weight: 1.8, opacity: .8, fill: false, className: 'ob-other-glow' } }).addTo(g.layer);
         if (f.properties.lat != null) L.circleMarker([f.properties.lat, f.properties.lon], { renderer: svg, radius: 0, stroke: false, fill: false, interactive: false })
           .bindTooltip(esc(f.properties.name) + ' <small>· ' + esc(f.properties.set) + '</small>', { permanent: true, direction: 'right', className: 'ob-label ob-other', offset: [6, 0] }).addTo(g.layer);
       });
