@@ -312,8 +312,9 @@
     pickX.onclick = clearPick; document.addEventListener('keydown', function (e) { if (e.key === 'Escape') clearPick(); });
     function holeFilter() {
       var dc = $('ob3-hf-dec').value, fm = $('ob3-hf-firm').value, pth = $('ob3-hf-path').checked;
-      buildHoles(dc || fm || pth ? function (h) {
-        return (!dc || String(holeDecade(h)) === dc) && (!fm || holeFirm(h) === fm) && (!pth || h[3] != null);
+      var cov = window.obSetDataCovered;   // public holes the set's own holes already carry (ob-setdata.js holeCover, 2026-12-25): left out while those are ticked
+      buildHoles(dc || fm || pth || cov ? function (h) {
+        return (!cov || !cov(h[0], h[1], h[2], h[8], h[3])) && (!dc || String(holeDecade(h)) === dc) && (!fm || holeFirm(h) === fm) && (!pth || h[3] != null);
       } : null);
       sg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)); sg.computeBoundingSphere();
       cg.setAttribute('position', new THREE.Float32BufferAttribute(col, 3)); cg.computeBoundingSphere();
@@ -328,6 +329,8 @@
       if (y1) x += '<div>Years ' + y0 + (y1 > y0 ? '–' + y1 : '') + (dec ? ' · busiest: the ' + dec[0] + 's (' + dec[1] + ')' : '') + '</div>';
       if (deep) x += '<div>Longest: <a href="#" data-fly="' + deep[0] + '">' + esc(holeName(deep)) + '</a>, ' + Math.round(deep[3]).toLocaleString() + ' m' + (deep[8] ? ', ' + deep[8] : '') + (deep[9] ? ', ' + esc(deep[9]) : '') + '</div>';
       if (firms.length) x += '<div>Most holes: ' + firms.map(function (f) { return esc(f[0]) + ' (' + f[1] + ')'; }).join(', ') + '</div>';
+      var cov = window.obSetDataCovered, hid = cov ? S.holes.filter(function (h) { return cov(h[0], h[1], h[2], h[8], h[3]); }).length : 0;
+      if (hid) x += '<div>' + hid.toLocaleString() + ' public hole' + (hid === 1 ? '' : 's') + ' hidden: in this set\'s own holes. Untick those to see ' + (hid === 1 ? 'it' : 'them') + '.</div>';
       x += '<div class="fine">Source: Ontario Drill Hole Database (Ontario Geological Survey)</div>';
       $('ob3-hsum').innerHTML = x; if (typeof markPickRow === 'function') markPickRow();
       var mr = mdiRec || [], mins = mr.length ? tally(mr.filter(function (r) { return r.c; }), function (r) { return String(r.c).split(',')[0].trim(); }).slice(0, 6) : [];
@@ -1331,6 +1334,7 @@
       writeUrl(); var bt = this.querySelector('.t') || this, done = function (t) { bt.textContent = t; setTimeout(function () { bt.textContent = 'Link'; }, 1600); };
       if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(function () { done('Copied'); }, function () { done('Failed'); }); else done('Failed');
     };
+    window.ob3.refilterHoles = holeFilter;   // ob-setdata.js calls it when the set's own holes are ticked on or off (public holes they carry are left out)
 
     // ---- Save picture: the view as it is, with the compass, a caption (place, depth, section) and the sources under it
     $('ob3-shot').onclick = function () {

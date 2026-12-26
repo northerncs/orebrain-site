@@ -108,6 +108,21 @@
       (hole ? '<p class="fine">At the collar; the metres are along the hole. Click a photo for the large copy.</p>' : '<p class="fine">Click a photo for the large copy.</p>') + photoThumbs(d.id, s.list) +
       (d.source ? '<p class="fine">Source: ' + esc(d.source) + '</p>' : '') + '<p class="fine">This set\'s own data: shown only to its logins.</p>';
   }
+  // ---- public drill holes a set's own holes already carry (2026-12-25, Bulk additions for Graham: "Yes, do both"; Kirkland Gold: 103 of its 120 are in the province's database).
+  // Covered = the same province hole number (`ogs_hole` in the set's collar file), else a collar within 15 m with the same year or a length within 1 m (the public
+  // record sends no hole name). Only `holes` datasets cover; planned holes cover nothing. 3D uses it (obSetData3d -> ob3.refilterHoles); /map has the same rule in Map/Index.cshtml.
+  function holeCover(fcs) {
+    var ogs = {}, pts = [];
+    fcs.forEach(function (fc) { fc.features.forEach(function (f) {
+      var p = f.properties.p || {}, g = f.geometry || {}, c = g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : null;
+      if (+p.ogs_hole) ogs[+p.ogs_hole] = 1; else if (c) pts.push({ lon: c[0], lat: c[1], y: parseInt(p.year, 10) || null, m: +p.length || null });
+    }); });
+    return function (id, lat, lon, year, len) {
+      if (ogs[+id]) return true; var k = 111320 * Math.cos(lat * Math.PI / 180);
+      return pts.some(function (h) { var dx = (lon - h.lon) * k, dy = (lat - h.lat) * 110540; return dx * dx + dy * dy <= 225 && ((h.y && +year === h.y) || (h.m && len && Math.abs(len - h.m) <= 1)); });
+    };
+  }
+  window.obSetDataHoleCover = holeCover;
   function holeCard(n, p, d) {
     var g = holeGold(p).sort(function (a, b) { return b[2] - a[2]; }), best = g.slice(0, 6);
     return '<h3>' + esc(n) + '</h3><p>' + esc(title(d)) + (d.kind === 'planned' ? ' · <b>planned, not drilled</b>' : '') + '</p>' +
@@ -274,15 +289,19 @@
     var groups = {};
     (function wait() { if (window.ob3 && window.ob3.world) go(); else setTimeout(wait, 300); })();
     function go() {
-      var ob3 = window.ob3;
+      var ob3 = window.ob3, hfc = {};   // hfc: the set's own holes files loaded so far, for holeCover
+      function recover() {   // the public holes the ticked own holes carry are left out of ob-3d.js's drawing
+        var on = Object.keys(hfc).filter(function (k) { var b = host.querySelector('[data-sd="' + k + '"]'); return b && b.checked; }).map(function (k) { return hfc[k]; });
+        window.obSetDataCovered = on.length ? holeCover(on) : null; if (ob3.refilterHoles) ob3.refilterHoles();
+      }
       host.querySelectorAll('[data-sd]').forEach(function (box) {
         var id = box.getAttribute('data-sd');
         function sync() {
           var kk = host.querySelector('[data-sdk="' + id + '"]'); if (kk) kk.style.display = box.checked ? '' : 'none';
-          if (groups[id]) { groups[id].visible = box.checked; tidy3.n = (tidy3.n || 0) + 1; ob3.draw(); return; }
+          if (groups[id]) { groups[id].visible = box.checked; tidy3.n = (tidy3.n || 0) + 1; if (hfc[id]) recover(); ob3.draw(); return; }
           if (!box.checked) return;
           groups[id] = new THREE.Group(); ob3.world.add(groups[id]);
-          get(id).then(function (fc) { fc.id = id; var n = build(fc, groups[id], ob3); watchTidy(ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
+          get(id).then(function (fc) { fc.id = id; if (fc.kind === 'holes') { hfc[id] = fc; recover(); } var n = build(fc, groups[id], ob3); watchTidy(ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
             if (el && fc.kind === 'picture' && fc.features[0] && !host.querySelector('[data-sdk="' + id + '"]')) {   // the colour key under the tick, not in it
               var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.style.margin = '0 0 8px 24px'; kd.innerHTML = picKey(fc.features[0].properties.p);
               el.parentNode.insertAdjacentElement('afterend', kd); } ob3.draw(); });
