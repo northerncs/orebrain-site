@@ -166,7 +166,8 @@
         var unit = p[5] === -1 ? 'ppb <small>(the heading says another unit, but values like these can only be ppb: read as ppb)</small>' : p[4] ? esc(p[4]) + (p[5] ? ' <small>(the page prints no unit; the report\'s own text gives ' + esc(p[4]) + ' on ' + pdf(p[10], p[8], p[5]) + ')</small>' : '') : '<b>unit not printed</b>';
         var h = '<div class="ob-pop"><b>Gold ' + esc(p[3]) + (p[4] ? ' ' + esc(p[4]) : '') + '</b><br><small>Sample ' + esc(p[7] || '?') + ', ' + esc(p[6]) + ', report ' + esc(p[10]) + '</small>' +
           '<div><small>Unit:</small> ' + unit + '</div>' + (p[6] === 'mmi' ? '<div><small>MMI is a partial leach: its ppb are far lower than a fire assay\'s and are not comparable with the colours of other samples.</small></div>' : '') + '<div><small>Read from:</small> ' + pdf(p[10], p[8], p[9], (/-(\d+)\.pdf$/i.test(p[8]) ? 'part ' + /-(\d+)\.pdf$/i.exec(p[8])[1] + ' ' : '') + 'p.' + p[9]) + '</div>' +
-          '<div><small><b>AI-read, not checked</b> (Admins only): the value and the coordinates are as the table prints them, placed with the datum the page gives (else NAD 83). Open the page and compare before trusting it.</small></div></div>';
+          (p[12] ? '<div><small><b>AI-read, then compared with the page picture</b> (' + esc(p[12]) + ', Admins only): value, unit, sample and coordinates match the page. Not checked by a geologist.</small></div></div>'
+                 : '<div><small><b>AI-read, not checked</b> (Admins only): the value and the coordinates are as the table prints them, placed with the datum the page gives (else the datum the report\'s other pages give, else NAD 83). Open the page and compare before trusting it.</small></div></div>');
         L.popup({ maxWidth: 320 }).setLatLng(ll).setContent(h).openOn(map);
       }
       pics.push({ id: 'surveys-gold', label: 'Gold in filed sample tables (Admins only, AI-read, unchecked)', layer: goldLayer, minZoom: 10, zoomNote: 'Zoom in to see them',

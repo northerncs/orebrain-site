@@ -142,7 +142,46 @@ for run, sub in RUNS:
                 kept += 1; C['rows placed'] += 1; C['core rows' if core else 'surface rows'] += 1
             pages_out.append({'file': f, 'page': p, 'tech': t, 'rows': kept, 'unit': unit, 'unitFrom': ufrom, 'type': typ, 'heading': r.get('gold_heading'), 'datum': d, 'zone': z})
 
+# A sample printed twice in one report under two spellings (a highlights table "09MNS157" and the full sheet "9157",
+# found in the top-20 check 2026-12-25): same report, same gold (within 0.5%), within ~15 m, and one name's digits end with
+# the other's (4+ digits), or the names match once spaces, '*' and '(Assay)' are taken out. Keep the longer name.
+def sname(s): return re.sub(r'\(ASSAY\)|[\s*]', '', s.upper())
+def same_name(a, b):
+    if sname(a) == sname(b) and sname(a): return True
+    da, db = re.sub(r'\D', '', a), re.sub(r'\D', '', b)
+    if len(da) < len(db): da, db = db, da
+    return len(db) >= 4 and da.endswith(db)
+drop = set(); by_t = collections.defaultdict(list)
+for i, q in enumerate(pts):
+    if q[2] is not None: by_t[q[10]].append(i)
+for t, ix in by_t.items():
+    ix.sort(key=lambda i: pts[i][1])
+    for a in range(len(ix)):
+        if ix[a] in drop: continue
+        pa = pts[ix[a]]
+        for b in range(a + 1, len(ix)):
+            pb = pts[ix[b]]
+            if pb[1] - pa[1] > 0.00015: break
+            if ix[b] in drop or abs(pa[0] - pb[0]) > 0.0002 or abs(pa[2] - pb[2]) > 0.005 * max(pa[2], pb[2]) + 1e-9: continue
+            if same_name(pa[7], pb[7]):
+                lose = ix[b] if len(pa[7]) >= len(pb[7]) else ix[a]
+                drop.add(lose); C['repeat rows (same sample, two spellings)'] += 1
+                if lose == ix[a]: break
+if drop:
+    pts = [q for i, q in enumerate(pts) if i not in drop]; C['rows placed'] -= len(drop)
+
+# Rows whose value, unit, sample and spot were compared with the page picture (not the text layer). Column 12 = the day.
+# 2026-12-25: the 20 highest values (all matched; 20000004325-2 p44/45 print no datum: placed NAD 27 as the report's other tables say).
+CHECKED = {('20000013690.pdf', 18, '09MNS157'), ('20000014476.pdf', 12, '1401'), ('20000014476.pdf', 12, '1403'), ('20000014476.pdf', 12, '1404'),
+           ('20000004325-2.pdf', 44, '15623'), ('20000004325-2.pdf', 45, '30109'), ('20000014476.pdf', 12, '1427'), ('20000022511.pdf', 14, '864964'),
+           ('20000014476.pdf', 12, '1426'), ('20000004510.pdf', 60, '176077'), ('20000001076.pdf', 19, '1309'), ('20000001076.pdf', 19, '1310'),
+           ('20000004325-2.pdf', 45, '30110'), ('20000004325-2.pdf', 45, '30113'), ('20000004325-2.pdf', 45, '30111'), ('20000005588.pdf', 24, 'H807452'),
+           ('20000013690.pdf', 13, '09LHS403'), ('20000014476.pdf', 13, '1436'), ('20000004325-2.pdf', 62, '914337'), ('20000020224.pdf', 26, 'X926030')}
+for q in pts:
+    q.append('2026-12-25' if (q[8], q[9], q[7]) in CHECKED else None)
+C['rows checked against the page picture'] = sum(1 for q in pts if q[12])
+
 os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
-json.dump({'made': __import__('datetime').date.today().isoformat(), 'cols': ['lon', 'lat', 'ppb', 'au', 'unit', 'unitFrom', 'type', 'sample', 'file', 'page', 'tech', 'below'],
+json.dump({'made': __import__('datetime').date.today().isoformat(), 'cols': ['lon', 'lat', 'ppb', 'au', 'unit', 'unitFrom', 'type', 'sample', 'file', 'page', 'tech', 'below', 'checked'],
            'pts': pts, 'pages': pages_out, 'counts': dict(C)}, open(OUT, 'w', encoding='utf-8'), separators=(',', ':'))
 print(dict(C))

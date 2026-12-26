@@ -78,4 +78,8 @@ left empty as too small). Then `python step3_check.py D:/OreBrain-reports/ontari
 `python step3_gold_build.py ../../App_Data/ontario-surveys/gold-samples.json D:/OreBrain-reports/ontario/surveys/trial3:out_gold D:/OreBrain-reports/ontario/surveys/gold1:out`
 (held reports skipped; datum/zone per page, carried down; unit rules and the hand `SKIP` list are in the script, with the page that taught each one).
 Served by `/api/surveys/gold` (Admin only; drill core / RC chips dropped) and drawn by `ob-surveys.js`. Results: `Knowledge Base\2026-12-25-surveys-step3-estimate.md`, last section.
+**Top-20 check** (2026-12-25, Graham: "Check the top 20 gold values by eye"): the 20 highest values compared with the page *picture* (not the text layer): all 20 match in value, unit,
+sample and spot. One was the same channel sample printed twice in one report ("09MNS157" in a highlights table, "9157" on the full sheet): the builder now drops such repeats
+(same report and gold, within ~15 m, names alike) = 221 rows, 86,513 -> 86,292. 20000004325-2 p44/45 print no datum: placed NAD 27 as the report's other tables say (NAD 83 would put them
+~217 m south; the claim map is NAD 83, so this one is uncertain). Checked rows carry the day in column 12 (`CHECKED` in the script) and their card says so.
 
