@@ -107,3 +107,6 @@
 /* other showings mark and geology per metal (2026-12-25) */
 .rks-oth { color:#7c3aed; font-size:11px; margin-left:4px; cursor:help; }
 .rks-fams { display:flex; flex-wrap:wrap; gap:2px 10px; font-size:12px; color:#4b5563; } .rks-fams .on { color:#111827; font-weight:600; text-decoration:underline; }
+/* the highlight set's own ground and neighbours (2026-12-25) */
+.rks-star, .rks-nb { margin-right:4px; cursor:help; } .rks-star { font-size:14px; text-shadow:0 0 1px #6b4f00; } .rks-nb { font-size:11px; }
+.rks-fg[hidden] { display:none; }

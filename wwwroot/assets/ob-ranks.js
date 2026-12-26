@@ -14,16 +14,27 @@
   var STOP = ['A', 'B', 'C', 'D', 'E', 'none'];
   function rng(v) { var m = /^([A-EN])-?([A-EN])?$/.exec(v || ''); var ix = function (c) { return c === 'N' ? 5 : LET.indexOf(c); }; return m ? [ix(m[1]), ix(m[2] || m[1])] : [0, 5]; }
   function num(v) { return v == null || v === '' || isNaN(+v) ? '' : String(+v); }
-  var DEF = { text: '', kind: 'top', f: [0, 5], g: [0, 5], haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', sh: '', metal: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
+  var DEF = { text: '', kind: 'top', f: [0, 5], g: [0, 5], haMin: '', haMax: '', days: '', hk: '', rk: '', fam: '', town: '', sh: '', metal: '', ours: '', made: true, whole: '', sort: 'found', dir: 1, preset: '' };
   var st = { text: q.get('q') || '', kind: q.get('whole') ? 'part' : (q.get('kind') || 'top'), f: rng(q.get('found')), g: rng(q.get('geo')),
-    haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '', sh: q.get('sh') || '', metal: q.get('metal') || '',
+    haMin: num(q.get('hamin')), haMax: num(q.get('hamax')), days: num(q.get('days')), hk: num(q.get('holes')), rk: num(q.get('reps')), fam: q.get('fam') || '', town: q.get('town') || '', sh: q.get('sh') || '', metal: q.get('metal') || '', ours: q.get('ours') || '',
     made: q.get('all') !== '1', whole: q.get('whole') || '', sort: q.get('sort') || 'found', dir: q.get('dir') === 'desc' ? -1 : 1, preset: q.get('p') || '', shown: 200, open: {} };
 
   function load() {
     api('/api/ranks').then(function (d) {
       rows = d.rows || []; updated = d.updated; CUTS = {}; POS = {}; byKey = {}; rows.forEach(function (r) { byKey[r.key] = r; });
       draw(); if (lastStatus && !lastStatus.running) paint(lastStatus);
+      api('/api/ranks/set').then(function (x) { SET = x && x.set ? x : null; if (SET) { var b = document.getElementById('rks-oursf'); if (b) b.hidden = false; draw(); } }).catch(function () { });
     }).catch(function () { out.innerHTML = '<p class="rk-err">The list did not load. Try again.</p>'; });
+  }
+
+  // the highlight set's own ground and neighbours (2026-12-25, Graham: "Mark client ground"): from /api/ranks/set, the set the login is on
+  var SET = null;
+  function ownOf(r) { return SET && SET.own[r.key]; }
+  function nearOf(r) { return SET && !SET.own[r.key] && SET.near[r.key]; }
+  function mark(r) {
+    if (ownOf(r)) return '<span class="rks-star" style="color:' + esc(SET.colour || '#d9a441') + '" title="' + esc(SET.set + ': ' + SET.own[r.key]) + '">★</span>';
+    if (nearOf(r)) return '<span class="rks-nb" style="color:' + esc(SET.nbr || '#3d8bd9') + '" title="' + esc('Neighbour to watch: ' + SET.near[r.key]) + '">◆</span>';
+    return '';
   }
 
   // ---------- filtering and sorting ----------
@@ -70,6 +81,7 @@
     if (st.rk !== '' && r.files / km2(r) >= +st.rk) return false;
     if (st.fam && r.fam !== st.fam) return false;
     if (st.town && (r.town || '').toLowerCase() !== st.town.toLowerCase()) return false;
+    if (st.ours && SET && !(ownOf(r) || (st.ours === '2' && nearOf(r)))) return false;
     if (st.text) {
       var hay = (r.name + ' ' + (r.company || '') + ' ' + (r.town || '') + ' ' + (r.rec || '')).toLowerCase();
       if (!st.text.toLowerCase().split(/\s+/).every(function (w) { return !w || hay.indexOf(w) >= 0; })) return false;
@@ -120,7 +132,7 @@
     var d = daysLeft(r);
     var h = '<tr class="rks-' + r.kind + (can ? ' rks-x' : '') + (isOpen ? ' rks-on' : '') + '" data-k="' + esc(r.key) + '">' +
       '<td class="rks-tg">' + (can ? (isOpen ? '▾' : '▸') : '') + '</td><td class="num muted">' + (lab || i + 1) + '</td>' +
-      '<td class="rks-c rks-cn" title="' + esc(r.name) + '">' + name + '</td><td class="rks-c" title="' + esc(r.company || '') + '">' + esc(r.company || '') + '</td>' +
+      '<td class="rks-c rks-cn" title="' + esc(r.name) + '">' + mark(r) + name + '</td><td class="rks-c" title="' + esc(r.company || '') + '">' + esc(r.company || '') + '</td>' +
       '<td class="rks-c rks-ct">' + esc(r.town || '') + '</td><td class="num">' + n(Math.round(r.ha)) + '</td>' +
       '<td class="rks-l" title="' + esc(r.rec || (r.shows ? r.shows + ' showing' + (r.shows > 1 ? 's' : '') + ' on the ground of a kind the grading does not cover (e.g. uranium, iron, diamonds, molybdenum)' : '')) + '">' + chip(r.found) + (!r.found && r.shows ? '<span class="rks-oth">◆' + (r.shows > 1 ? r.shows : '') + '</span>' : '') + '</td><td class="num rks-pc" title="' + (r.basis === 'near' ? 'The record is just off the ground (within 1 km)' : esc(r.rec || '')) + '">' + (r.top != null ? r.top + '%' + (r.basis === 'near' ? '*' : '') : '') + '</td>' +
       '<td class="rks-l" title="' + esc(st.metal ? 'Geology for ' + metalName() : (r.fam || '')) + '">' + chip(gl(r), true) + '</td><td class="num rks-pc" title="Share of graded ' + esc(st.metal ? metalName().toLowerCase() : 'records of its best metal') + ' records its geology beats' + (!st.metal && r.fam ? ' (' + esc(r.fam) + ')' : '') + '">' + (gp(r) != null ? Math.round(gp(r)) + '%' : '') + '</td>' +
@@ -265,6 +277,7 @@
         dual('rks-df', "What's been found", st.f) + dual('rks-dg', 'What the geology offers', st.g) +
         '<div class="rks-fg"><span class="rks-fl">Geology for</span><select id="rks-metal">' + opts(METALS) + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Size (ha)</span><span class="rks-two"><input id="rks-hamin" type="number" min="0" step="10" placeholder="min"><span>–</span><input id="rks-hamax" type="number" min="0" step="10" placeholder="max"></span></div>' +
+        '<div class="rks-fg" id="rks-oursf" hidden><span class="rks-fl">Highlight set</span><select id="rks-ours">' + opts([['', 'Everyone'], ['1', '★ Our ground only'], ['2', '★ Ours + ◆ neighbours']]) + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Show</span><select id="rks-kind">' + opts([['top', 'All properties'], ['company', 'Companies'], ['private', 'Private holders'], ['whole', 'Huge ones'], ['part', 'Every ~20 km part']]) + '</select></div>' +
         '<div class="rks-fg"><span class="rks-fl">Next claim due</span><select id="rks-days">' + opts([['', 'Any time'], ['30', 'In 30 days'], ['90', 'In 90 days'], ['180', 'In 6 months'], ['365', 'In a year']]) + '</select></div>' +
         '<button type="button" class="rks-advb" id="rks-advb" aria-expanded="false">More <span id="rks-advn"></span> ▾</button>' +
@@ -295,13 +308,14 @@
     if (st.sh) a.push(['sh', st.sh === '0' ? 'No showings' : 'Has showings']);
     if (st.fam) a.push(['fam', 'Best metal: ' + st.fam]);
     if (st.town) a.push(['town', st.town]);
+    if (st.ours && SET) a.push(['ours', st.ours === '1' ? '★ ' + SET.set + ' ground' : '★ ' + SET.set + ' + neighbours']);
     if (!st.made) a.push(['made', 'incl. not made']);
     return a;
   }
   // the bar follows the state (after a preset, Clear, a chip's ×, or an address)
   function syncBar() {
     var v = function (id, x) { var el = document.getElementById(id); if (el && document.activeElement !== el) { if (el.type === 'checkbox') el.checked = x; else el.value = x; } };
-    v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made); v('rks-metal', st.metal); v('rks-sh', st.sh);
+    v('rks-text', st.text); v('rks-hamin', st.haMin); v('rks-hamax', st.haMax); v('rks-kind', st.whole ? 'part' : st.kind); v('rks-days', st.days); v('rks-hk', st.hk); v('rks-rk', st.rk); v('rks-fam', st.fam); v('rks-town', st.town); v('rks-made', st.made); v('rks-metal', st.metal); v('rks-ours', st.ours); v('rks-sh', st.sh);
     [['rks-df', st.f], ['rks-dg', st.g]].forEach(function (x) {
       var el = document.getElementById(x[0]); if (!el) return;
       el.querySelector('.rks-d0').value = x[1][0]; el.querySelector('.rks-d1').value = x[1][1];
@@ -337,6 +351,7 @@
     document.getElementById('rks-kind').addEventListener('change', function () { st.kind = this.value; st.whole = ''; changed(); });
     document.getElementById('rks-days').addEventListener('change', function () { st.days = this.value; changed(); });
     document.getElementById('rks-fam').addEventListener('change', function () { st.fam = this.value; changed(); });
+    document.getElementById('rks-ours').addEventListener('change', function () { st.ours = this.value; changed(); });
     document.getElementById('rks-metal').addEventListener('change', function () { st.metal = this.value; changed(); });
     document.getElementById('rks-sh').addEventListener('change', function () { st.sh = this.value; changed(); });
     document.getElementById('rks-made').addEventListener('change', function () { st.made = this.checked; changed(); });
@@ -358,7 +373,7 @@
   function reset() { Object.keys(DEF).forEach(function (k) { st[k] = Array.isArray(DEF[k]) ? DEF[k].slice() : DEF[k]; }); }
 
   // ---------- the map (2026-12-24, Graham: "Build both"): every listed property as a dot in its letter's colour, sized by area ----------
-  var map = null, dots = null, by = 'found', byChosen = false;
+  var map = null, dots = null, by = 'found', byChosen = false, lastZoom = '';
   function drawMap(list) {
     var wrap = document.getElementById('rks-mapwrap'); if (!wrap || !window.L) return;
     wrap.hidden = false;
@@ -384,11 +399,16 @@
       else if (r.made) pts.push(r);
     });
     dots.clearLayers();
-    var shown = pts.slice().sort(function (a, b) { var ga = LET.indexOf(lt(a)), gb = LET.indexOf(lt(b)); return (gb < 0 ? 9 : gb) - (ga < 0 ? 9 : ga); });   // best letters drawn last, on top
+    // "our ground only": zoom to it, once per change of the filter (not on every redraw)
+    var zk = st.ours && SET ? SET.set + st.ours : '';
+    if (zk && zk !== lastZoom && pts.length) map.fitBounds(L.latLngBounds(pts.map(function (p) { return [p.lat, p.lon]; })).pad(0.4), { maxZoom: 11 });
+    else if (!zk && lastZoom) map.setView([49.5, -85], 5);
+    lastZoom = zk;
+    var shown = pts.slice().sort(function (a, b) { var ga = LET.indexOf(lt(a)), gb = LET.indexOf(lt(b)); return (ownOf(a) ? 1 : 0) - (ownOf(b) ? 1 : 0) || (gb < 0 ? 9 : gb) - (ga < 0 ? 9 : ga); });   // best letters drawn last, on top; the set's own ground above all
     shown.forEach(function (r) {
       var g = lt(r), c = GRADE[g] || '#9aa3ad';
-      L.circleMarker([r.lat, r.lon], { radius: Math.max(3, Math.min(14, 2 + Math.sqrt(r.ha) / 18)), color: '#1f2937', weight: .6, fillColor: c, fillOpacity: g ? .85 : .45 })
-        .bindTooltip(esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (gl(r) || '–'))
+      L.circleMarker([r.lat, r.lon], { radius: Math.max(3, Math.min(14, 2 + Math.sqrt(r.ha) / 18)), color: ownOf(r) ? (SET.colour || '#d9a441') : nearOf(r) ? (SET.nbr || '#3d8bd9') : '#1f2937', weight: ownOf(r) || nearOf(r) ? 3 : .6, fillColor: c, fillOpacity: g ? .85 : .45 })
+        .bindTooltip((ownOf(r) ? '★ ' : nearOf(r) ? '◆ ' : '') + esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (gl(r) || '–'))
         .bindPopup(function () {
           return '<div class="rks-pop"><b>' + esc(r.name) + '</b><br>' + esc(r.company || '') + (r.town ? ' · ' + esc(r.town) : '') + ' · ' + n(Math.round(r.ha)) + ' ha<br>' +
             "What's been found " + chip(r.found) + (r.top != null ? ' top ' + r.top + '%' : '') + ' · Geology' + (st.metal ? ' (' + esc(metalName().toLowerCase()) + ')' : '') + ' ' + chip(gl(r), true) + (gp(r) != null ? ' beats ' + Math.round(gp(r)) + '%' : '') + '<br>' +
@@ -407,7 +427,7 @@
     if (st.f[0] || st.f[1] < 5) p.set('found', L2(st.f));
     if (st.g[0] || st.g[1] < 5) p.set('geo', L2(st.g));
     if (st.haMin) p.set('hamin', st.haMin); if (st.haMax) p.set('hamax', st.haMax); if (st.days) p.set('days', st.days);
-    if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.metal) p.set('metal', st.metal); if (st.sh) p.set('sh', st.sh); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
+    if (st.hk !== '') p.set('holes', st.hk); if (st.rk !== '') p.set('reps', st.rk); if (st.fam) p.set('fam', st.fam); if (st.metal) p.set('metal', st.metal); if (st.ours) p.set('ours', st.ours); if (st.sh) p.set('sh', st.sh); if (st.town) p.set('town', st.town); if (!st.made) p.set('all', '1');
     if (st.whole) p.set('whole', st.whole); if (st.sort !== 'found') p.set('sort', st.sort); if (st.dir < 0) p.set('dir', 'desc');
     history.replaceState(null, '', '/map/ranks' + (p.toString() ? '?' + p : ''));
   }

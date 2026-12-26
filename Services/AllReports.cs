@@ -414,6 +414,46 @@ public static class AllReports
             h.Response.Headers.ContentEncoding = "gzip";
             return Results.Bytes(bytes, "application/json");
         }).RequireAuthorization("DataRoom");
+        // the highlight set that is on: which rows are its own ground or its neighbours to watch (2026-12-25, Graham: "Mark client ground").
+        // A row counts when its inside point lies in one of the set's property outlines; a whole counts when any of its parts does.
+        // Only the set the login is on (HighlightSets.CurrentAsync), so one client's list is never shown to another.
+        app.MapGet("/api/ranks/set", async (HttpContext h, IWebHostEnvironment env, AppDbContext db) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (!Ok(h, env)) return Results.StatusCode(403);
+            if (await HighlightSets.CurrentAsync(h, db) is not { } set) return Results.Json(new { set = (string?)null });
+            // ...and its holder is one who holds at least a tenth of that property's claims (MLAS), so another holder's ground inside the outline isn't starred
+            var raw = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id && p.Outline != null)
+                .Select(p => new { p.Id, p.Name, p.IsNeighbour, p.Outline, Nums = p.Claims.Select(c => c.Kind == "patent" ? "PAT-" + c.Number : c.Kind == "lease" ? "LEA-" + c.Number : c.Number).ToList() }).ToListAsync();
+            var nums = raw.SelectMany(p => p.Nums).Distinct().ToList();
+            var who = (await db.MlasClaims.AsNoTracking().Where(m => nums.Contains(m.TenureId)).Select(m => new { m.TenureId, m.Holders }).ToListAsync())
+                .GroupBy(m => m.TenureId).ToDictionary(g => g.Key, g => g.First().Holders ?? "");
+            static string Clean(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"\s*\(\d+(\.\d+)?%\)\s*$", "").Trim().ToLowerInvariant();
+            var props = raw.Select(p =>
+            {
+                var c = p.Nums.Where(who.ContainsKey).SelectMany(n => who[n].Split(';').Select(Clean)).Where(x => x.Length > 0).ToList();
+                var held = c.GroupBy(x => x).Where(g => g.Count() * 10 >= Math.Max(1, p.Nums.Count(who.ContainsKey))).Select(g => g.Key).ToHashSet();
+                return (p.Name, p.IsNeighbour, Held: held, Shape: PreparedGeometryFactory.Prepare(p.Outline!));
+            }).ToList();
+            var ix = await LoadAsync(env);
+            var gf = NtsGeometryServices.Instance.CreateGeometryFactory(4326);
+            var own = new Dictionary<string, string>(); var near = new Dictionary<string, string>();
+            foreach (var r in ix.Rows.Where(r => r.Kind != "whole" && r.Lat != 0))
+            {
+                var pt = gf.CreatePoint(new Coordinate(r.Lon, r.Lat));
+                foreach (var (name, nb, held, shape) in props)
+                {
+                    if (r.Name != name && !(shape.Covers(pt) && held.Contains(Clean(r.Company ?? "")))) continue;   // a row named after the property is it, wherever its point falls
+                    if (nb) near.TryAdd(r.Key, name); else { own[r.Key] = name; near.Remove(r.Key); break; }
+                }
+            }
+            foreach (var r in ix.Rows.Where(r => r.Whole is not null))
+            {
+                if (own.TryGetValue(r.Key, out var n)) own.TryAdd(r.Whole!, n);
+                else if (near.TryGetValue(r.Key, out var m) && !own.ContainsKey(r.Whole!)) near.TryAdd(r.Whole!, m);
+            }
+            return Results.Json(new { set = set.Name, colour = HighlightSets.CleanColour(set.ColourAccent), nbr = HighlightSets.CleanColour(set.ColourNeighbour), own, near });
+        }).RequireAuthorization("DataRoom");
         app.MapGet("/api/ranks/status", (HttpContext h, IWebHostEnvironment env) =>
         {
             h.Response.Headers.CacheControl = "private, no-store";
