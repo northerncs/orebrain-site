@@ -73,6 +73,8 @@
       <button class="btn gold sm" type="submit"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh from MLAS</button>
       <small class="muted">@(s.PulledUtc is null ? "Not pulled yet." : $"Last pull {s.PulledUtc:yyyy-MM-dd HH:mm} UTC.") Public Ontario claim data; builds each property's outline from its rule and numbers.</small>
     </form>
+    <p><a class="btn sm" href="/Admin/Sets/@s.Id/check"><i class="fa fa-check-square-o" aria-hidden="true"></i> Set check</a>
+      <small class="muted">What may be missing or out of date: lapsed claims, the holders' other ground, partners, others inside the outline.</small></p>
     @if (!string.IsNullOrEmpty(s.PullNote)) { <p class="note-box" style="white-space:pre-line"><b>Not placed in any property yet:</b> @s.PullNote</p> }
     <p class="muted">Claim numbers: one per line (or commas); write <code>lease 123</code> or <code>patent 123</code> for those. The outline on the map
       will be built from them by the MLAS refresh (not built yet).</p>

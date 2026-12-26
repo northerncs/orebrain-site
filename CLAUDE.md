@@ -33,6 +33,7 @@
   Admin › Highlight sets (`Pages/Admin/Sets.cshtml`). Demo rows: `Data/Seed/highlight-sets.json`, loaded only into an empty table.
   Rules: Admins see all; others see granted sets (+ "everyone signed in" sets); **set documents need a grant, always**, and live in
   `App_Data\set-docs\{setId}\`. The set that is on replaces the site name, logo letters and colours in `_Layout`.
+- **Set check** (2026-12-25, Graham: "Build set check", "more generic", not for one client): Admin › Highlight sets › {set} › Set check (`/Admin/Sets/{id}/check`, `Pages/Admin/SetCheck`, `Services/SetCheck.cs`). Any set, from `MlasClaims` only (no live MLAS): (1) each property's claims gone / held by someone else / due in 60 days; (2) same holder, not in the set; (3) partners (on the set's claims, not main); (4) others' claims inside the own outlines. Main holder = 10%+ of a property counted by share of each claim. Buttons: Add as own / as neighbour (new unconfirmed property with those pieces, then "Refresh from MLAS" draws it), Add to a property, Ignore (`App_Data/set-check/{setId}.json`). People never named, no client number for them.
 - **MLAS + map** (2026-12-18): `Services/Mlas.cs` (query code copied from KG's CampClaims) pulls tenure per property rule - MLAS client
   number + townships (own ground) or + near km (neighbours) - plus typed-in numbers (kept with no holder), into `MlasTenures`, and
   builds `HighlightProperty.Outline` (geography; outer rings CCW). Admin › Highlight sets › Refresh from MLAS (~1 min a set). Clients:

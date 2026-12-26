@@ -1,0 +1,95 @@
+@page "/Admin/Sets/{id:int}/check"
+@model OreBrain.Pages.Admin.SetCheckModel
+@using OreBrain.Services
+@{
+    ViewData["Title"] = "Set check – " + Model.Set!.Name + " – Admin – Ore Brain";
+    var r = Model.R!;
+    var own = Model.Props.Where(p => !p.IsNeighbour).ToList();
+}
+<section class="wrap admin setcheck">
+  @if (Model.Flash is not null) { <p class="note-box" role="status">@Model.Flash</p> }
+  <p><a href="/Admin/Sets/@Model.Id">‹ @Model.Set.Name</a></p>
+  <h2>Set check: @Model.Set.Name</h2>
+  <p class="muted">What may be missing or out of date in this set, from our copy of the province's claim list
+    (@(r.Synced is null ? "sync date unknown" : "synced " + r.Synced.Value.ToString("yyyy-MM-dd HH:mm") + " UTC")). Nothing changes until you press a button.
+    Added lines come in <b>unconfirmed</b>; press <b>Refresh from MLAS</b> on the set page afterwards to draw their outlines. People are never named.</p>
+
+  <h3 id="props">1 · The set's own claims</h3>
+  <div class="tablewrap"><table class="grid" style="width:100%">
+    <thead><tr><th>Property</th><th>Held by (10%+ of its claims)</th><th class="num">Listed</th><th class="num">On the register</th><th>Gone from the register</th><th>Held by someone else</th><th class="num">Due in 60 days</th><th>Next due</th></tr></thead>
+    <tbody>
+    @foreach (var p in r.Props)
+    {
+      <tr>
+        <td>@p.Name @if (p.Neighbour) { <span class="tag">neighbour</span> }</td>
+        <td>@string.Join("; ", p.Holders)</td>
+        <td class="num">@p.Claims</td><td class="num">@p.Found</td>
+        <td>@if (p.Gone.Count == 0) { <span class="muted">none</span> } else { <details><summary class="tag red">@p.Gone.Count</summary><small>@string.Join(", ", p.Gone)</small></details> }</td>
+        <td>@if (p.Changed.Count == 0) { <span class="muted">none</span> } else { <details><summary class="tag red">@p.Changed.Count</summary><small>@string.Join(", ", p.Changed.Select(c => c.Id + " (" + c.Holder + ")"))</small></details> }</td>
+        <td class="num">@(p.DueSoon > 0 ? p.DueSoon.ToString() : "")</td>
+        <td>@p.NextDue?.ToString("yyyy-MM-dd")</td>
+      </tr>
+    }
+    </tbody>
+  </table></div>
+  <p class="muted"><small>Gone = no longer on the register (lapsed, leased under a new number, or typed wrong). Held by someone else = none of the property's main holders is on it now.</small></p>
+
+  @{
+    async Task List(string id, string title, string intro, List<SetCheck.Group> groups, bool addOwn)
+    {
+      var shown = groups.Where(g => !r.Ignored.Contains(g.Key)).ToList();
+      var hidden = groups.Where(g => r.Ignored.Contains(g.Key)).ToList();
+      <h3 id="@id">@title <small class="muted">@shown.Count</small></h3>
+      <p class="muted">@intro</p>
+      if (shown.Count == 0) { <p class="muted">Nothing found.</p> }
+      else
+      {
+        <div class="tablewrap"><table class="grid" style="width:100%">
+          <thead><tr><th>Holder</th><th>Township</th><th class="num">Pieces</th><th class="num">ha</th><th>Next due</th><th>Why it is listed</th><th>Do</th></tr></thead>
+          <tbody>
+          @foreach (var g in shown)
+          {
+            <tr>
+              <td>@g.Holder @if (g.Client is not null) { <small class="muted">no. @g.Client</small> }</td>
+              <td>@g.Town</td><td class="num">@g.Count</td><td class="num">@g.Ha.ToString("N0")</td>
+              <td>@g.NextDue?.ToString("yyyy-MM-dd")</td>
+              <td><small>@g.Why</small> @if (g.Ids.Count > 0) { <details><summary class="muted"><small>pieces</small></summary><small>@string.Join(", ", g.Ids.Take(400))@(g.Ids.Count > 400 ? " …" : "")</small></details> }</td>
+              <td class="sc-do">
+                @if (g.Ids.Count > 0)
+                {
+                  @if (addOwn)
+                  {
+                    <form method="post" asp-page-handler="AddNew" asp-route-id="@Model.Id"><input type="hidden" name="key" value="@g.Key"><input type="hidden" name="neighbour" value="false"><button class="btn sm gold" type="submit">Add as own</button></form>
+                  }
+                  <form method="post" asp-page-handler="AddNew" asp-route-id="@Model.Id"><input type="hidden" name="key" value="@g.Key"><input type="hidden" name="neighbour" value="true"><button class="btn sm" type="submit">Add as neighbour</button></form>
+                  @if (addOwn && own.Count > 0)
+                  {
+                    <form method="post" asp-page-handler="AddTo" asp-route-id="@Model.Id" class="sc-to"><input type="hidden" name="key" value="@g.Key">
+                      <select name="propId" aria-label="Property to add to">@foreach (var p in own) { <option value="@p.Id" selected="@(p.Name == g.Near)">@p.Name</option> }</select>
+                      <button class="btn sm" type="submit">Add to</button></form>
+                  }
+                }
+                <form method="post" asp-page-handler="Ignore" asp-route-id="@Model.Id"><input type="hidden" name="key" value="@g.Key"><input type="hidden" name="frag" value="@id"><button class="linkbtn" type="submit">Ignore</button></form>
+              </td>
+            </tr>
+          }
+          </tbody>
+        </table></div>
+      }
+      if (hidden.Count > 0)
+      {
+        <details><summary class="muted">Ignored (@hidden.Count)</summary>
+          <ul>@foreach (var g in hidden) { <li>@g.Holder · @g.Town · @g.Count pieces <form method="post" asp-page-handler="Ignore" asp-route-id="@Model.Id" style="display:inline"><input type="hidden" name="key" value="@g.Key"><input type="hidden" name="undo" value="true"><input type="hidden" name="frag" value="@id"><button class="linkbtn" type="submit">Show again</button></form></li> }</ul>
+        </details>
+      }
+      await Task.CompletedTask;
+    }
+  }
+  @{ await List("same", "2 · Same holder, not in the set", "Other ground of the holders who hold the set's own properties, by township, biggest first.", r.Same, true); }
+  @{ await List("partner", "3 · Partners", "Holders who share the set's own claims but aren't main holders, with their own ground within 5 km of it.", r.Partners, false); }
+  @{ await List("inside", "4 · Inside the outline, held by someone else", "Claims whose point lies inside the set's own outlines but whose holders hold none of the set's ground.", r.Inside, false); }
+</section>
+<style>
+  .setcheck .sc-do form { display:inline-block; margin:0 4px 4px 0; }
+  .setcheck .sc-to select { max-width:14em; font-size:13px; padding:2px 4px; }
+</style>
