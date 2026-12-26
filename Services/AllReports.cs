@@ -400,6 +400,27 @@ public static class AllReports
         r.Holes = o.Holes; r.Near = o.Near; r.Files = o.Files; r.ReadFiles = o.ReadFiles; r.Shows = o.Shows; r.Heat = o.Heat; r.Pieces = o.Pieces; r.Due6 = o.Due6; r.NextDue = o.NextDue; r.Gp = o.Gp; r.Town ??= o.Town;
     }
 
+    /// <summary>A row's ground from its stored report's outline ([[[[lat, lon]...]]] polygons, first ring outer), or null.</summary>
+    static async Task<Geometry?> GroundAsync(IWebHostEnvironment env, string key, GeometryFactory gf)
+    {
+        var p = ReportPath(env, key);
+        if (!File.Exists(p)) return null;
+        try
+        {
+            await using var f = File.OpenRead(p); await using var z = new GZipStream(f, CompressionMode.Decompress);
+            if (await JsonNode.ParseAsync(z) is not { } d || d["outline"] is not JsonArray polys) return null;
+            var list = new List<Polygon>();
+            foreach (var poly in polys.OfType<JsonArray>())
+            {
+                var rings = poly.OfType<JsonArray>().Select(ring => ring.OfType<JsonArray>().Select(pt => new Coordinate((double)pt[1]!, (double)pt[0]!)).ToList())
+                    .Where(c => c.Count >= 3).Select(c => { if (!c[0].Equals2D(c[^1])) c.Add(c[0].Copy()); return c.Count >= 4 ? gf.CreateLinearRing(c.ToArray()) : null; }).Where(x => x is not null).ToList();
+                if (rings.Count > 0) list.Add(gf.CreatePolygon(rings[0], rings.Skip(1).ToArray()!));
+            }
+            return list.Count == 0 ? null : gf.CreateMultiPolygon(list.ToArray()).Buffer(0);
+        }
+        catch { return null; }
+    }
+
     // ---------- web ----------
     public static void Map(WebApplication app)
     {
@@ -438,12 +459,23 @@ public static class AllReports
             var ix = await LoadAsync(env);
             var gf = NtsGeometryServices.Instance.CreateGeometryFactory(4326);
             var own = new Dictionary<string, string>(); var near = new Dictionary<string, string>();
-            foreach (var r in ix.Rows.Where(r => r.Kind != "whole" && r.Lat != 0))
+            // the row's own ground (its report's outline) must overlap the property's outline by a twentieth of the row; its map point
+            // alone isn't enough (a joined block's point can sit outside it). Only rows near the property and held by its holders are read.
+            foreach (var r in ix.Rows.Where(r => r.Kind != "whole" && r.Made is not null && r.Lat != 0))
             {
-                var pt = gf.CreatePoint(new Coordinate(r.Lon, r.Lat));
                 foreach (var (name, nb, held, shape) in props)
                 {
-                    if (r.Name != name && !(shape.Covers(pt) && held.Contains(Clean(r.Company ?? "")))) continue;   // a row named after the property is it, wherever its point falls
+                    bool named = r.Name == name;
+                    if (!named)
+                    {
+                        if (!held.Contains(Clean(r.Company ?? ""))) continue;
+                        var env0 = shape.Geometry.EnvelopeInternal.Copy(); env0.ExpandBy(0.3);
+                        if (!env0.Contains(r.Lon, r.Lat)) continue;
+                        var g = await GroundAsync(env, r.Key, gf);
+                        if (g is null || g.Area <= 0 || !shape.Intersects(g)) continue;
+                        double over; try { over = shape.Geometry.Intersection(g).Area / g.Area; } catch { over = shape.Contains(g.InteriorPoint) ? 1 : 0; }
+                        if (over < 0.05) continue;
+                    }
                     if (nb) near.TryAdd(r.Key, name); else { own[r.Key] = name; near.Remove(r.Key); break; }
                 }
             }
