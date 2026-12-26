@@ -203,13 +203,14 @@ public static class Terrain
             var (gold, note) = await PackGold.ReadAsync(db, env, holes, ct);
             // the same hole under two spellings (2026-12-25, Graham: "Fix the duplicates"): MG04-03 / MG-04-03, MG04-1 / MG-04-01..., one log filed in two
             // reports, plotted ~800 m apart by the province with lengths and directions that do not always agree. One hole = names equal once dashes,
-            // spaces and leading zeros go, collars within 2 km, and the same best sample (from within 0.2 m, value within 2%: ppb vs oz/t rounding)
+            // spaces and leading zeros go, and either collars within 50 m (D1-22-18 / D1-22-018, two reports with different best results), or collars
+            // within 2 km and the same best sample (from within 0.2 m, value within 2%: ppb vs oz/t rounding)
             var kept = new List<(PackGold.GoldHole G, PackGold.Sample B)>();
             bool OneHole(PackGold.GoldHole g, PackGold.Sample b)
             {
                 var k = HoleKey(g.Name);
                 double M(PackGold.GoldHole o) => double.Hypot((o.Lat - g.Lat) * 111000, (o.Lon - g.Lon) * 111000 * Math.Cos(g.Lat * Math.PI / 180));
-                if (kept.Any(o => HoleKey(o.G.Name) == k && M(o.G) < 2000 && Math.Abs(o.B.From - b.From) < 0.2 && Math.Abs(o.B.Gpt - b.Gpt) <= 0.02 * Math.Max(o.B.Gpt, b.Gpt))) return false;
+                if (kept.Any(o => HoleKey(o.G.Name) == k && (M(o.G) < 50 || (M(o.G) < 2000 && Math.Abs(o.B.From - b.From) < 0.2 && Math.Abs(o.B.Gpt - b.Gpt) <= 0.02 * Math.Max(o.B.Gpt, b.Gpt))))) return false;
                 kept.Add((g, b)); return true;
             }
             var best = gold.Where(g => g.Samples.Count > 0)
