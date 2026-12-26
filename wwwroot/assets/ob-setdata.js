@@ -547,7 +547,7 @@
           var m = new THREE.Group();
           m.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false })));
           m.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth })));
-          m.children.forEach(function (c) { c.renderOrder = 4; }); grp.add(m); meshes[f.n] = m; ok(m);
+          m.children.forEach(function (c) { c.renderOrder = 4; }); m.visible = false; grp.add(m); meshes[f.n] = m; ok(m);
         }, undefined, function () { no('slice'); });
       });
       return fetch('/api/setdata/' + fc.id + '/shell/' + f.n, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(r.status); }).then(function (buf) {
@@ -563,7 +563,7 @@
         var m = new THREE.Group();
         var front = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false }));
         var hid = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .22, side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.GreaterDepth }));
-        front.renderOrder = 4; hid.renderOrder = 4; m.add(front); m.add(hid); grp.add(m); meshes[f.n] = m; return m;
+        front.renderOrder = 4; hid.renderOrder = 4; m.add(front); m.add(hid); m.visible = false; grp.add(m); meshes[f.n] = m; return m;
       });
     }
     function show() {
@@ -575,7 +575,7 @@
       shownNow = want; mode = l;
       Object.keys(meshes).forEach(function (k) { meshes[k].visible = false; });
       var note = ui.querySelector('[data-note]'); note.textContent = 'Loading…';
-      Promise.all(want.map(function (f) { return load(f).then(function (m) { m.visible = true; var w = l === 'wms' && wms.filter(function (x) { return x.f === f; })[0]; tint(m, f, w); }); })).then(function () {
+      Promise.all(want.map(function (f) { return load(f).then(function (m) { if (shownNow !== want) return; m.visible = true; var w = l === 'wms' && wms.filter(function (x) { return x.f === f; })[0]; tint(m, f, w); }); })).then(function () {
         if (shownNow !== want) return; outline();
         var lo = Math.min.apply(null, want.map(function (f) { return f.bottom; })), hi = Math.max.apply(null, want.map(function (f) { return f.top; }));
         var sl = want.filter(function (f) { return f.slice != null; }).length, what = sl ? sl + ' slice' + (sl === 1 ? '' : 's') : want.length + ' shell' + (want.length === 1 ? '' : 's');
