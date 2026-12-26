@@ -276,7 +276,29 @@
     }
     var hcss = document.createElement('style'); hcss.textContent = '#ob3-holes-more { font-size:13px; margin:2px 0 8px 4px; } #ob3-holes-more summary { cursor:pointer; color:var(--muted); font-size:12px; } #ob3-holes-more > details > div > div { padding:2px 0; } .ob3-hf { display:flex; flex-direction:column; gap:6px; margin:8px 0; } .ob3-hf select { font:inherit; padding:4px 6px; border:1px solid #c8ced4; border-radius:5px; background:#fff; max-width:100%; } #ob3-hmin, #ob3-hgold { margin-top:6px; } .ob3-hgl { border-collapse:collapse; width:100%; margin:4px 0; font-size:12.5px; } .ob3-hgl th { text-align:left; font-weight:600; color:var(--muted); font-size:11px; padding:0 6px 2px 0; } .ob3-hgl td { padding:2px 6px 2px 0; white-space:nowrap; border-top:1px solid rgba(128,128,128,.18); } .ob3-hgl td:nth-child(3) { white-space:normal; } .ob3-ok { color:#1f8a3b; font-weight:700; } .ob3-hc-t { font-size:17px; } .ob3-hc { border-collapse:collapse; margin:8px 0; font-size:13.5px; } .ob3-hc th { text-align:left; font-weight:600; color:var(--muted); padding:2px 10px 2px 0; vertical-align:top; white-space:nowrap; } .ob3-hc td { padding:2px 0; } .ob3-hc-h { font-weight:700; margin:12px 0 2px; } .ob3-hc-cut { font-size:12.5px; background:#fff6dd; border-left:3px solid #e3b23c; padding:5px 8px; margin:4px 0 6px; border-radius:3px; } .ob3-hc-b { font:inherit; padding:5px 12px; border:1px solid #c8ced4; border-radius:6px; background:#fff; cursor:pointer; }'; document.head.appendChild(hcss);
     function holeDecade(h) { return h[8] ? Math.floor(h[8] / 10) * 10 : null; }
-    function holeFirm(h) { return h[9] || ''; }
+    // one name per company (2026-12-25, partner run-through): the province spells one firm several ways (Queenston Mng Inc / Queenston Mining Inc,
+    // Westminer Can Ltd / Westminer Canada Ltd, Mary Ellen Resc Ltd / Resources Inc). Same words once short forms and the Inc / Ltd ending are put
+    // aside = one company, shown by its most spelled-out spelling, then the most used, then the longest.
+    var firmAs = null, FIRM_SHORT = { resc: 'resources', res: 'resources', mng: 'mining', mngs: 'mines', expl: 'exploration', explor: 'exploration', can: 'canada', cdn: 'canadian', corp: 'corporation', co: 'company', mtls: 'metals', dev: 'development', ltd: 'limited' };
+    function firmWords(n) { return String(n).toLowerCase().replace(/[().,']/g, ' ').split(/\s+/).filter(Boolean); }
+    function firmShort(n) { return firmWords(n).filter(function (x) { return x !== 'ltd' && x !== 'corp' && x !== 'co' && FIRM_SHORT[x]; }).length; }
+    function firmKey(n) {
+      var w = firmWords(n).map(function (x) { return FIRM_SHORT[x] || x; });
+      while (w.length > 1 && /^(inc|incorporated|limited|corporation|company)$/.test(w[w.length - 1])) w.pop();
+      return w.join(' ');
+    }
+    function holeFirm(h) {
+      if (!h[9]) return '';
+      if (!firmAs) {
+        var by = {}; firmAs = {};
+        S.holes.forEach(function (x) { if (!x[9]) return; var n = String(x[9]).replace(/\s+/g, ' ').trim(), k = firmKey(n); (by[k] = by[k] || {})[n] = ((by[k] || {})[n] || 0) + 1; });
+        Object.keys(by).forEach(function (k) {
+          var best = Object.keys(by[k]).sort(function (a, b) { return firmShort(a) - firmShort(b) || by[k][b] - by[k][a] || b.length - a.length; })[0];
+          Object.keys(by[k]).forEach(function (n) { firmAs[n] = best; });
+        });
+      }
+      var n = String(h[9]).replace(/\s+/g, ' ').trim(); return firmAs[n] || n;
+    }
     function tally(list, f) { var m = {}; list.forEach(function (h) { var k = f(h); m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); }
     function holeName(h) { return h[7] || 'Hole ' + h[0]; }
     function flyHole(h) {
@@ -328,7 +350,7 @@
       var x = '<div><b>' + shown.toLocaleString() + '</b>' + (shown < all ? ' of ' + all.toLocaleString() : '') + ' holes · ' + paths.toLocaleString() + ' with a path · <b>' + Math.round(m).toLocaleString() + ' m</b> drilled (recorded lengths)</div>';
       if (y1) x += '<div>Years ' + y0 + (y1 > y0 ? '–' + y1 : '') + (dec ? ' · busiest: the ' + dec[0] + 's (' + dec[1] + ')' : '') + '</div>';
       if (deep) x += '<div>Longest: <a href="#" data-fly="' + deep[0] + '">' + esc(holeName(deep)) + '</a>, ' + Math.round(deep[3]).toLocaleString() + ' m' + (deep[8] ? ', ' + deep[8] : '') + (deep[9] ? ', ' + esc(deep[9]) : '') + '</div>';
-      if (firms.length) x += '<div>Most holes: ' + firms.map(function (f) { return esc(f[0]) + ' (' + f[1] + ')'; }).join(', ') + '</div>';
+      if (firms.length) x += '<div>Most holes: ' + firms.map(function (f) { return esc(f[0]) + ' (' + f[1] + ')'; }).join(' · ') + '</div>';   // (· : some names hold a comma)
       var cov = window.obSetDataCovered, hid = cov ? S.holes.filter(function (h) { return cov(h[0], h[1], h[2], h[8], h[3]); }).length : 0;
       if (hid) x += '<div>' + hid.toLocaleString() + ' public hole' + (hid === 1 ? '' : 's') + ' hidden: in this set\'s own holes. Untick those to see ' + (hid === 1 ? 'it' : 'them') + '.</div>';
       x += '<div class="fine">Source: Ontario Drill Hole Database (Ontario Geological Survey)</div>';

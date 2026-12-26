@@ -109,7 +109,23 @@ public static class AskBrain
         }
     }
 
-    static async Task<Place?> PlaceAsync(AppDbContext db, Text t, HighlightSet set, List<HighlightProperty> own, Words w, List<string> notes, CancellationToken ct)
+    // Ontario towns a question may measure from (2026-12-25, partner run-through: "within 5 km of Kirkland Lake" was dropped). Town centres,
+    // about right to a kilometre; the answer says it measures from the centre. A town named like a metal (Cobalt) counts only after near / around / from.
+    static readonly Dictionary<string, (double Lat, double Lon)> Towns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Kirkland Lake"] = (48.153, -80.033), ["Swastika"] = (48.110, -80.104), ["Larder Lake"] = (48.100, -79.632), ["Virginiatown"] = (48.130, -79.581),
+        ["Timmins"] = (48.476, -81.331), ["South Porcupine"] = (48.471, -81.211), ["Matheson"] = (48.534, -80.464), ["Iroquois Falls"] = (48.767, -80.683),
+        ["Cochrane"] = (49.064, -81.024), ["Englehart"] = (47.825, -79.871), ["Earlton"] = (47.711, -79.818), ["New Liskeard"] = (47.509, -79.673),
+        ["Haileybury"] = (47.446, -79.638), ["Cobalt"] = (47.395, -79.686), ["Elk Lake"] = (47.732, -80.333), ["Matachewan"] = (47.937, -80.647),
+        ["Gowganda"] = (47.651, -80.769), ["Gogama"] = (47.667, -81.717), ["Sudbury"] = (46.492, -80.993), ["North Bay"] = (46.309, -79.461),
+        ["Elliot Lake"] = (46.383, -82.650), ["Sault Ste. Marie"] = (46.522, -84.346), ["Wawa"] = (47.994, -84.774), ["Chapleau"] = (47.841, -83.404),
+        ["Marathon"] = (48.721, -86.379), ["Geraldton"] = (49.723, -86.950), ["Beardmore"] = (49.600, -87.950), ["Thunder Bay"] = (48.381, -89.248),
+        ["Atikokan"] = (48.757, -91.621), ["Fort Frances"] = (48.609, -93.402), ["Dryden"] = (49.783, -92.833), ["Kenora"] = (49.767, -94.489),
+        ["Red Lake"] = (51.017, -93.827), ["Balmertown"] = (51.043, -93.741), ["Pickle Lake"] = (51.473, -90.187), ["Hearst"] = (49.687, -83.667),
+        ["Kapuskasing"] = (49.417, -82.433),
+    };
+
+    static async Task<Place?> PlaceAsync(AppDbContext db, Text t, HighlightSet set, List<HighlightProperty> own, Words w, List<string> notes, CancellationToken ct, bool measure = false)
     {
         // a township said outright ("McGarry township") wins over a property with the same name
         foreach (var tw in w.Townships)
@@ -127,13 +143,27 @@ public static class AskBrain
         foreach (Match m in Regex.Matches(t.Left, @"\b(?:in|near|around|at|on|of|from|to|beside|the)\s+(?=\S)"))
         {
             var from = m.Index + m.Length;
+            var nearWord = Regex.IsMatch(m.Value, @"^(near|around|from|beside)\b");
+            // a town: before a district or township of the same name when the question measures from it ("within 5 km of Kirkland Lake",
+            // "near Timmins"), else after them ("in the Kirkland Lake camp" stays the district); one named like a metal only after near / around / from
+            Place? TownAt(string s, bool first)
+            {
+                if (first != (measure || nearWord) || !Towns.TryGetValue(s, out var town)) return null;
+                if (w.Metals.Any(x => Bare(x).Equals(s, StringComparison.OrdinalIgnoreCase)) && !nearWord) return null;
+                t.Use(from, s.Length); t.Take(@"\btown(site)?\b");
+                var name = Towns.Keys.First(k => k.Equals(s, StringComparison.OrdinalIgnoreCase));
+                notes.Add($"Distances from {name} are measured from the town centre.");
+                return new() { Label = name, Grounds = [new(name, new Point(town.Lon, town.Lat) { SRID = 4326 })] };
+            }
             foreach (var e in Regex.Matches(t.Left[from..], @"[\w.'’#&-]+").Take(6).Select(x => x.Index + x.Length).Reverse())
             {
                 var s = t.Left.Substring(from, e).Trim().TrimEnd('.', '?');
                 if (s.Length < 3 || s.Contains("  ") || Filler.Contains(s)) continue;
+                if (TownAt(s, true) is { } tq) return tq;
                 var ds = w.Districts.Where(d => d.Equals(s, StringComparison.OrdinalIgnoreCase) || d.StartsWith(s + " ", StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (ds.Length > 0) { t.Use(from, e); t.Take(@"\b(district|area|camp)\b"); return new() { Districts = ds, Label = $"in the province's {string.Join(" and ", ds)} district" }; }
                 if (w.Townships.Contains(s)) { t.Use(from, e); return new() { Township = s, Label = $"in {Title(s)} township" }; }
+                if (TownAt(s, false) is { } tp) return tp;
                 var bare = Regex.Replace(s, @"\s+(mine|showing|deposit|prospect|occurrence)$", "");
                 if (w.Metals.Any(x => Bare(x).Equals(bare, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!w.Names.TryGetValue(s, out var ids) && !w.Names.TryGetValue(bare, out ids)) continue;
@@ -159,7 +189,7 @@ public static class AskBrain
         double? minLen = null, maxLen = null, km = null;
         if (t.Take(@"\b(longer|deeper|more|greater|over|at least)\s*(than\s+)?(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet)\b") is { } lm) minLen = Metres(lm);
         if (t.Take(@"\b(shorter|shallower|less|under)\s*(than\s+)?(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|ft|feet)\b") is { } sm) maxLen = Metres(sm);
-        if (t.Take(@"\b(within\s+|up to\s+)?(\d[\d,]*(?:\.\d+)?)\s*(km|kms|kilomet(?:re|er)s?|miles?|mi|m|metres?|meters?)\b(\s+(of|from|around))?") is { } dm)
+        if (t.Take(@"\b(within\s+|up to\s+)?(\d[\d,]*(?:\.\d+)?)\s*(km|kms|kilomet(?:re|er)s?|miles?|mi|m|metres?|meters?)\b") is { } dm)   // ("of" / "from" after it stay: the place reading needs one before a town or name)
             km = Num(dm.Groups[2].Value) * (dm.Groups[3].Value is var u && u.StartsWith("mi") ? 1.609344 : u.StartsWith('k') ? 1 : 0.001);
         int? days = null;   // time still to come: claims only
         if (t.Take(@"\b(in\s+|within\s+|over\s+)?(the\s+)?(next|coming)\s+(\d+\s+|few\s+)?(day|week|month|year)s?\b") is { } nm)
@@ -181,7 +211,7 @@ public static class AskBrain
         var small = t.Has(@"\bsmall(er)?\s+(holders?|owners?|compan(y|ies))\b");
         var open = t.Has(@"\bopen\s+(ground|land|cells?|to stake|for staking)\b|\b(available|free)\s+(ground|land|to stake)\b|\b(to|can)\s+stake\b|\bstaking\b");
         var deals = t.Has(@"\b(next\s+)?(deals?|targets?)\b|\bwho\s+(holds|owns)\b|\bto\s+(buy|option)\b|\bholders?\b") || small || open;
-        var place = await PlaceAsync(db, t, set, own, w, notes, ct);
+        var place = await PlaceAsync(db, t, set, own, w, notes, ct, km is not null);
         Kind? kind = deals ? Kind.Deals : due || (claimWord && place?.Own == true) ? Kind.Claims : null;
         if (kind is not null) t.Take(@"\b(mining\s+)?(claims?|leases?|tenure)\b");
 
