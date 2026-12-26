@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from readings_place import page_meta
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-DIRS = [r'D:\OreBrain-reports\ontario\pdf', os.path.join(SITE, 'App_Data', 'reports-belt')]
+DIRS = [r'D:\OreBrain-reports\ontario\pdf', r'C:\OreBrain-reports\ontario\pdf', os.path.join(SITE, 'App_Data', 'reports-belt')]   # C: since 2026-12-25 (D: under its 50 GB floor)
 KINDS = [  # (kind, words in the page text); a page can have several
     ('ip', r'chargeabilit|induced\s+polari[sz]|\bI\.?P\.?\s+survey|pseudo'),
     ('resistivity', r'resistivit'),
@@ -190,7 +190,8 @@ def make(a):
     done = set(); idxp = os.path.join(a.out, 'index.jsonl')
     if os.path.exists(idxp):
         for l in open(idxp, encoding='utf-8'):
-            r = json.loads(l); done.add((r['file'], r['page']))
+            r = json.loads(l)
+            if r.get('why') != 'PDF not on disk': done.add((r['file'], r['page']))   # those are tried again (a later download or folder)
     by = collections.defaultdict(list); skip = collections.Counter()
     for l in open(a.picks, encoding='utf-8'):
         r = json.loads(l); t = tech_of.get(r['file'])
