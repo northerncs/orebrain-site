@@ -1,0 +1,15 @@
+[
+  {"id": 297862, "report": "20000001779", "hole": "MG04-09", "utm": "558401E 5331253N", "lat": 48.131851, "lon": -80.215093, "page": "Table 2, p. 10 (UTM, NAD83 zone 17)", "why": "Both reports print 0559401E, 1 km east of the shafts; the log says 100 ft east of the South Shaft (holes 10 and 11, 20 ft west of it, are at 558360E), so 558401E."},
+  {"id": 218958, "report": "42A01NE2068", "hole": "MG-04-01", "utm": "558296E 5331356N", "lat": 48.132787, "lon": -80.21649, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218959, "report": "42A01NE2068", "hole": "MG-04-02", "utm": "558296E 5331356N", "lat": 48.132787, "lon": -80.21649, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218960, "report": "42A01NE2068", "hole": "MG-04-03", "utm": "558373E 5331393N", "lat": 48.133113, "lon": -80.21545, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218961, "report": "42A01NE2068", "hole": "MG-04-04", "utm": "558385E 5331443N", "lat": 48.133562, "lon": -80.215282, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218962, "report": "42A01NE2068", "hole": "MG-04-05", "utm": "558258E 5331408N", "lat": 48.133259, "lon": -80.216993, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218963, "report": "42A01NE2068", "hole": "MG-04-06", "utm": "558258E 5331408N", "lat": 48.133259, "lon": -80.216993, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218964, "report": "42A01NE2068", "hole": "MG-04-07", "utm": "558258E 5331408N", "lat": 48.133259, "lon": -80.216993, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218965, "report": "42A01NE2068", "hole": "MG-04-08", "utm": "558258E 5331408N", "lat": 48.133259, "lon": -80.216993, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218966, "report": "42A01NE2068", "hole": "MG-04-09", "utm": "558401E 5331253N", "lat": 48.131851, "lon": -80.215093, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)", "why": "Both reports print 0559401E, 1 km east of the shafts; the log says 100 ft east of the South Shaft (holes 10 and 11, 20 ft west of it, are at 558360E), so 558401E."},
+  {"id": 218967, "report": "42A01NE2068", "hole": "MG-04-10", "utm": "558360E 5331272N", "lat": 48.132026, "lon": -80.215641, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218968, "report": "42A01NE2068", "hole": "MG-04-11", "utm": "558360E 5331272N", "lat": 48.132026, "lon": -80.215641, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"},
+  {"id": 218969, "report": "42A01NE2068", "hole": "MG-04-12", "utm": "558380E 5331324N", "lat": 48.132492, "lon": -80.215365, "page": "Table 1, p. 8 (UTM, NAD83 zone 17)"}
+]

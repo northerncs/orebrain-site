@@ -83,7 +83,7 @@ public class LayersModel(AppDbContext db, IWebHostEnvironment web, IServiceScope
             foreach (var k in keys.Where(k => PublicGeo.Layers.Any(l => l.Key == k)))
             {
                 var t = DateTime.UtcNow;
-                done.Add($"{await PublicGeo.LoadAsync(db, k, ct)} ({(DateTime.UtcNow - t).TotalSeconds:N0} s)");
+                done.Add($"{await PublicGeo.LoadAsync(db, k, ct, HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().ContentRootPath)} ({(DateTime.UtcNow - t).TotalSeconds:N0} s)");
             }
             Flash = "Loaded: " + string.Join("; ", done) + ".";
         }

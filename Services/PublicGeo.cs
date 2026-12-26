@@ -39,7 +39,7 @@ public static class PublicGeo
 
     // ---------- loading ----------
     /// <summary>Replaces one layer's rows with a fresh read of the public service and records its source. Minutes for bedrock.</summary>
-    public static async Task<string> LoadAsync(AppDbContext db, string key, CancellationToken ct = default)
+    public static async Task<string> LoadAsync(AppDbContext db, string key, CancellationToken ct = default, string? contentRoot = null)
     {
         var (_, layer, name) = Layers.First(l => l.Key == key);
         await Gate.WaitAsync(ct);
@@ -141,6 +141,7 @@ public static class PublicGeo
                     break;
             }
             await Flush();
+            if (key == "drill" && contentRoot is not null) await FixHolePositionsAsync(db, contentRoot, ct);   // Data/Seed/hole-positions.json
             db.ChangeTracker.AutoDetectChangesEnabled = true;
             var src = await db.GeoSources.FirstOrDefaultAsync(s => s.Key == key, ct) ?? db.GeoSources.Add(new GeoSource { Key = key }).Entity;
             src.Name = name; src.Url = $"{Service}/{layer}"; src.Publisher = Publisher; src.Licence = LicenceOf(key);
@@ -336,6 +337,23 @@ public static class PublicGeo
     }
 
     // ---------- the public service ----------
+    /// <summary>Collars the province plotted away from the position its own report prints (Data/Seed/hole-positions.json: hole id, report,
+    /// UTM and page, worked to lat/lon). Kirkland West's MG-04 holes in 42A01NE2068 sat about 780 m north-west of the report's UTM, so
+    /// each showed twice beside the Richview copy (20000001779). Run after every drill import; returns the holes moved.</summary>
+    public static async Task<int> FixHolePositionsAsync(AppDbContext db, string contentRoot, CancellationToken ct = default)
+    {
+        var p = Path.Combine(contentRoot, "Data", "Seed", "hole-positions.json");
+        if (!File.Exists(p)) return 0;
+        var moved = 0;
+        foreach (var f in JsonNode.Parse(await File.ReadAllTextAsync(p, ct))!.AsArray())
+        {
+            int id = (int)f!["id"]!; string rep = (string)f["report"]!; double lat = (double)f["lat"]!, lon = (double)f["lon"]!;
+            moved += await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE DrillHoles SET Lat = {lat}, Lon = {lon}, Shape = geography::Point({lat}, {lon}, 4326) WHERE Id = {id} AND TechId = {rep}", ct);
+        }
+        return moved;
+    }
+
     static async Task<List<(JsonObject Attr, Geometry? G)>> QueryAsync(int layer, string fields, double? offset, CancellationToken ct, bool geometry = true)
     {
         var all = new List<(JsonObject, Geometry?)>();
