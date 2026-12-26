@@ -559,6 +559,36 @@ else
     var gold = window.obGold ? obGold(map, { renderer: canvas }) : null;   // AI-read gold assays, run belt2, Development only (wwwroot/assets/ob-gold.js)
     var shortList = window.obShortList ? obShortList(map, { esc: esc }) : null;   // the two area short lists, Admins only (wwwroot/assets/ob-shortlist.js)
     var ownGroup = window.obSetDataMap ? obSetDataMap(map) : null;   // the set's own grid lines etc. (wwwroot/assets/ob-setdata.js)
+    // A set's own drill holes that are also in the province's database drew twice (2026-12-25, Bulk additions for Graham: "Yes, do both"; Kirkland Gold: 103 of its 120).
+    // While a set's holes row is on, the public collars it covers are left out: same province hole number (`ogs_hole` in the set's collar file), else a collar
+    // within 15 m with the same year or a length within 1 m (the public layer sends no hole name). Untick the set's holes and they come back. Planned holes cover nothing.
+    var drillData = null, holeFc = {}, cover = { ogs: {}, pts: [] };
+    var holeRows = ((ownGroup && ownGroup.rows) || []).filter(function (r) { return (window.OB_SETDATA || []).some(function (d) { return 'sd' + d.id === r.id && d.kind === 'holes'; }); });
+    function coverNow() {
+      cover = { ogs: {}, pts: [] };
+      holeRows.forEach(function (r) { if (!map.hasLayer(r.layer) || !holeFc[r.id]) return; holeFc[r.id].features.forEach(function (f) {
+        var p = f.properties.p || {}, g = f.geometry || {}, c = g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : null;
+        if (+p.ogs_hole) cover.ogs[+p.ogs_hole] = 1; else if (c) cover.pts.push({ lon: c[0], lat: c[1], y: parseInt(p.year, 10) || null, m: +p.length || null }); }); });
+      drawDrill();
+    }
+    function covered(f) {
+      var q = f.properties; if (cover.ogs[q.id]) return true;
+      var ll = f.geometry.coordinates, k = 111320 * Math.cos(ll[1] * Math.PI / 180);
+      return cover.pts.some(function (h) { var dx = (ll[0] - h.lon) * k, dy = (ll[1] - h.lat) * 110540;
+        return dx * dx + dy * dy <= 225 && ((h.y && q.y === h.y) || (h.m && q.m && Math.abs(q.m - h.m) <= 1)); });
+    }
+    function drawDrill() {
+      if (!drillData) return;
+      var keep = drillData.features.filter(function (f) { return !covered(f); }), hid = drillData.features.length - keep.length;
+      drill.clearLayers(); drill.addData({ type: 'FeatureCollection', features: keep }); restack();
+      var el = document.getElementById('ob-drill-hid');
+      if (el) { el.hidden = !hid; el.textContent = hid ? hid.toLocaleString() + ' public collar' + (hid === 1 ? '' : 's') + ' here hidden: ' + (hid === 1 ? 'it is' : 'they are') + ' in this set\'s own holes. Untick those to see them.' : ''; }
+    }
+    map.on('layeradd layerremove', function (e) {
+      var r = holeRows.filter(function (x) { return x.layer === e.layer; })[0]; if (!r) return;
+      if (e.type === 'layerremove' || holeFc[r.id]) return coverNow();
+      fetch('/api/setdata/' + r.id.slice(2), { credentials: 'same-origin' }).then(function (x) { return x.ok ? x.json() : null; }).then(function (fc) { if (fc) { holeFc[r.id] = fc; coverNow(); } });
+    });
     var layersPanel = obLayers(map, { host: document.getElementById('ob-pop'), onHide: function () { rail.hide(); },
       // one menu per rail button (2026-12-23, eight-menu rail like kirklandgold.com): Targets and Land keep their ticks at the top of their own lists (host)
       base: [{ label: 'Satellite', layer: photo }, { label: 'LiDAR', layer: lidar }, { label: 'Plain map', layer: street }], baseMenu: 'base',
@@ -571,7 +601,7 @@ else
             key: ['Producing Mine', 'Past Producing Mine', 'Deposit', 'Prospect', 'Occurrence'].map(function (k) { return '<div>' + sw(MDI[k], 1) + k + '</div>'; }).join('') + '<small>Every metal in the province\'s Mineral Deposit Inventory. Click a dot for its record.</small>' } ]
           .concat(gold ? [{ label: 'Gold results (test data)', layer: gold }] : []) },
         { menu: 'drilling', rows: [
-          { id: 'drill', label: 'Drill holes', layer: drill, minZoom: 10, zoomNote: 'Zoom in to township scale to see them', key: '<div>' + sw('#ffe600', 1) + 'Drill hole collar</div><small>Collars filed with the province. Click one for its year, company and report.</small>' } ] },
+          { id: 'drill', label: 'Drill holes', layer: drill, minZoom: 10, zoomNote: 'Zoom in to township scale to see them', key: '<div>' + sw('#ffe600', 1) + 'Drill hole collar</div><small>Collars filed with the province. Click one for its year, company and report.</small><div id="ob-drill-hid" class="ob-lay-note" hidden></div>' } ] },
         { menu: 'surveys', rows: [
           { id: 'afri', label: 'Assessment work areas', layer: afri, minZoom: 9, zoomNote: 'Zoom in to township scale to see them',
             key: Object.keys(AFRI).map(function (k) { return '<div><i class="sw" style="background:transparent;border:2px solid ' + AFRI[k] + '"></i>' + k + '</div>'; }).join('') + '<small>Where each filed report\'s work was done. Click one for the report.</small>' } ].concat(window.obSurveysRows ? obSurveysRows(map, { canvas: canvas, esc: esc, cite: cite }) : []) } ]
@@ -641,7 +671,7 @@ else
         busy.getContainer().classList.add('on');
         Promise.all(jobs.map(function (x) {
           return fetch('/api/geo/' + x[0] + q, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-            if (my !== seq || !d) return; x[1].clearLayers(); x[1].addData(d); restack();
+            if (my !== seq || !d) return; if (x[1] === drill) { drillData = d; drawDrill(); return; } x[1].clearLayers(); x[1].addData(d); restack();
           });
         })).finally(function () { if (my === seq) busy.getContainer().classList.remove('on'); });
       }, 250);
