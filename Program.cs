@@ -246,6 +246,7 @@ OreBrain.Services.AskBrain.Map(app);                     // /api/ask (Ask the Br
 OreBrain.Services.FindPlace.Map(app);                    // /api/find (the /map search box: townships and mine / showing names)
 OreBrain.Services.RankProperty.Map(app);                 // /api/rank (Rank my property: claim numbers or a lat/long -> evaluation report from our tables; /map/rank)
 OreBrain.Services.RankGrades.Map(app);                   // /api/geo/rankgrades (graded records for the Rank grades layer on /map, ob-rank-link.js)
+OreBrain.Services.ScoreWhy.Map(app);                     // /api/rank/why (why a graded record scores what it does, line by line, with sources) + /api/rank/coverage (how much of each score is measured)
 OreBrain.Services.ShortList.Map(app);                    // /api/shortlist (/map layer "Short-listed areas": our two area short lists, Admins only)
 OreBrain.Services.CmsConnect.Map(app);                 // /health, and with the CMS: /connected/ping, /connected/summary
 // HEALTH CHECK: "ok" when the site is up and reaches its database, else 503.

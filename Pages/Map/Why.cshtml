@@ -1,0 +1,44 @@
+@page "/map/why"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Policy = "DataRoom")]
+@{
+    // "Why this score" (2026-12-25, Graham: "Start step 1" of Knowledge Base\2026-12-25-best-of-each-plan.md): one graded record, line by line, with sources and
+    // how much direct evidence is on record. /map/why?id=<MDI id> or ?lat=&lon=. Data: Services/ScoreWhy.cs. Drawing: wwwroot/assets/ob-why.js (other pages can reuse it).
+    // Same gate as Rank my property (Admins, partners once opened).
+    ViewData["Title"] = "Why this score – Ore Brain";
+    var env = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+    var allowed = OreBrain.Services.RankProperty.Allowed(User, env);
+}
+<div class="wrap" style="max-width:900px">
+  <h1>Why this score</h1>
+  @if (!allowed)
+  {
+    <p>This is open to Ore Brain's own team only for now.</p>
+  }
+  else
+  {
+    <form id="obw-f" class="muted" style="margin:0 0 14px">
+      <input id="obw-q" placeholder="MDI record id, e.g. MDI42A01NE00043, or lat, lon" style="width:60%">
+      <button class="btn gold" type="submit">Show</button>
+    </form>
+    <div id="obw-out" aria-live="polite"></div>
+  }
+</div>
+@section Scripts {
+  @if (allowed) {
+  <script src="~/assets/ob-why.js" asp-append-version="true"></script>
+  <script>
+    (function () {
+      var f = document.getElementById('obw-f'), q = document.getElementById('obw-q'), out = document.getElementById('obw-out');
+      function ask(v) {
+        v = (v || '').trim(); if (!v) return;
+        var m = v.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+        OBWhy.into(out, m ? { lat: +m[1], lon: +m[2] } : v);
+        history.replaceState(null, '', m ? '?lat=' + m[1] + '&lon=' + m[2] : '?id=' + encodeURIComponent(v));
+      }
+      f.addEventListener('submit', function (e) { e.preventDefault(); ask(q.value); });
+      var p = new URLSearchParams(location.search), v = p.get('id') || (p.get('lat') && p.get('lon') ? p.get('lat') + ', ' + p.get('lon') : '');
+      if (v) { q.value = v; ask(v); }
+    })();
+  </script>
+  }
+}
