@@ -9975,5 +9975,11 @@
   {"report": "32D12SW0076", "page": 17, "name": "NH-5", "was": ".378", "note": "Second read 2026-12-25 (check3): matched a blind re-read of the page image (value and sample name agree; the reader marked the row unclear)."},
   {"report": "32D12SW0076", "page": 17, "name": "NH-5", "was": ".426", "note": "Second read 2026-12-25 (check3): matched a blind re-read of the page image (value and sample name agree; the reader marked the row unclear)."},
   {"report": "32D12SW0076", "page": 17, "name": "NH-1", "was": "0.031", "note": "Second read 2026-12-25 (check3): matched a blind re-read of the page image (value and sample name agree; the reader marked the row unclear)."},
-  {"report": "32D12SW0076", "page": 17, "name": "NH-60", "was": ".034", "note": "Second read 2026-12-25 (check3): matched a blind re-read of the page image (value and sample name agree; the reader marked the row unclear)."}
+  {"report": "32D12SW0076", "page": 17, "name": "NH-60", "was": ".034", "note": "Second read 2026-12-25 (check3): matched a blind re-read of the page image (value and sample name agree; the reader marked the row unclear)."},
+  {"report": "20000023879", "page": 42, "name": "D1-25-150", "was": "39.30", "note": "Checked 2026-12-25 against the report. Table printed p. 41 (full report part 1, p. 42): 55.00-56.00 m, 39.30 g/t, inside 11.8 m of 4.25 g/t; drill log (part 1, p. 516): sample F482116; AGAT metallic certificate (part 1, p. 4194): total Au 39.3 g/t (fractions 40.16, 39.70). Not cut."},
+  {"report": "42A01SE0197", "page": 2, "name": "84-8", "was": ".008", "note": "Checked 2026-12-25 against the report. Drill log p. 2 (hole 84-8, Reed Enterprises 1984): 5-10 ft, .008 oz/T. No lab certificate in the report."},
+  {"report": "42A01SE0197", "page": 2, "name": "84-8", "was": "Tr", "note": "Checked 2026-12-25 against the report. Drill log p. 2 (hole 84-8): 10-15 ft, Tr. No lab certificate in the report."},
+  {"report": "42A01SE0197", "page": 2, "name": "84-8", "was": ".001", "note": "Checked 2026-12-25 against the report. Drill log p. 2 (hole 84-8): 15-20 ft, .001 oz/T. No lab certificate in the report."},
+  {"report": "42A01SE0197", "page": 2, "name": "84-8", "was": ".01", "note": "Checked 2026-12-25 against the report. Drill log p. 2 (hole 84-8): 20-25 ft, .01 oz/T. No lab certificate in the report."},
+  {"report": "42A01SE0197", "page": 2, "name": "84-8", "was": "Nil.", "note": "Checked 2026-12-25 against the report. Drill log p. 2 (hole 84-8): 33.6-36 ft, Nil. No lab certificate in the report."}
 ]
