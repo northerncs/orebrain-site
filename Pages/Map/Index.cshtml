@@ -622,7 +622,7 @@ else
           return g; }))
         // Access shows for every set (Bulk additions, 2026-12-23): a line when the set has none; no province road network until its licence is checked
         .concat(ownGroup && ownGroup.groups && ownGroup.groups.some(function (g) { return g.menu === 'access'; }) ? [] :
-          [{ menu: 'access', rows: [], note: 'No access data for this set yet. A client\'s own trails, roads and drill pads show here once loaded (Admin › Highlight sets › Own map data).' }])
+          [{ menu: 'access', rows: [], note: @(User.IsInRole(OreBrain.Data.Seeder.AdminRole) ? Html.Raw("'No access data for this set yet. A client\\'s own trails, roads and drill pads show here once loaded (Admin › Highlight sets › Own map data).'") : Html.Raw("'No trails, roads or drill pads loaded for this ground yet. Send us your files and they will show here.'")) }])
         .concat([
         { menu: 'geology', rows: [
           { id: 'bedrock', label: 'Bedrock', layer: bedrock, on: false, key: Object.keys(GROUPS).map(function (k) { return '<div>' + sw(GROUPS[k][0]) + GROUPS[k][1] + '</div>'; }).join('') },
