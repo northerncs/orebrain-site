@@ -40,7 +40,7 @@ for img,m in man.items():
             if num(r.get('value'))!=v: continue
             ra,rb=depth(r.get('from')),depth(r.get('to'))
             same_depth=None not in (fa,fb,ra,rb) and abs(fa-ra)<.06 and abs(fb-rb)<.06
-            same_name=bool(toks(nm,dj.get('hole_or_sample'))&toks(r.get('sample'),r.get('hole')))
+            same_name=bool(toks(nm,dj.get('hole_or_sample'))&toks(r.get('sample'),r.get('hole'),re.sub(r'(?i)\b(oz|ppb|ppm|g/t)\S*\s*[\d.]+','',r.get('note') or '')))
             if r.get('unclear') and not same_name: continue   # an 'unclear' row counts only when value and sample/hole name both agree
             if same_depth or same_name: ok=True; break
         if ok: new.append({'report':m['doc'],'page':m['page'],'name':nm,'was':raw,'note':'Second read 2026-12-25 (check3): matched a blind re-read of the page image.'}); stat['matched']+=1; pages_ok[img]+=1
