@@ -55,7 +55,21 @@
       </a>
     }
     <nav class="mainnav" aria-label="Main">
-      @if (sets.Count > 1)
+      @* the header search (2026-12-25, Graham: "an ajax drop down search of every property in ontario"): the login's sets first (a pick switches, as the old dropdown),
+         then every ranked property in Ontario from /api/ranks/find (Rank's gate). Logins without Rank keep the plain dropdown. ob-propfind.js. *@
+      @if (canRank)
+      {
+        <form method="post" action="/set/switch" class="set-switch ob-pf" role="search">
+          <input type="hidden" name="__RequestVerificationToken" value="@Af.GetAndStoreTokens(Context).RequestToken">
+          <input type="hidden" name="back" value="@back"><input type="hidden" name="slug" value="">
+          <label><span class="sr-only">Search every property in Ontario</span>
+            <input type="search" class="ob-pf-in" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ob-pf-list"
+                   placeholder="Search every property in Ontario" title="Type a property, company or township. @(sets.Count > 1 ? "Your highlight sets are listed first." : "")"
+                   data-sets="@System.Text.Json.JsonSerializer.Serialize(sets.Select(s => new { slug = s.Slug, name = s.Name, on = s.Id == set?.Id }))"></label>
+          <ul id="ob-pf-list" class="ob-pf-list" role="listbox" hidden></ul>
+        </form>
+      }
+      else if (sets.Count > 1)
       {
         <form method="post" action="/set/switch" class="set-switch">
           <input type="hidden" name="__RequestVerificationToken" value="@Af.GetAndStoreTokens(Context).RequestToken">
@@ -93,6 +107,7 @@
 <script src="~/assets/kg-ask.js" asp-append-version="true" data-signed="@(canDataRoom ? "1" : "0")"></script>@* "? Ask": questions and feature requests, with a screenshot *@
 @if (canDataRoom) { <script src="~/assets/kg-pdfview.js" asp-append-version="true" defer></script> }@* report PDFs in a pop-up, at the cited page (data-report / data-page links) *@
 @await RenderSectionAsync("Scripts", required: false)
+@if (canRank) { <script src="~/assets/ob-propfind.js" asp-append-version="true" defer></script> }
 @if (canRank) { <script>window.obRankOK = true;</script><script src="~/assets/ob-rank-link.js" asp-append-version="true" defer></script> }@* right-click on /map: "Rank this spot" *@
 </body>
 </html>

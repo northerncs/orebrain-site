@@ -265,6 +265,29 @@ public static class AllReports
         await using var f = File.OpenRead(p); await using var z = new GZipStream(f, CompressionMode.Decompress);
         return await JsonSerializer.DeserializeAsync<Index>(z, Web) ?? new Index();
     }
+    // the search box's list, kept until the index file changes
+    sealed record FindRow(Row Row, string Text, string K3);
+    static (DateTime At, List<FindRow> Rows)? _find;
+    static async Task<List<FindRow>> FindListAsync(IWebHostEnvironment env)
+    {
+        var p = IndexPath(env);
+        var at = File.Exists(p) ? File.GetLastWriteTimeUtc(p) : DateTime.MinValue;
+        if (_find is { } f && f.At == at) return f.Rows;
+        Index ix;
+        await FileGate.WaitAsync(); try { ix = await LoadAsync(env); } finally { FileGate.Release(); }
+        var list = ix.Rows.Where(r => r.Kind != "part").Select(r =>
+        {
+            var k3 = r.Key;
+            if (r.Kind == "whole" && r.Grid is { Count: > 0 })
+            {
+                static int RankOf(object[] g) => g.Length > 6 && int.TryParse(g[6]?.ToString(), out var n) && n > 0 ? n : int.MaxValue;
+                k3 = r.Grid.OrderBy(RankOf).First()[5]?.ToString() ?? r.Key;
+            }
+            return new FindRow(r, string.Join(" ", new[] { r.Name, r.Company, r.Town }.Where(x => !string.IsNullOrEmpty(x))).ToLowerInvariant(), k3);
+        }).ToList();
+        _find = (at, list);
+        return list;
+    }
     static async Task SaveAsync(IWebHostEnvironment env, Index ix)
     {
         Masters(ix); ix.Updated = DateTime.UtcNow;
@@ -500,6 +523,23 @@ public static class AllReports
             if (!File.Exists(p)) return Results.Json(new { error = "That property's report hasn't been made yet." }, statusCode: 404);
             h.Response.Headers.ContentEncoding = "gzip";
             return Results.Bytes(await File.ReadAllBytesAsync(p), "application/json");
+        }).RequireAuthorization("DataRoom");
+        // the header's search box (2026-12-25, Graham: "an ajax drop down search of every property in ontario"): every typed word must start a word of the
+        // name, company or township. Parts are left out (their whole stands for them); a whole opens at its best-ranked part (k3) since wholes have no report of their own.
+        app.MapGet("/api/ranks/find", async (string? q, HttpContext h, IWebHostEnvironment env) =>
+        {
+            h.Response.Headers.CacheControl = "private, no-store";
+            if (!Ok(h, env)) return Results.StatusCode(403);
+            q = q?.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(q) || q.Length < 2 || q.Length > 80) return Results.Json(Array.Empty<object>());
+            var rows = await FindListAsync(env);
+            var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            static bool Starts(string t, string w) => t.StartsWith(w) || t.Contains(" " + w) || t.Contains("-" + w) || t.Contains("(" + w) || t.Contains("–" + w);
+            var hits = rows.Where(x => words.All(w => Starts(x.Text, w)))
+                .OrderBy(x => x.Text.StartsWith(words[0]) ? 0 : 1).ThenBy(x => x.Row.Kind == "private" ? 1 : 0).ThenBy(x => x.Row.Rank ?? int.MaxValue).ThenBy(x => x.Row.Name.Length)
+                .Take(12).ToList();
+            return Results.Json(hits.Select(x => new { key = x.Row.Key, k3 = x.K3, name = x.Row.Name, kind = x.Row.Kind, town = x.Row.Town, ha = Math.Round(x.Row.Ha),
+                found = x.Row.Found, geo = x.Row.Geo, rank = x.Row.Rank, of = x.Row.Of, lat = x.Row.Lat, lon = x.Row.Lon }));
         }).RequireAuthorization("DataRoom");
         // start / stop: Admins only; the custom header keeps another site from posting it (a cross-site form can't set headers)
         app.MapPost("/api/ranks/start", (int? limit, string? kind, HttpContext h, IWebHostEnvironment env, IServiceScopeFactory scopes) =>
