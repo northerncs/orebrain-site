@@ -93,4 +93,7 @@ a map that lands off its report's work area is dropped; held reports skipped. Se
 Trial (60 random reports): 173 of 278 pages placed (38 PDFs not on this PC, the rest no clean tick fit or off the work area). By eye over satellite pictures: lakes, swamps,
 streams and roads on 5 of 5 maps sit on the photo's. Limits: legends, insets and title blocks inside the tick frame come along; colour maps with a filled background hide the ground;
 maps of local grids (no UTM numbers) and scanned maps are not placed.
+Full run (2026-12-25/26): **8,357 maps placed** from 1,658 reports (12,571 pages tried; not placed: 2,120 too few tick labels, 992 no tick fit, 724 east/north scales differ,
+177 under 5 labels agree, 171 off the work area, 18 scale out of range, 10 report too slow, 2 errors). 2.2 GB of webp. Kinds: magnetics 4,010, EM 2,806, sample maps 1,788, soil 1,331,
+resistivity 1,291, VLF 1,098, IP 700. Run with `--workers 2` when the PC is short of memory; a report over 5 min is stopped (one PDF hangs on open) and marked 'report too slow'.
 
