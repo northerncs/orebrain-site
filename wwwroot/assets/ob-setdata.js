@@ -521,10 +521,49 @@
   // ---- the depth bar (ob-3d.js setDepth calls obSetDataDepth(m), 2026-12-24): models and the set's holes answer it; m = metres below the ground
   var DEPTH = { m: 0, on: [] };
   window.obSetDataDepth = function (m) { DEPTH.m = +m || 0; DEPTH.on.forEach(function (fn) { try { fn(); } catch (e) { } }); };
+  // the models on show, for a click (their card) and a section (their outline on its face): ob-3d.js calls obSetDataClick / obSetDataSection (2026-12-25)
+  var MODELS = [];
+  function cutTris(g, P, out, col) {   // where the plane P (normal n, constant c: n·p + c = 0) meets a mesh: line pieces, world-local coordinates
+    var p = g.getAttribute('position').array, ix = g.index.array, n = P.normal, c = P.constant;
+    function d(i) { return n.x * p[i * 3] + n.y * p[i * 3 + 1] + n.z * p[i * 3 + 2] + c; }
+    function pt(i, j, di, dj) { var t = di / (di - dj); out.push(p[i * 3] + (p[j * 3] - p[i * 3]) * t, p[i * 3 + 1] + (p[j * 3 + 1] - p[i * 3 + 1]) * t, p[i * 3 + 2] + (p[j * 3 + 2] - p[i * 3 + 2]) * t); col.push(col.c.r, col.c.g, col.c.b); }
+    for (var t = 0; t < ix.length; t += 3) { var a = ix[t], b = ix[t + 1], e = ix[t + 2], da = d(a), db = d(b), de = d(e), sa = da > 0, sb = db > 0, se = de > 0;
+      if (sa === sb && sb === se) continue; if (sa !== sb) pt(a, b, da, db); if (sb !== se) pt(b, e, db, de); if (se !== sa) pt(e, a, de, da); }
+  }
+  window.obSetDataClick = function (ev, show) {
+    var ob3 = window.ob3; if (!ob3 || !MODELS.length) return false;
+    var cv = ob3.renderer.domElement, b = cv.getBoundingClientRect(), ray = new THREE.Raycaster(), best = null;
+    ray.setFromCamera(new THREE.Vector2((ev.clientX - b.left) / b.width * 2 - 1, 1 - (ev.clientY - b.top) / b.height * 2), ob3.camera);
+    MODELS.forEach(function (M) {
+      if (!M.grp.visible || !M.shown()) return;
+      M.shown().forEach(function (f) { var m = M.meshes[f.n]; if (!m || !m.visible) return; var h = ray.intersectObject(m.children[0], false)[0];
+        if (h && (!best || h.distance < best.h.distance)) best = { h: h, f: f, M: M }; });
+    });
+    if (!best) return false;
+    var f = best.f, M = best.M, fc = M.fc, y = best.h.point.y / ob3.vex() + ob3.base, w = M.wms().filter(function (x) { return x.f === f; })[0];
+    var q = ob3.world.worldToLocal(best.h.point.clone()), g = ob3.at(q.x, q.z), dep = g == null ? null : Math.round(g - (y - ob3.base));
+    function asl(v) { v = Math.round(v); return v < 0 ? -v + ' m below sea level' : v + ' m above sea level'; }
+    var d0 = LIST.filter(function (d) { return String(d.id) === String(fc.id); })[0];
+    show('<b class="ob3-hc-t">' + esc(d0 ? title(d0) : 'Model') + '</b><div>' + esc(f.group || '') + '</div><table class="ob3-hc">' +
+      '<tr><th>' + (f.slice != null ? 'Slice' : 'Shell') + '</th><td>' + esc(f.name) + (w ? ' (' + (w.col === '#3949ab' ? 'weak' : w.col === '#d81b60' ? 'medium' : 'strong') + ')' : '') + '</td></tr>' +
+      '<tr><th>Here</th><td>' + asl(y) + (dep != null && dep > 0 ? ', about ' + dep.toLocaleString() + ' m below the ground' : '') + '</td></tr>' +
+      (f.slice == null ? '<tr><th>Body</th><td>' + asl(f.bottom) + ' to ' + asl(f.top) + '</td></tr>' : '') + '</table>' +
+      M.key(true) +
+      '<p class="fine">' + (f.slice != null ? 'A model worked out from the survey readings, shown at one level: where it is strong is a target to test, not a measured body.' : 'The surface where the model\'s value reaches this level: a model worked out from the survey readings, not a body anyone has seen. Where it is strong is a target to test.') + '</p>' +
+      (fc.source ? '<p class="fine">Source: ' + esc(fc.source) + '</p>' : '') + '<p class="fine">This set\'s own data: shown only to its logins.</p>');
+    return true;
+  };
+  window.obSetDataDeep = function () {   // the lowest model on show, as a scene height (null = none), so a section reaches down to it
+    var lo = null, base = window.ob3 ? ob3.base : 0;
+    MODELS.forEach(function (M) { if (M.grp.visible && M.shown()) M.shown().forEach(function (f) { var y = (f.slice != null ? f.level : f.bottom) - base; if (lo == null || y < lo) lo = y; }); });
+    return lo;
+  };
+  var SECT = null;
+  window.obSetDataSection = function (s) { SECT = s; MODELS.forEach(function (M) { try { M.section(); } catch (e) { } }); };
   function model3d(fc, grp, ob3) {
     var fs = fc.features.map(function (f) { var p = f.properties.p || {}; var r = f.geometry.coordinates[0];
       return { n: p.slice != null ? 's' + p.slice : p.shell, slice: p.slice, box: [Math.min(r[0][0], r[2][0]), Math.min(r[0][1], r[2][1]), Math.max(r[0][0], r[2][0]), Math.max(r[0][1], r[2][1])],
-        name: f.properties.name, col: p.colour || fc.colour || '#d7191c', group: p.group || '', level: p.level, top: p.top, bottom: p.bottom }; });
+        name: f.properties.name, col: p.colour || fc.colour || '#d7191c', group: p.group || '', level: p.level, top: p.top, bottom: p.bottom, unit: p.unit, scale: p.scale }; });
     var gnames = []; fs.forEach(function (f) { if (gnames.indexOf(f.group) < 0) gnames.push(f.group); });
     var meshes = {}, ui = document.createElement('div'); ui.className = 'fine'; ui.setAttribute('data-sdk', fc.id); ui.style.margin = '2px 0 8px 24px';
     function of(g) { return fs.filter(function (f) { return f.group === g; }).sort(function (a, b) { return (a.level || 0) - (b.level || 0); }); }
@@ -576,7 +615,7 @@
       Object.keys(meshes).forEach(function (k) { meshes[k].visible = false; });
       var note = ui.querySelector('[data-note]'); note.textContent = 'Loading…';
       Promise.all(want.map(function (f) { return load(f).then(function (m) { if (shownNow !== want) return; m.visible = true; var w = l === 'wms' && wms.filter(function (x) { return x.f === f; })[0]; tint(m, f, w); }); })).then(function () {
-        if (shownNow !== want) return; outline();
+        if (shownNow !== want) return; outline(); section(); ui.querySelector('[data-key]').innerHTML = key(false);
         var lo = Math.min.apply(null, want.map(function (f) { return f.bottom; })), hi = Math.max.apply(null, want.map(function (f) { return f.top; }));
         var sl = want.filter(function (f) { return f.slice != null; }).length, what = sl ? sl + ' slice' + (sl === 1 ? '' : 's') : want.length + ' shell' + (want.length === 1 ? '' : 's');
         function asl(v) { v = Math.round(v); return v < 0 ? -v + ' m below sea level' : v + ' m above sea level'; }
@@ -614,8 +653,30 @@
       var ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false })); ls.renderOrder = 9; cutG.add(ls);
     }
     DEPTH.on.push(function () { if (!grp.visible) return; if (mode === 'depth') show(); else outline(); });
+    var sectG = new THREE.Group(); grp.add(sectG);
+    function section() {   // where the shown shells meet a section's line, in their colours, on its middle plane (as kirklandgold.com's section panel)
+      while (sectG.children.length) { var o = sectG.children.pop(); o.geometry.dispose(); o.material.dispose(); }
+      if (!SECT || !shownNow) return;
+      var P = new THREE.Plane(new THREE.Vector3(SECT.n[0], 0, SECT.n[1]), -(SECT.n[0] * SECT.a[0] + SECT.n[1] * SECT.a[1])), pos = [], col = [];
+      shownNow.forEach(function (f) { var m = meshes[f.n]; if (!m || f.slice != null) return; col.c = new THREE.Color(m.userData.line || f.col).lerp(new THREE.Color('#fff'), .1); cutTris(m.children[0].geometry, P, pos, col); });
+      if (!pos.length) return;
+      var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      var ls = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false })); ls.renderOrder = 9; sectG.add(ls); ob3.draw();
+    }
+    function key(card) {   // the colour key: weak / medium / strong with their levels, or a slice's colour bar (Props.scale) with its ends
+      var list = shownNow || [], w = mode === 'wms' ? WMS(of(ui.querySelector('[data-g]').value)) : [], u = list[0] && list[0].unit ? ' ' + esc(list[0].unit) : '';
+      if (w.length) return '<div style="display:flex;flex-wrap:wrap;gap:4px 10px;margin:4px 0 2px;font-size:12px">' + w.map(function (x, i) { return '<span><i style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:4px;background:' + x.col + '"></i>' + ['Weak', 'Medium', 'Strong'][i] + ' ≥ ' + esc(String(x.f.level)) + u + '</span>'; }).join('') + '</div>' +
+        (card ? '' : '<small>Each is the surface where the model reaches that value; strong sits inside medium, medium inside weak.</small>');
+      var sc = list[0] && list[0].scale;
+      if (sc && sc.colours) return '<div style="height:8px;margin:4px 0 1px;border-radius:2px;background:linear-gradient(90deg,' + sc.colours.join(',') + ')"></div>' +
+        '<small style="display:flex;justify-content:space-between"><span>' + esc(String(sc.lo)) + '</span><span>' + esc(sc.unit || '') + '</span><span>' + esc(Number(sc.hi).toLocaleString()) + '</span></small>' +
+        '<small>Low (blue) to high (pink)' + (sc.note ? ', ' + esc(sc.note) : '') + (sc.source ? '. Colours: ' + esc(sc.source) : '') + '.</small>';
+      if (list.length > 1 && list[0].slice == null) return '<small>Colours as in the file: ' + list.map(function (f) { return '<span style="color:' + f.col + '">■</span> ' + esc(String(f.level)) + u; }).join(' · ') + '</small>';
+      return '';
+    }
+    MODELS.push({ fc: fc, grp: grp, meshes: meshes, shown: function () { return shownNow; }, wms: function () { return mode === 'wms' ? WMS(of(ui.querySelector('[data-g]').value)) : []; }, key: key, section: section });
     ui.innerHTML = (gnames.length > 1 || gnames[0] ? '<select data-g style="max-width:100%">' + gnames.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select> ' : '<select data-g hidden><option></option></select>') +
-      '<select data-l style="max-width:100%"></select><br><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
+      '<select data-l style="max-width:100%"></select><div data-key></div><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
     var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
     if (tick) tick.parentNode.insertAdjacentElement('afterend', ui);
     ui.querySelector('[data-g]').addEventListener('change', function () { opts(); show(); });

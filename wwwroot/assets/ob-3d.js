@@ -1044,7 +1044,7 @@
     canvas.addEventListener('pointerup', function (e) {
       if (!downAt || e.button || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
       if (cut.pick) { pickCut(e); return; }
-      var w = hit(e); card.sc = null; if (!w) { if (!claimAt(e)) heatAt(e); return; }   // card.sc: a showing card still filling in stops when anything else is clicked
+      var w = hit(e); card.sc = null; if (!w) { if (window.obSetDataClick && obSetDataClick(e, show)) return; if (!claimAt(e)) heatAt(e); return; }   // (obSetDataClick: a set's 3D model or slice opens its card, ob-setdata.js)   // card.sc: a showing card still filling in stops when anything else is clicked
       if (heat && heat.at) { heat.at = null; paint(); }
       if (w.mdi) { var m = w.mdi; var sc = card.sc = {}; obShowing(m.id, m.lat, m.lon, function (h) { if (card.sc !== sc || (card.hidden && h !== 'Loading…')) return; show(h === 'Loading…' ? h : h + keyCard()); }); return; }   // the card: wwwroot/assets/ob-showing.js
       var h = w.hole; setPick(h); show('Loading…');
@@ -1121,6 +1121,7 @@
       for (j = 0; j <= steps; j++) { var x = a[0] + u[0] * L * j / steps, z = a[1] + u[1] * L * j / steps, y = at(x, z); if (y == null) y = 0; prof.push([L * j / steps, x, z, y]); top = Math.max(top, y); low = Math.min(low, y); }
       var deep = low - Math.max(100, L * .15);   // some earth under the ground even with no holes
       for (j = 0; j < seg.length; j += 3) if (kept(seg, j)) deep = Math.min(deep, seg[j + 1]);
+      if (window.obSetDataDeep) { var md = obSetDataDeep(); if (md != null) deep = Math.min(deep, md - 20); }   // down to the deepest 3D model on show (ob-setdata.js)
       var span = Math.max(top - deep, 50), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].filter(function (v) { return span / v <= 8; })[0] || 1000;
       var bottom = Math.floor((deep + base - step * .3) / step) * step - base;   // grid lines sit on round heights above sea level
       var back = -s * half * .96;   // the earth fill sits at the far edge of the slice, so holes are in front of it
@@ -1165,9 +1166,10 @@
         var far = Math.max(L * 1.15 / 2 / (t * camera.aspect), (top - bottom) * VEX * 1.25 / 2 / t);
         controls.target.set(mid[0], my, mid[1]); camera.position.set(mid[0] + s * n[0] * far, my, mid[1] + s * n[1] * far); controls.update();
       }
+      if (window.obSetDataSection) obSetDataSection({ a: a, n: n, half: half });   // a set's 3D models outlined on the section (ob-setdata.js)
       card.hidden = true; draw();
     }
-    function offCut() { cut.pick = null; cut.ab = null; cut.mark = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); cutUI(); draw(); }
+    function offCut() { if (window.obSetDataSection) obSetDataSection(null); cut.pick = null; cut.ab = null; cut.mark = null; renderer.clippingPlanes = []; clearG(); canvas.style.cursor = ''; $('ob3-cut').textContent = 'Cut a section'; cutNote('Click two points on the ground. Only a slice along that line is kept, seen from the side, with the drill holes in it.'); cutUI(); draw(); }
     $('ob3-cut').onclick = function () {
       if (cut.pick) { offCut(); return; }
       if (cut.ab) offCut();   // (a section on: "New section" starts another)
