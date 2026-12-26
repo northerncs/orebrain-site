@@ -241,8 +241,9 @@ public static class OntarioSurveys
             if (g is null) return Results.Json(new { n = 0 });
             var b = (bbox ?? "").Split(',').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
             if (b.Length != 4 || b.Any(double.IsNaN)) return Results.Json(new { n = g.Pts.Count, made = g.Made });
-            var hit = g.Pts.Where(p => p.Lon >= b[0] && p.Lon <= b[2] && p.Lat >= b[1] && p.Lat <= b[3]).OrderByDescending(p => p.Ppb ?? -1).Take(8000).Select(p => p.Raw).ToArray<JsonNode?>();
-            return Results.Text(new JsonArray(hit).ToJsonString(), "application/json");
+            // each point's JSON is written out as text: a cached JsonNode can't be put in a second JsonArray (it already has a parent)
+            var hit = g.Pts.Where(p => p.Lon >= b[0] && p.Lon <= b[2] && p.Lat >= b[1] && p.Lat <= b[3]).OrderByDescending(p => p.Ppb ?? -1).Take(8000).Select(p => p.Raw.ToJsonString());
+            return Results.Text("[" + string.Join(",", hit) + "]", "application/json");
         }).RequireAuthorization("Admin");
 
         app.MapGet("/api/surveys/kinds", async (AppDbContext db) =>
