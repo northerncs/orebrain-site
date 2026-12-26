@@ -34,6 +34,9 @@
     '.ob-rank-sum ul { margin:2px 0 8px 18px; padding:0; font-size:12.5px; } .ob-side .ob-rank-sum li { list-style:disc; display:list-item; border:0; background:none; padding:0; margin:0 0 3px; box-shadow:none; cursor:default; } .ob-rank-sum .p b { color:#1a7f37; } .ob-rank-sum .m b { color:#b42318; } .ob-rank-sum .src { display:block; color:#6b7785; }' +
     '.ob-rank-card .sz { border:0; cursor:pointer; background:#e6ebf0; color:#16232f; font:600 13px/1 "Segoe UI",sans-serif; padding:7px 12px; border-radius:5px; } .ob-rank-card .sz.on { background:#f2b631; }' +
     '.ob-rank-hint .k { display:block; margin-top:4px; font-weight:400; font-size:12px; color:#d5dde4; } .ob-rank-hint .k i { display:inline-block; width:15px; height:12px; margin:0 3px 0 6px; vertical-align:-1px; border-radius:2px; font-style:normal; }' +
+    '.ob-rank-hint .m { display:block; margin-top:5px; pointer-events:auto; } .ob-rank-hint .m button { font:500 12px "Segoe UI",sans-serif; color:#d5dde4; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.25); border-radius:11px; padding:1px 8px; margin:0 3px 0 0; cursor:pointer; }' +
+    '.ob-rank-hint .m button:hover { background:rgba(255,255,255,.18); } .ob-rank-hint .m button.on { background:#f2b631; border-color:#f2b631; color:#16232f; font-weight:600; }' +
+    '.ob-rank-tip .mm { color:#f2b631; } .ob-rank-card .cpm { display:block; width:100%; margin:4px 0 6px; font:500 12.5px "Segoe UI",sans-serif; background:#fff; border:1px solid #b8c2cc; border-radius:5px; padding:5px; cursor:pointer; } .ob-rank-card .cpm.ok { border-color:#1a7f37; color:#1a7f37; }' +
     '.ob-rank-tip { position:absolute; z-index:1001; display:none; pointer-events:none; max-width:300px; background:rgba(22,35,47,.95); color:#fff; font:500 12.5px/1.35 "Segoe UI",system-ui,sans-serif; padding:7px 10px; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.35); }' +
     '.ob-rank-tip .L { float:left; width:26px; height:26px; margin:1px 8px 0 0; border-radius:5px; display:grid; place-items:center; font:700 16px/1 "Segoe UI",sans-serif; color:#fff; } .ob-rank-tip small { display:block; color:#cfd8df; font-weight:400; margin-top:2px; }' +
     '.ob-rank-card .go { display:block; text-align:center; background:#16232f; color:#fff; font-weight:600; text-decoration:none; padding:8px 10px; border-radius:5px; margin:2px 0 6px; } .ob-rank-card .go:hover { background:#24394c; }';
@@ -45,10 +48,13 @@
     if (v && !hint) {
       hint = L.DomUtil.create('div', 'ob-rank-hint', box);
       hint.innerHTML = 'Click the map to rank a spot · click again for another · Esc or Rank to stop<span class="k">Squares = the letter Rank gives there:' +
-        'ABCDE'.split('').map(function (g) { return '<i style="background:' + GC[g] + '"></i>' + g; }).join('') + ' · clear = nothing graded nearby</span>';
+        'ABCDE'.split('').map(function (g) { return '<i style="background:' + GC[g] + '"></i>' + g; }).join('') + ' · clear = nothing graded nearby</span>' +
+        '<span class="m" role="group" aria-label="Which metal the squares show">' + FAM.map(function (f) { return '<button type="button" data-m="' + f[0] + '" aria-pressed="' + (f[0] === gMetal) + '"' + (f[0] === gMetal ? ' class="on"' : '') + '>' + f[1] + '</button>'; }).join('') + '</span>';
+      L.DomEvent.disableClickPropagation(hint); L.DomEvent.disableScrollPropagation(hint);
+      hint.querySelector('.m').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) metal(b.getAttribute('data-m')); });
     }
     if (!v && hint) { hint.remove(); hint = null; }
-    if (!v) tipHide();
+    if (!v) { tipHide(); share(null); }
     grades(v);
   }
 
@@ -58,11 +64,23 @@
   // is wider than that, it shows the best record anywhere in it. "Where to look" stays on under it (2026-12-25, Graham: "Both together"), so the squares are
   // see-through (40%, 55% when the heat map is off) and the Heat map rail button stays lit.
   var GC = { A: '#b42318', B: '#d4762c', C: '#c99a06', D: '#4c9a2a', E: '#1a7f37' };   // A red so it stands out, E green so it melts into the forest (Graham 2026-12-25)
+  // ---- metal choice (2026-12-25, Graham: "Build both"): the squares and the label can show one metal group only (Grading's five families). The letter is
+  // still the record's place on the whole table, so a gold square says what the card would say if the gold record were the best one there; the card itself
+  // still takes every metal (RankProperty), and the label says so when they differ. Kept in localStorage and in the shared link (&metal=).
+  var FAM = [['', 'All metals'], ['gold', 'Gold'], ['base', 'Base metals'], ['nickel', 'Nickel'], ['lithium', 'Lithium'], ['silver', 'Silver']];
+  function famOk(m) { return FAM.some(function (f) { return f[0] === m; }) ? m : ''; }
+  var qMetal = /[?&]metal=([a-z]+)/.exec(location.search), gMetal = famOk(qMetal ? qMetal[1] : (function () { try { return localStorage.getItem('ob-rank-metal') || ''; } catch (x) { return ''; } })());
+  function metal(m) {
+    gMetal = famOk(m); try { localStorage.setItem('ob-rank-metal', gMetal); } catch (x) { }
+    if (hint) hint.querySelectorAll('.m button').forEach(function (b) { var o = b.getAttribute('data-m') === gMetal; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
+    if (gLayer && map.hasLayer(gLayer)) gLayer.redraw();
+    if (pin) share(pin.getLatLng());
+  }
   var gPts = null, gOf = 0, gBuckets = null, gLayer = null, gLoading = false, tip = null, tipAt = null, tipRaf = 0;
   function km(la1, lo1, la2, lo2) { var dx = (lo2 - lo1) * 111.32 * Math.cos((la1 + la2) * Math.PI / 360), dy = (la2 - la1) * 110.57; return Math.sqrt(dx * dx + dy * dy); }
   function near(la, lo, reach) {   // graded records within reach km, from 0.1-degree buckets
     var out = [], bl = Math.ceil(reach / 11) , bo = Math.ceil(reach / (11.1 * Math.cos(la * Math.PI / 180))), y = Math.floor(la * 10), x = Math.floor(lo * 10);
-    for (var i = -bl; i <= bl; i++) for (var j = -bo; j <= bo; j++) { var b = gBuckets[(y + i) + ',' + (x + j)]; if (b) for (var k = 0; k < b.length; k++) out.push(b[k]); }
+    for (var i = -bl; i <= bl; i++) for (var j = -bo; j <= bo; j++) { var b = gBuckets[(y + i) + ',' + (x + j)]; if (b) for (var k = 0; k < b.length; k++) if (!gMetal || b[k][6] === gMetal) out.push(b[k]); }
     return out;
   }
   function makeLayer() {
@@ -123,11 +141,13 @@
       h = '<span class="L" style="background:' + (GC[p[3]] || '#6b7785') + '">' + esc(p[3]) + '</span><b>What\'s been found: ' + esc(p[3]) + '</b> · place ' + num(p[2]) + ' of ' + num(gOf) + ' (top ' + top + '%)' +
         '<small>' + esc(p[4] || 'Record') + (p[5] ? ', ' + esc(p[5]) : '') + ' · ' + (b.d < 0.05 ? 'right here' : (Math.round(b.d * 10) / 10) + ' km away') +
         ' · ' + (b.inside ? 'inside a ' + lastR + ' km ring' : 'within 1 km of a ' + lastR + ' km ring') + '</small>';
-    } else h = '<b>Nothing graded within ' + (lastR + 1) + ' km</b><small>Click for the geology letter: what the ground could hold</small>';
+      if (gMetal) h += '<small class="mm">' + famName() + ' only. The card takes every metal, so it can show a better letter here.</small>';
+    } else h = '<b>Nothing graded' + (gMetal ? ' for ' + famName().toLowerCase() : '') + ' within ' + (lastR + 1) + ' km</b><small>Click for the geology letter: what the ground could hold</small>';
     tip.innerHTML = h; tip.style.display = 'block';
     var w = box.clientWidth, x = tipAt.pt.x + 16, y = tipAt.pt.y + 18; if (x + tip.offsetWidth > w - 6) x = tipAt.pt.x - tip.offsetWidth - 12; if (y + tip.offsetHeight > box.clientHeight - 6) y = tipAt.pt.y - tip.offsetHeight - 12;
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   }
+  function famName() { var f = FAM.filter(function (x) { return x[0] === gMetal; })[0]; return f ? f[1] : ''; }
   function tipHide() { tipAt = null; if (tip) tip.style.display = 'none'; }
   map.on('mousemove', function (e) { if (!on || !gPts) return; tipAt = { ll: e.latlng, pt: e.containerPoint }; if (!tipRaf) tipRaf = requestAnimationFrame(tipShow); });
   map.on('mouseout movestart zoomstart', tipHide);
@@ -156,13 +176,34 @@
       '<div class="b" role="group" aria-label="Size round the pin">' + [0.5, 1, 2].map(function (r) { return '<button type="button" class="sz' + (r === lastR ? ' on' : '') + '" data-r="' + r + '" aria-pressed="' + (r === lastR) + '">' + r + ' km</button>'; }).join('') + '</div>' +
       '<div class="ob-rank-sum" id="ob-rank-sum-' + my + '"></div>' +
       '<a class="go" id="ob-rank-go-' + my + '" href="' + url(ll, lastR) + '" target="_blank" rel="noopener">Open the full report ›</a>' +
+      // map link (2026-12-25, Graham: "Build both"): this map with Rank on, the pin, the size and the metal (the address bar holds it too)
+      '<button type="button" class="cpm" id="ob-rank-cpm-' + my + '">Copy link to this map spot</button>' +
       '<small>Opens in a new tab, so this map stays as it is. Click the map again to rank another spot.</small></div>');
     // only this card's own pin goes with it: the next drop closes this card after its new pin is already down
     var myPin = pin, myRing = ring;
     pop.on('remove', function () { myPin.remove(); myRing.remove(); if (pin === myPin) { pin = ring = null; stop(); } });
     pop.openOn(map);
     size(ll, my, lastR);
+    share(ll);
   }
+  // ---- shareable map links (2026-12-25, Graham: "Build both"): /map?at=lat,lon&rank=1&r=0.5&metal=gold opens the map there with Rank on, the pin dropped
+  // and its card open. at= is the map page's own "go to this spot" (it also stops the set's own fly-to); the address bar follows each pin.
+  function mapLink(ll) { return location.origin + location.pathname + '?at=' + ll.lat.toFixed(5) + ',' + ll.lng.toFixed(5) + '&rank=1&r=' + lastR + (gMetal ? '&metal=' + gMetal : ''); }
+  function share(ll) {
+    if (!window.history || !history.replaceState) return;
+    var q = location.search.replace(/[?&](at|rank|r|metal|unit)=[^&]*/g, '').replace(/^&/, '?');
+    try { history.replaceState(history.state, '', ll ? mapLink(ll).replace(location.origin, '') : location.pathname + q); } catch (x) { }
+  }
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('.ob-rank-card .cpm'); if (!c || !pin) return;
+    var link = mapLink(pin.getLatLng());
+    function done(ok) {
+      if (!ok) { var bx = document.getElementById(c.id + '-box') || c.insertAdjacentElement('afterend', Object.assign(document.createElement('input'), { id: c.id + '-box', readOnly: true, className: 'cpbox' })); bx.value = link; bx.focus(); bx.select(); return; }
+      c.textContent = 'Copied ✓'; c.classList.add('ok'); clearTimeout(c._t); c._t = setTimeout(function () { c.textContent = 'Copy link to this map spot'; c.classList.remove('ok'); }, 2000);
+    }
+    function old() { var t = document.createElement('textarea'); t.value = link; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (x) { } t.remove(); done(ok); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(function () { done(true); }, old); else old();
+  });
   function size(ll, my, r) {
     if (gLayer && r !== lastR) { lastR = r; gLayer.redraw(); }   // the squares follow the size picked, so they keep matching the card
     lastR = r;   // the next pin keeps the size picked (2026-12-25, Graham: "When we select .5 and pick another property it goes to 1km")
@@ -172,6 +213,7 @@
     if (ring) ring.setRadius(r * 1000);
     var el = document.getElementById('ob-rank-sum-' + my); el.innerHTML = '<p class="wait">Reading the public record for ' + r + ' km round it… (a few seconds, up to half a minute for new ground)</p>'; el.setAttribute('data-r', r);
     quick(ll, my, r);
+    if (pin) share(pin.getLatLng());
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.ob-rank-card .sz'); if (!b) return;
@@ -236,8 +278,20 @@
   box.addEventListener('click', function (e) {
     if (!on || !down) return;
     if (Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 5) return;   // was a pan
-    if (e.target.closest('.leaflet-control, .ob-busy')) return;                        // zoom buttons etc. still work
+    if (e.target.closest('.leaflet-control, .ob-busy, .ob-rank-hint')) return;         // zoom buttons and the metal choice still work
     e.stopPropagation(); e.preventDefault();
     drop(map.mouseEventToLatLng(e));   // Rank stays on: click as many spots as you like (2026-12-25, Graham); Esc or the button stops it
   }, true);
+  // a shared link: ?at=lat,lon&rank=1[&r=0.5][&metal=gold]. The map page goes to the spot (setView twice, 0 and 1.5 s); the pin drops after that, then the ring is fitted
+  (function () {
+    var m = /[?&]at=(-?[\d.]+),(-?[\d.]+)/.exec(location.search); if (!m || !/[?&]rank=1/.test(location.search)) return;
+    var ll = L.latLng(+m[1], +m[2]); if (!(ll.lat > 41 && ll.lat < 57.5 && ll.lng > -96 && ll.lng < -73)) return;
+    var r = /[?&]r=([\d.]+)/.exec(location.search); r = r ? +r[1] : 1; lastR = [0.5, 1, 2].indexOf(r) >= 0 ? r : 1;
+    setTimeout(function () {
+      if (!on) setMode(true);
+      drop(ll);
+      var mine = pin, fit = function () { if (pin === mine) map.fitBounds(ll.toBounds(lastR * 2000 * 1.6)); };
+      fit(); setTimeout(fit, 2500);   // again once a slow first load has finished its own moves (seen once: the map ended on all Ontario)
+    }, 1800);
+  })();
 })();
