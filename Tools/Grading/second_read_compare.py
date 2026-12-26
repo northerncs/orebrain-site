@@ -1,11 +1,11 @@
 """Second read (check3): match each stored gold reading on the checked pages with the blind second read.
 A match = the same value as printed (after decimal-comma fix) AND (the same from-to depths within 0.06, or a shared sample/hole token of 3+ characters).
-python -I compare.py   -> D:/OreBrain-reports/check3/matches.json (new checked-values entries) and a summary"""
-import json,glob,re,os,pyodbc,collections
-D='D:/OreBrain-reports/check3/'
-man={os.path.basename(m['png']):m for m in json.load(open(D+'manifest.json')) if m['png']}
+python -I second_read_compare.py [round]   round 1: manifest.json + out/ -> matches.json; round 2: manifest2.json + out2/ -> matches2.json"""
+import json,glob,re,os,pyodbc,collections,sys
+D='D:/OreBrain-reports/check3/'; R=sys.argv[1] if len(sys.argv)>1 else '1'; X='' if R=='1' else R
+man={os.path.basename(m['png']):m for m in json.load(open(D+f'manifest{X}.json')) if m['png']}
 reads={}
-for f in glob.glob(D+'out/batch*.json'):
+for f in glob.glob(D+f'out{X}/batch*.json'):
     for x in json.load(open(f,encoding='utf-8')): reads[os.path.basename(x['image'])]=x.get('results') or []
 def num(v):
     v=str(v or '').strip().lower().replace(' ','')
@@ -45,5 +45,5 @@ for img,m in man.items():
             if same_depth or same_name: ok=True; break
         if ok: new.append({'report':m['doc'],'page':m['page'],'name':nm,'was':raw,'note':'Second read 2026-12-25 (check3): matched a blind re-read of the page image.'}); stat['matched']+=1; pages_ok[img]+=1
         else: stat['not matched']+=1
-json.dump(new,open(D+'matches.json','w',encoding='utf-8'),indent=1,ensure_ascii=False)
+json.dump(new,open(D+f'matches{X}.json','w',encoding='utf-8'),indent=1,ensure_ascii=False)
 print(dict(stat)); print('pages with at least one match',len(pages_ok),'of',len(man))
