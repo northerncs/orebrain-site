@@ -34,6 +34,8 @@
     '.ob-rank-sum ul { margin:2px 0 8px 18px; padding:0; font-size:12.5px; } .ob-side .ob-rank-sum li { list-style:disc; display:list-item; border:0; background:none; padding:0; margin:0 0 3px; box-shadow:none; cursor:default; } .ob-rank-sum .p b { color:#1a7f37; } .ob-rank-sum .m b { color:#b42318; } .ob-rank-sum .src { display:block; color:#6b7785; }' +
     '.ob-rank-card .sz { border:0; cursor:pointer; background:#e6ebf0; color:#16232f; font:600 13px/1 "Segoe UI",sans-serif; padding:7px 12px; border-radius:5px; } .ob-rank-card .sz.on { background:#f2b631; }' +
     '.ob-rank-hint .k { display:block; margin-top:4px; font-weight:400; font-size:12px; color:#d5dde4; } .ob-rank-hint .k i { display:inline-block; width:15px; height:12px; margin:0 3px 0 6px; vertical-align:-1px; border-radius:2px; font-style:normal; }' +
+    '.ob-rank-tip { position:absolute; z-index:1001; display:none; pointer-events:none; max-width:300px; background:rgba(22,35,47,.95); color:#fff; font:500 12.5px/1.35 "Segoe UI",system-ui,sans-serif; padding:7px 10px; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.35); }' +
+    '.ob-rank-tip .L { float:left; width:26px; height:26px; margin:1px 8px 0 0; border-radius:5px; display:grid; place-items:center; font:700 16px/1 "Segoe UI",sans-serif; color:#fff; } .ob-rank-tip small { display:block; color:#cfd8df; font-weight:400; margin-top:2px; }' +
     '.ob-rank-card .go { display:block; text-align:center; background:#16232f; color:#fff; font-weight:600; text-decoration:none; padding:8px 10px; border-radius:5px; margin:2px 0 6px; } .ob-rank-card .go:hover { background:#24394c; }';
   document.head.appendChild(css);
 
@@ -46,6 +48,7 @@
         'ABCDE'.split('').map(function (g) { return '<i style="background:' + GC[g] + '"></i>' + g; }).join('') + ' · clear = nothing graded nearby</span>';
     }
     if (!v && hint) { hint.remove(); hint = null; }
+    if (!v) tipHide();
     grades(v);
   }
 
@@ -55,7 +58,7 @@
   // is wider than that, it shows the best record anywhere in it. "Where to look" stays on under it (2026-12-25, Graham: "Both together"), so the squares are
   // see-through (40%, 55% when the heat map is off) and the Heat map rail button stays lit.
   var GC = { A: '#b42318', B: '#d4762c', C: '#c99a06', D: '#4c9a2a', E: '#1a7f37' };   // A red so it stands out, E green so it melts into the forest (Graham 2026-12-25)
-  var gPts = null, gBuckets = null, gLayer = null, gLoading = false;
+  var gPts = null, gOf = 0, gBuckets = null, gLayer = null, gLoading = false, tip = null, tipAt = null, tipRaf = 0;
   function km(la1, lo1, la2, lo2) { var dx = (lo2 - lo1) * 111.32 * Math.cos((la1 + la2) * Math.PI / 360), dy = (la2 - la1) * 110.57; return Math.sqrt(dx * dx + dy * dy); }
   function near(la, lo, reach) {   // graded records within reach km, from 0.1-degree buckets
     var out = [], bl = Math.ceil(reach / 11) , bo = Math.ceil(reach / (11.1 * Math.cos(la * Math.PI / 180))), y = Math.floor(la * 10), x = Math.floor(lo * 10);
@@ -72,14 +75,22 @@
         var rOn = Math.max(lastR, half), rNear = Math.max(lastR + 1, half), pool = near((nw.lat + se.lat) / 2, (nw.lng + se.lng) / 2, km(nw.lat, nw.lng, se.lat, se.lng) / 2 + rNear);
         if (!pool.length) return t;
         g.globalAlpha = heatLayers().length ? 0.4 : 0.55;
-        for (var py = 0; py < sz.y; py += cell) for (var px = 0; px < sz.x; px += cell) {
-          var ll = map.unproject(c.scaleBy(sz).add([px + cell / 2, py + cell / 2]), c.z), on = null, nr = null;
-          for (var k = 0; k < pool.length; k++) {
-            var p = pool[k], d = km(ll.lat, ll.lng, p[0], p[1]); if (d > rNear) continue;
-            if (d <= rOn) { if (!on || p[2] < on[2]) on = p; } else if (!nr || p[2] < nr[2]) nr = p;
+        // faster (2026-12-25, Graham picked "labels + faster painting"): one unproject per row (longitude is straight across a tile), only the records
+        // within reach of that row's latitude, and squared distances with the row's cosine; same answer as km() to a few metres
+        var org = c.scaleBy(sz), lng0 = nw.lng, dLng = (se.lng - nw.lng) / sz.x, rOn2 = rOn * rOn, rNear2 = rNear * rNear;
+        for (var py = 0; py < sz.y; py += cell) {
+          var lat = map.unproject(org.add([0, py + cell / 2]), c.z).lat, kx = 111.32 * Math.cos(lat * Math.PI / 180), band = [];
+          for (var k = 0; k < pool.length; k++) if (Math.abs(pool[k][0] - lat) * 110.57 <= rNear) band.push(pool[k]);
+          if (!band.length) continue;
+          for (var px = 0; px < sz.x; px += cell) {
+            var lng = lng0 + (px + cell / 2) * dLng, on = null, nr = null;
+            for (var j = 0; j < band.length; j++) {
+              var p = band[j], dy = (p[0] - lat) * 110.57, dx = (p[1] - lng) * kx, d2 = dx * dx + dy * dy; if (d2 > rNear2) continue;
+              if (d2 <= rOn2) { if (!on || p[2] < on[2]) on = p; } else if (!nr || p[2] < nr[2]) nr = p;
+            }
+            var best = on || nr; if (!best) continue;
+            g.fillStyle = GC[best[3]] || '#6b7785'; g.fillRect(px, py, cell, cell);
           }
-          var best = on || nr; if (!best) continue;
-          g.fillStyle = GC[best[3]] || '#6b7785'; g.fillRect(px, py, cell, cell);
         }
         return t;
       }
@@ -93,13 +104,40 @@
     map.eachLayer(function (l) { if (l instanceof L.LayerGroup && pics.some(function (p) { return l.hasLayer(p); })) groups.push(l); });
     return groups.length ? groups : pics;
   }
+  // ---- the pointer label (2026-12-25, Graham: "Start with labels"): while Rank is on, pointing at the map says what the card would say there, by the same rule
+  // as the squares: the letter, its place, what the record is and how far, inside the ring or within 1 km of it. No names: the layer's data carries none.
+  function bestAt(ll) {
+    var rOn = lastR, rNear = lastR + 1, on = null, nr = null, dOn = 0, dNr = 0, pool = near(ll.lat, ll.lng, rNear);
+    for (var k = 0; k < pool.length; k++) {
+      var p = pool[k], d = km(ll.lat, ll.lng, p[0], p[1]); if (d > rNear) continue;
+      if (d <= rOn) { if (!on || p[2] < on[2]) { on = p; dOn = d; } } else if (!nr || p[2] < nr[2]) { nr = p; dNr = d; }
+    }
+    return on ? { p: on, d: dOn, inside: true } : nr ? { p: nr, d: dNr, inside: false } : null;
+  }
+  function tipShow() {
+    tipRaf = 0; if (!tipAt || !on || !gPts) return;
+    if (!tip) tip = L.DomUtil.create('div', 'ob-rank-tip', box);
+    var b = bestAt(tipAt.ll), h;
+    if (b) {
+      var p = b.p, top = Math.max(0.1, Math.round(1000 * p[2] / (gOf || 1)) / 10);
+      h = '<span class="L" style="background:' + (GC[p[3]] || '#6b7785') + '">' + esc(p[3]) + '</span><b>What\'s been found: ' + esc(p[3]) + '</b> · place ' + num(p[2]) + ' of ' + num(gOf) + ' (top ' + top + '%)' +
+        '<small>' + esc(p[4] || 'Record') + (p[5] ? ', ' + esc(p[5]) : '') + ' · ' + (b.d < 0.05 ? 'right here' : (Math.round(b.d * 10) / 10) + ' km away') +
+        ' · ' + (b.inside ? 'inside a ' + lastR + ' km ring' : 'within 1 km of a ' + lastR + ' km ring') + '</small>';
+    } else h = '<b>Nothing graded within ' + (lastR + 1) + ' km</b><small>Click for the geology letter: what the ground could hold</small>';
+    tip.innerHTML = h; tip.style.display = 'block';
+    var w = box.clientWidth, x = tipAt.pt.x + 16, y = tipAt.pt.y + 18; if (x + tip.offsetWidth > w - 6) x = tipAt.pt.x - tip.offsetWidth - 12; if (y + tip.offsetHeight > box.clientHeight - 6) y = tipAt.pt.y - tip.offsetHeight - 12;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  function tipHide() { tipAt = null; if (tip) tip.style.display = 'none'; }
+  map.on('mousemove', function (e) { if (!on || !gPts) return; tipAt = { ll: e.latlng, pt: e.containerPoint }; if (!tipRaf) tipRaf = requestAnimationFrame(tipShow); });
+  map.on('mouseout movestart zoomstart', tipHide);
   map.on('overlayadd overlayremove', function () { if (gLayer && map.hasLayer(gLayer)) setTimeout(function () { gLayer.redraw(); }, 0); });
   function grades(v) {
     if (!v) { if (gLayer && map.hasLayer(gLayer)) map.removeLayer(gLayer); return; }
     if (gPts) { if (!gLayer) gLayer = makeLayer(); gLayer.addTo(map); return; }
     if (gLoading) return; gLoading = true;
     fetch('/api/geo/rankgrades', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) {
-      gPts = d.pts || []; gBuckets = {};
+      gPts = d.pts || []; gOf = d.of || 0; gBuckets = {};
       gPts.forEach(function (p) { var k = Math.floor(p[0] * 10) + ',' + Math.floor(p[1] * 10); (gBuckets[k] = gBuckets[k] || []).push(p); });
       gLoading = false; if (on) { gLayer = makeLayer(); gLayer.addTo(map); }
     }).catch(function () { gLoading = false; });
