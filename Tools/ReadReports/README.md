@@ -83,3 +83,14 @@ sample and spot. One was the same channel sample printed twice in one report ("0
 (same report and gold, within ~15 m, names alike) = 221 rows, 86,513 -> 86,292. 20000004325-2 p44/45 print no datum: placed NAD 27 as the report's other tables say (NAD 83 would put them
 ~217 m south; the claim map is NAD 83, so this one is uncertain). Checked rows carry the day in column 12 (`CHECKED` in the script) and their card says so.
 
+### Ontario surveys, step 4: the reports' own maps placed on the ground (2026-12-25, Graham: "Start placing maps"; free, no AI)
+`python map_pictures.py pick D:/OreBrain-reports/ontario/text.db D:/OreBrain-reports/ontario/surveys/maps/picks.jsonl` (~7 min): pages with survey words and 2+ whole-50 eastings and northings
+= **12,990 pages in 2,987 files**. Then `python map_pictures.py make <text.db> <picks.jsonl> ../../App_Data/ontario-surveys/maps --workers 6` (resumable: pages already in index.jsonl are skipped):
+robust tick fit (labels that are whole 50s; the line most labels agree with, within 3 pt; 5+ labels; same scale both ways within 3%), the area between the outer ticks (+0.3 step)
+rendered, warped to north-up lon/lat NAD 83 (pyproj on a 24x24 grid), white paper see-through, saved as `{key}.webp` (~380 KB, git-ignored: copy to the server). Datum as readings_place;
+a map that lands off its report's work area is dropped; held reports skipped. Served by `/api/surveys/maps` (+ `/{key}.webp`, `/{key}/check`; Admin) and drawn by ob-surveys.js
+(row "Report maps placed on the ground", zoom 11+, kind ticks, see-through slider, card with the page + Sits right / Wrong).
+Trial (60 random reports): 173 of 278 pages placed (38 PDFs not on this PC, the rest no clean tick fit or off the work area). By eye over satellite pictures: lakes, swamps,
+streams and roads on 5 of 5 maps sit on the photo's. Limits: legends, insets and title blocks inside the tick frame come along; colour maps with a filled background hide the ground;
+maps of local grids (no UTM numbers) and scanned maps are not placed.
+

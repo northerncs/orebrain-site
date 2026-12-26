@@ -62,6 +62,44 @@ public static class OntarioSurveys
         return picIndex;
     }
 
+    // ---------- step 4: the reports' own vector maps, placed by their UTM ticks ----------
+    static string MapDir(IWebHostEnvironment env) => Path.Combine(PicDir(env), "maps");
+    sealed record MapPic(string Key, string[] Kinds, double W, double S, double E, double N, JsonNode Raw);
+    static List<MapPic>? maps; static DateTime mapsAt; static readonly object mapsLock = new();
+    /// <summary>maps/index.jsonl from map_pictures.py: one line per page tried; placed ones (why null) have key, bounds [w,s,e,n], kinds, datum, datumFrom, mpp. Held reports never get in (the script skips them).</summary>
+    static List<MapPic> Maps(IWebHostEnvironment env)
+    {
+        var f = Path.Combine(MapDir(env), "index.jsonl");
+        if (!File.Exists(f)) return [];
+        var at = File.GetLastWriteTimeUtc(f);
+        lock (mapsLock)
+        {
+            if (maps is not null && at == mapsAt) return maps;
+            var list = new List<MapPic>(); var seen = new HashSet<string>();
+            using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))   // the script may still be appending
+            using (var rd = new StreamReader(fs))
+                for (string? l; (l = rd.ReadLine()) is not null;)
+                {
+                    if (!l.Contains("\"why\": null")) continue;
+                    JsonNode? o; try { o = JsonNode.Parse(l); } catch { continue; }
+                    var key = o?["key"]?.GetValue<string>(); var bb = o?["bounds"]?.AsArray();
+                    if (key is null || bb is null || !seen.Add(key)) continue;
+                    var keep = new JsonObject { ["key"] = key, ["tech"] = o!["tech"]!.GetValue<string>(), ["file"] = o["file"]!.GetValue<string>(), ["page"] = o["page"]!.GetValue<int>(),
+                        ["kinds"] = o["kinds"]!.DeepClone(), ["bounds"] = bb.DeepClone(), ["datum"] = o["datum"]?.GetValue<string>(), ["datumFrom"] = o["datumFrom"]?.GetValue<string>(), ["mpp"] = o["mpp"]?.GetValue<double>() };
+                    list.Add(new MapPic(key, o["kinds"]!.AsArray().Select(k => k!.GetValue<string>()).ToArray(), (double)bb[0]!, (double)bb[1]!, (double)bb[2]!, (double)bb[3]!, keep));
+                }
+            maps = list; mapsAt = at; return maps;
+        }
+    }
+    static Dictionary<string, Mark>? mapMarks;
+    static Dictionary<string, Mark> MapMarks(IWebHostEnvironment env)
+    {
+        if (mapMarks is not null) return mapMarks;
+        var f = Path.Combine(MapDir(env), "checked.json");
+        mapMarks = File.Exists(f) ? JsonSerializer.Deserialize<Dictionary<string, Mark>>(File.ReadAllText(f)) ?? [] : [];
+        return mapMarks;
+    }
+
     // ---------- step 3: gold samples read from the reports' tables ----------
     sealed record GoldPt(double Lon, double Lat, double? Ppb, JsonNode Raw);
     sealed record GoldSet(string Made, List<GoldPt> Pts);
@@ -232,6 +270,45 @@ public static class OntarioSurveys
             if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,40}$")) return Results.NotFound();
             var f = Path.Combine(PicDir(env), key + ".png");
             return File.Exists(f) ? Results.File(f, "image/png") : Results.NotFound();
+        }).RequireAuthorization("Admin");
+        // step 4 (2026-12-25, Graham: "Start placing maps"): the reports' own vector survey maps placed by their UTM tick labels (Tools/ReadReports/map_pictures.py, free),
+        // App_Data/ontario-surveys/maps (index.jsonl + {key}.webp). Admins only until checked; a map marked wrong is left off unless asked for.
+        app.MapGet("/api/surveys/maps", (string? bbox, string? kinds, bool? wrong, IWebHostEnvironment env) =>
+        {
+            var all = Maps(env); var marks = MapMarks(env);
+            var b = (bbox ?? "").Split(',').Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN).ToArray();
+            if (b.Length != 4 || b.Any(double.IsNaN))
+                return Results.Json(new { n = all.Count, kinds = all.SelectMany(m => m.Kinds).GroupBy(k => k).ToDictionary(g => g.Key, g => g.Count()), ok = marks.Values.Count(m => m.Ok), wrong = marks.Values.Count(m => !m.Ok) });
+            var want = string.IsNullOrWhiteSpace(kinds) ? null : kinds.Split(',').ToHashSet();
+            var hit = all.Where(m => m.W <= b[2] && m.E >= b[0] && m.S <= b[3] && m.N >= b[1] && (want is null || m.Kinds.Any(want.Contains)))
+                .Select(m => (m, mk: marks.GetValueOrDefault(m.Key)))
+                .Where(x => wrong == true || x.mk is null || x.mk.Ok)
+                // the maps that best fill the view first: a sheet far bigger than the view or a tiny inset says little at this zoom
+                .OrderBy(x => Math.Abs(Math.Log(Math.Max(1e-9, (x.m.E - x.m.W) * (x.m.N - x.m.S)) / Math.Max(1e-9, (b[2] - b[0]) * (b[3] - b[1])) * 4)))
+                .Take(40)
+                .Select(x => x.m.Raw.ToJsonString().TrimEnd('}') + (x.mk is null ? "" : $",\"checked\":{(x.mk.Ok ? "true" : "false")},\"checkedBy\":{JsonSerializer.Serialize(x.mk.By)},\"checkedAt\":{JsonSerializer.Serialize(x.mk.At)},\"note\":{JsonSerializer.Serialize(x.mk.Note)}") + "}");
+            return Results.Text("[" + string.Join(",", hit) + "]", "application/json");
+        }).RequireAuthorization("Admin");
+        app.MapGet("/api/surveys/maps/{key}.webp", (string key, IWebHostEnvironment env) =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,60}$")) return Results.NotFound();
+            var f = Path.Combine(MapDir(env), key + ".webp");
+            return File.Exists(f) ? Results.File(f, "image/webp") : Results.NotFound();
+        }).RequireAuthorization("Admin");
+        app.MapPost("/api/surveys/maps/{key}/check", async (string key, bool ok, string? note, HttpContext http, IWebHostEnvironment env) =>
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^[A-Za-z0-9-]{4,60}$") || !Maps(env).Any(m => m.Key == key)) return Results.NotFound();
+            var m = new Mark(ok, http.User.Identity?.Name ?? "?", DateTime.UtcNow.ToString("u"), string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 300)]);
+            await markLock.WaitAsync();
+            try
+            {
+                var all = MapMarks(env); all[key] = m;
+                await File.WriteAllTextAsync(Path.Combine(MapDir(env), "checked.json"), JsonSerializer.Serialize(all));
+                await File.AppendAllTextAsync(Path.Combine(MapDir(env), "checked-history.jsonl"), JsonSerializer.Serialize(new { key, m.Ok, m.By, m.At, m.Note }) + "\n");
+                mapMarks = null;
+            }
+            finally { markLock.Release(); }
+            return Results.Json(m);
         }).RequireAuthorization("Admin");
         // step 3 (2026-12-25, Graham: "Run the gold read"): gold in sample tables read by AI from the filed reports (Tools/ReadReports/step3_gold_build.py),
         // App_Data/ontario-surveys/gold-samples.json. Surface samples only (drill core / RC left out), Admins only until checked. No bbox = the counts.

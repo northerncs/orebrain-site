@@ -173,6 +173,65 @@
       pics.push({ id: 'surveys-gold', label: 'Gold in filed sample tables (Admins only, AI-read, unchecked)', layer: goldLayer, minZoom: 10, zoomNote: 'Zoom in to see them',
         key: '<small>Soil, rock, channel and sediment samples whose gold was read off the reports\' printed tables (drill core left out). Grey = unit not printed; white = below detection.</small><div>' +
           GSTEP.map(function (s) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #333;background:' + s[1] + '"></span> ' + s[2]; }).join(' &nbsp;') + '</div>' });
+      // step 4 (2026-12-25, Graham: "Start placing maps"): the reports' own vector maps, placed by their UTM tick labels (map_pictures.py); Admins only until checked
+      if (!map.getPane('surveyMaps')) { map.createPane('surveyMaps'); map.getPane('surveyMaps').style.zIndex = 355; }
+      var MK = [['ip', 'IP'], ['resistivity', 'Resistivity'], ['em', 'EM'], ['vlf', 'VLF'], ['magnetics', 'Magnetics'], ['gravity', 'Gravity'], ['radiometric', 'Radiometric'], ['soil', 'Soil / till / geochem'], ['samples', 'Sample and trench maps']];
+      var mapLayer = L.layerGroup(), mshown = {}, mseq = 0, mt = null, mop = +(localStorage.getItem('ob-sv-mop') || .8);
+      function mapKinds() { return [].map.call(document.querySelectorAll('#ob-sv-mk input:checked'), function (i) { return i.value; }).join(','); }
+      function mapRefresh() {
+        if (!map.hasLayer(mapLayer)) return;
+        clearTimeout(mt); mt = setTimeout(function () {
+          var b = map.getBounds(), my = ++mseq;
+          fetch('/api/surveys/maps?bbox=' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(function (v) { return v.toFixed(4); }).join(',') + '&kinds=' + mapKinds(), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+              if (my !== mseq) return;
+              var keep = {};
+              list.slice().reverse().forEach(function (m) {   // best-fitting map last = on top
+                keep[m.key] = 1; if (mshown[m.key]) return;
+                var bb = m.bounds, ov = L.imageOverlay('/api/surveys/maps/' + encodeURIComponent(m.key) + '.webp', [[bb[1], bb[0]], [bb[3], bb[2]]], { pane: 'surveyMaps', opacity: mop, interactive: true });
+                ov.on('click', function (e) { L.DomEvent.stopPropagation(e); mapCard(m, e.latlng); });
+                ov.addTo(mapLayer); mshown[m.key] = ov;
+              });
+              Object.keys(mshown).forEach(function (k) { if (!keep[k]) { mapLayer.removeLayer(mshown[k]); delete mshown[k]; } });
+            });
+        }, 300);
+      }
+      map.on('moveend', mapRefresh); mapLayer.on('add', mapRefresh);
+      document.addEventListener('change', function (e) {
+        if (e.target.closest && e.target.closest('#ob-sv-mk')) { Object.keys(mshown).forEach(function (k) { mapLayer.removeLayer(mshown[k]); delete mshown[k]; }); mapRefresh(); }
+        if (e.target.id === 'ob-sv-mop') { mop = +e.target.value; localStorage.setItem('ob-sv-mop', mop); Object.keys(mshown).forEach(function (k) { mshown[k].setOpacity(mop); }); }
+      });
+      function mapCard(m, ll) {
+        var names = (m.kinds || []).map(function (k) { var x = MK.filter(function (y) { return y[0] === k; })[0]; return x ? x[1] : k; }).join(', ');
+        var dat = m.datumFrom === 'page' ? 'the datum printed on the map (' + esc(m.datum) + ')' : m.datumFrom === 'file' ? esc(m.datum) + ', as an earlier page of the same file says' : m.datumFrom === 'report' ? esc(m.datum) + ', as the report\'s other pages say' : 'NAD 83 (the report names no datum)';
+        var h = '<div class="ob-pop"><b>Map from report ' + esc(m.tech) + '</b><br><small>Words on the page: ' + esc(names) + '</small>' +
+          '<div><small>Page:</small> ' + pdf(m.tech, m.file, m.page, (/-(\d+)\.pdf$/i.test(m.file) ? 'part ' + /-(\d+)\.pdf$/i.exec(m.file)[1] + ' ' : '') + 'p.' + m.page) + '</div>' +
+          '<div><small>Placed by the UTM numbers printed on its frame, with ' + dat + '; about ' + (m.mpp >= 1 ? Math.round(m.mpp) : m.mpp) + ' m a pixel. White paper is see-through; the title block and legend can be cut off.</small></div>' +
+          '<div class="ob-sv-chk"><small>' + (m.checked === true ? '<b>Checked: sits right</b> (' + esc(m.checkedBy || '') + ', ' + esc((m.checkedAt || '').slice(0, 10)) + ')'
+            : m.checked === false ? '<b>Marked wrong</b> (' + esc(m.checkedBy || '') + ')' + (m.note ? ': ' + esc(m.note) : '')
+            : '<b>Not checked yet</b> (Admins only): compare lakes, roads and claim lines under it.') + '</small><br>' +
+          '<button type="button" data-ok="1">Sits right</button> <button type="button" data-ok="0">Wrong</button></div></div>';
+        var pop = L.popup({ maxWidth: 340 }).setLatLng(ll).setContent(h); pop.openOn(map);
+        setTimeout(function () {
+          var el = (pop.getElement ? pop.getElement() : null) || document;
+          [].forEach.call(el.querySelectorAll('.ob-sv-chk button'), function (b) {
+            b.addEventListener('click', function () {
+              var ok = b.getAttribute('data-ok') === '1', note = ok ? '' : (prompt('What is wrong with it? (optional)') || '');
+              fetch('/api/surveys/maps/' + encodeURIComponent(m.key) + '/check?ok=' + ok + '&note=' + encodeURIComponent(note), { method: 'POST', credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : null; }).then(function (k) {
+                  if (!k) return;
+                  m.checked = k.ok; m.checkedBy = k.by; m.checkedAt = k.at; m.note = k.note;
+                  if (!ok && mshown[m.key]) { mapLayer.removeLayer(mshown[m.key]); delete mshown[m.key]; }
+                  mapCard(m, ll);
+                });
+            });
+          });
+        }, 0);
+      }
+      pics.push({ id: 'surveys-maps', label: 'Report maps placed on the ground (Admins only, unchecked)', layer: mapLayer, minZoom: 11, zoomNote: 'Zoom in to see them',
+        key: '<small>The filed reports\' own maps (IP, EM, VLF, magnetics, soil, sample maps...), placed by the UTM numbers on their frames. Up to 40 at a time, the ones that best fit the view on top. Tick kinds to show only those; none ticked = all.</small>' +
+          '<div id="ob-sv-mk">' + MK.map(function (k) { return '<label class="ob-lay-sub" style="display:inline-block;margin-right:.6em"><input type="checkbox" value="' + k[0] + '"> ' + k[1] + '</label>'; }).join('') + '</div>' +
+          '<label class="ob-lay-sub">See-through <input id="ob-sv-mop" type="range" min=".3" max="1" step=".05" value="' + mop + '"></label>' });
       pics.push({ id: 'surveys-pics', label: 'Survey pictures from filed reports (Admins only, unchecked)', layer: picLayer, minZoom: 9, zoomNote: 'Zoom in to see them',
         key: '<small>Magnetics and VLF-EM gridded from readings read off the filed reports (posted values on their plan maps, or printed tables with UTM). Click a picture for its pages.</small>' });
     }
