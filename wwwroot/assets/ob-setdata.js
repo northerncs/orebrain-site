@@ -140,12 +140,12 @@
     if (!document.getElementById('ob-sd-css')) { var css = document.createElement('style'); css.id = 'ob-sd-css';   // the cards' small tables (kept here: the page belongs to another session)
       css.textContent = '.ob-sd-props{border-collapse:collapse;font-size:12px;margin:4px 0}.ob-sd-props th{text-align:left;font-weight:500;color:#667;padding:1px 8px 1px 0;vertical-align:top}.ob-sd-props td{padding:1px 0}'; document.head.appendChild(css); }
     if (!map.getPane('setdata')) { var p = map.createPane('setdata'); p.style.zIndex = 640; }
-    if (!map.getPane('setpic')) { var pp = map.createPane('setpic'); pp.style.zIndex = 420; pp.style.pointerEvents = 'none'; }   // survey pictures: over the base map, under lines and labels
+    if (!map.getPane('setpic')) { var pp = map.createPane('setpic'); pp.style.zIndex = 420; pp.style.pointerEvents = 'none'; }   // survey pictures: over the base map, under lines and labels (over the property's red fill, which would tint their colours)
     function zoomCls() { map.getContainer().classList.toggle('ob-sd-far', map.getZoom() < 14); }
     // names that would cover one already shown are hidden until you zoom in (left to right, so every 2nd or 5th line keeps its name)
     var tips = [];
     function tidy() {
-      var used = [];
+      var used = [].map.call(map.getContainer().querySelectorAll('.ob-label'), function (el) { return el.getBoundingClientRect(); }).filter(function (r) { return r.width; });   // the property names stay clear
       tips.filter(function (t) { return t._map; }).map(function (t) { return { t: t, el: t.getElement() }; }).filter(function (x) { return x.el; })
         .sort(function (a, b) { return a.t.getLatLng().lng - b.t.getLatLng().lng; })
         .forEach(function (x) {
@@ -186,12 +186,16 @@
             return;
           }
           var holes = d.kind === 'holes' || d.kind === 'planned';
+          // a file of many small shapes (the 1,012 outcrops of the 1994-96 geology map): solid with a light edge so a 12 m² outcrop still shows, no names (the card has them), as in 3D
+          var many = fc.features.filter(function (f) { return /Polygon/.test(f.geometry.type); }).length > 150;
+          if (d.kind === 'samples') fc = { type: 'FeatureCollection', features: fc.features.slice().sort(function (a, b) { return (auOf(a.properties.p) || -1) - (auOf(b.properties.p) || -1); }) };   // gold drawn last, on top
           L.geoJSON(fc, {
             pane: 'setdata',
-            style: function () { return grid ? { color: d.colour, weight: 1, opacity: .8 } : holes ? { color: d.colour, weight: 2, opacity: .9, dashArray: d.kind === 'planned' ? '4 4' : null } : { color: d.colour, weight: 2, opacity: .95 }; },
+            style: function (f) { if (d.kind === 'samples' && f.geometry.type === 'Point') return {};   // the dots keep their own edge (pointToLayer)
+              if (many && /Polygon/.test(f.geometry.type)) return { color: '#fff3e0', weight: 1.5, opacity: .85, fillColor: d.colour, fillOpacity: .9, smoothFactor: 0 }; return grid ? { color: d.colour, weight: 1, opacity: .8 } : holes ? { color: d.colour, weight: 2, opacity: .9, dashArray: d.kind === 'planned' ? '4 4' : null } : { color: d.colour, weight: 2, opacity: .95 }; },
             pointToLayer: function (f, ll) {
               var au = d.kind === 'samples' ? auOf(f.properties.p) : null, b = band(au);
-              if (d.kind === 'samples') return L.circleMarker(ll, { pane: 'setdata', radius: b ? 5 : 3.5, color: '#222', weight: 1, fillColor: b ? b[1] : '#8a8f96', fillOpacity: .95 });
+              if (d.kind === 'samples') return L.circleMarker(ll, b ? { pane: 'setdata', radius: 5, color: '#222', weight: 1, fillColor: b[1], fillOpacity: .95 } : { pane: 'setdata', radius: 2.5, color: '#222', weight: .5, opacity: .5, fillColor: '#c9ced4', fillOpacity: .55 });   // no gold: small and faint, as in 3D
               if (holes) { var hb0 = band(holeGold(f.properties.p).reduce(function (m, a) { return Math.max(m, a[2]); }, -1));
                 return L.circleMarker(ll, { pane: 'setdata', radius: hb0 ? 4.5 : 3, color: d.colour, weight: 1.5, fillColor: hb0 ? hb0[1] : d.colour, fillOpacity: .95 }); }
               if (isCond(f)) return L.marker(ll, { pane: 'setdata', icon: condIcon(d.colour || '#00e5ff'), keyboard: false });
@@ -204,7 +208,7 @@
                 var dot = L.circleMarker([c0[1], c0[0]], { pane: 'setdata', radius: hb ? 4.5 : 3, color: d.colour, weight: 1.5, fillColor: hb ? hb[1] : d.colour, fillOpacity: .95 }).addTo(g);
                 dot.on('click', function (e) { L.DomEvent.stopPropagation(e); L.popup().setLatLng(e.latlng).setContent(holeCard(n, p, d)).openOn(map); });
               }
-              if (holes) n = null;   // hole names: in the card, not on the map (dozens of collars)
+              if (holes || many) n = null;   // hole names: in the card, not on the map (dozens of collars)
               if (isCond(f)) { if (n) layer.bindTooltip(esc(n), { direction: 'top', offset: [0, -8], sticky: f.geometry.type !== 'Point' }); n = null; }   // the badge (or the axis line itself), not the words
               if (grid && st && f.geometry.type === 'LineString' && !/^base/i.test(n || '')) {   // the line carried on faint and dotted across the whole grid, up to its name (kirklandgold.com)
                 var c1 = f.geometry.coordinates, sp = st.span(c1[0][1] > c1[c1.length - 1][1] ? c1[0] : c1[c1.length - 1]);
@@ -226,7 +230,7 @@
             }
           }).addTo(g);
           setTimeout(tidy, 0);
-        }).catch(function () { loaded = false; });
+        }).catch(function (e) { loaded = false; console.warn('Own data ' + d.id + ' did not draw:', e); });   // untick and tick again to retry
       });
       var what = { photos: 'photos', holes: 'holes', planned: 'planned holes', samples: 'samples', showings: 'showings', picture: 'picture', points: 'points' }[d.kind] || 'shapes';
       return { id: 'sd' + d.id, label: esc(title(d)), layer: g, on: d.kind === 'gridlines', menu: MENU[d.kind] || 'other',
@@ -254,7 +258,9 @@
         '#ob3-setdata .sd3-row input{appearance:none;-webkit-appearance:none;flex:0 0 40px;width:40px;height:22px;border-radius:11px;background:#d5d8dd;position:relative;margin:0;cursor:pointer;transition:background .15s}' +
         '#ob3-setdata .sd3-row input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:left .15s}' +
         '#ob3-setdata .sd3-row input:checked{background:#e3b23c}#ob3-setdata .sd3-row input:checked::after{left:20px}#ob3-setdata .sd3-row input:focus-visible{outline:2px solid #1a73e8;outline-offset:2px}' +
-        '#ob3-setdata .sd3-none{padding:10px 12px;color:#7a7f87;display:none}';
+        '#ob3-setdata .sd3-none{padding:10px 12px;color:#7a7f87;display:none}' +
+        '#ob3-setdata .sd3-box > :not(.sd3-row):not(.sd3-h):not(.sd3-none){padding:0 12px 9px 34px;margin:0;font-size:12.5px;color:#5f6670;line-height:1.4}' +
+        '#ob3-setdata .sd3-box > :not(.sd3-row):not(.sd3-h):not(.sd3-none) select{margin:2px 4px 4px 0;font:inherit;max-width:100%}';
       document.head.appendChild(css); }
     var HEAD = { surveys: 'Surveys', drilling: 'Drilling', minerals: 'Gold and samples', geology: 'Geology', targets: 'Targets', land: 'Land', access: 'Access', other: 'Other', old: 'Historic maps' };
     var ORDER = ['surveys', 'drilling', 'minerals', 'geology', 'targets', 'land', 'access', 'old', 'other'];
@@ -303,8 +309,8 @@
           groups[id] = new THREE.Group(); ob3.world.add(groups[id]);
           get(id).then(function (fc) { fc.id = id; if (fc.kind === 'holes') { hfc[id] = fc; recover(); } var n = build(fc, groups[id], ob3); watchTidy(ob3); var el = host.querySelector('[data-sdn="' + id + '"]'); if (el) el.textContent = n ? '(' + n + ' here)' : '(none in this view)';
             if (el && fc.kind === 'picture' && fc.features[0] && !host.querySelector('[data-sdk="' + id + '"]')) {   // the colour key under the tick, not in it
-              var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.style.margin = '0 0 8px 24px'; kd.innerHTML = picKey(fc.features[0].properties.p);
-              el.parentNode.insertAdjacentElement('afterend', kd); } ob3.draw(); });
+              var kd = document.createElement('div'); kd.className = 'fine'; kd.setAttribute('data-sdk', id); kd.innerHTML = picKey(fc.features[0].properties.p);
+              (el.closest('label') || el.parentNode).insertAdjacentElement('afterend', kd); /* under the whole row, not squeezed beside the switch */ } ob3.draw(); });
         }
         box.addEventListener('change', sync); sync();
       });
@@ -678,7 +684,7 @@
     ui.innerHTML = (gnames.length > 1 || gnames[0] ? '<select data-g style="max-width:100%">' + gnames.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('') + '</select> ' : '<select data-g hidden><option></option></select>') +
       '<select data-l style="max-width:100%"></select><div data-key></div><span data-note></span>' + (fc.source ? '<br>' + esc(fc.source) : '');
     var host = document.getElementById('ob3-setdata'), tick = host && host.querySelector('[data-sdn="' + fc.id + '"]');
-    if (tick) tick.parentNode.insertAdjacentElement('afterend', ui);
+    if (tick) (tick.closest('label') || tick.parentNode).insertAdjacentElement('afterend', ui);   // under the whole row (2026-12-25: inside it, it squeezed the name beside the switch)
     ui.querySelector('[data-g]').addEventListener('change', function () { opts(); show(); });
     ui.querySelector('[data-l]').addEventListener('change', show);
     opts(); show();

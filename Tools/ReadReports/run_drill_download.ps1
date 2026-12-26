@@ -1,4 +1,4 @@
-# Ontario-wide drilling reports (Graham OK'd 2026-12-22, "Start tonight"; "area by area", then "keep going" past 160 GB, the same day): download list 05
+﻿# Ontario-wide drilling reports (Graham OK'd 2026-12-22, "Start tonight"; "area by area", then "keep going" past 160 GB, the same day): download list 05
 # (list 04 put in area order by make_drill_areas.py), keep the PC awake while it runs,
 # then wait for any running ocr_notext.py (it writes text.db) and add the new PDFs to the word search.
 # Start detached:  Start-Process powershell -WindowStyle Hidden -ArgumentList '-ExecutionPolicy Bypass -File "<this file>"'
@@ -15,9 +15,9 @@ Add-Type -Namespace Win -Name Power -MemberDefinition '[DllImport("kernel32.dll"
 
 function Say($s) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm} {1}" -f (Get-Date), $s) }
 
-Say 'START drilling download (list 05 area order, target 30000 reports, max 260 GB)'
+Say 'START drilling download (list 05 area order, target 30000 reports, until D: has 50 GB free)'
 Push-Location $here
-& $py -u fetch_ontario.py "$kb\ontario-list-05-drill-areas.csv" $pdf "$kb\ontario-manifest.csv" 30000 --max-gb 260 *>> $log
+& $py -u fetch_ontario.py "$kb\ontario-list-05-drill-areas.csv" $pdf "$kb\ontario-manifest.csv" 30000 --max-gb 2000 --min-free-gb 50 *>> $log
 Say "fetch ended (exit $LASTEXITCODE)"
 
 while (Get-CimInstance Win32_Process -Filter "name='python.exe'" | Where-Object { $_.CommandLine -match 'ocr_notext\.py|index_text\.py' }) {

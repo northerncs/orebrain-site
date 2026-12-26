@@ -42,6 +42,63 @@ misread some (0.95 as 1.95). `App_Data/belt-read/goldfields_table.py` reads them
 file); `upright4.py` put it back. (3) For small print, give Sonnet enlarged quarter-page tiles (`App_Data/belt-read/build3.py`). (4) `load_reads.py` now stores gold units in the spellings the site knows when the unit
 says per ton / tonne. (5) Marked low so they don't rank: 32D04SE2019 p. 23 (2448 "ppm" is ppb) and hand-sorted 1937 ore (10 and 17 oz from 1-ton lots).
 
+**All of Ontario, wide and shallow (2026-12-19):** `pick_ontario.py` makes a spread-out list (one report per township per round), `fetch_ontario.py` downloads it until the target Graham approved is
+on disk, `index_text.py <pdf folder> <text.db>` pulls the text already in the PDFs into a word search (no AI): `python index_text.py --search D:/OreBrain-reports/ontario/text.db "gold AND pyrite" --after 1980`.
+All three are safe to stop and re-run; only one copy of the downloader at a time. Some of the newest reports have no old-style record page, so this route misses them (logged as "no record page").
+
+**100 short summaries, trial (2026-12-19, Haiku, `PROMPT_CARDS.md`):** `pick_cards.py` -> 10 readers of 10 reports -> `check_cards.py` -> `cards_page.py`. Files in `D:\OreBrain-reports\ontario\cards-trial`.
+747 pages, ~2.06M reader tokens, ~4 min with 10 at once; weekly meter 64% -> 65% with other sessions running too. All 100 written, every citation a page really given; 1,518 of 1,582 numbers found in the text of
+the cited page (most of the rest are OCR spellings or the wrong page cited). By eye, 9 pages of 8 reports: no wrong number. Readability: 33 good, 53 partly, 14 poor.
+**Fix before a bigger run:** (1) the readers got text only, so results on clear pages with bad OCR were missed: 20000001924 p.5 plainly shows 1.17% Cu, the card says garbled; 42F04NW0056 p.8 quotes the logger's
+"up to .5% Cu" guess while the assays there are trace to 0.02%. Give page IMAGES for assay tables, drill logs and any garbled page. (2) `why_stopped` was filled 13 times and about 5 are only why a hole or survey ended: tighten
+the rule. (3) Leave out oil and gas wells (41G16...) and pipeline soil studies (52P11NW9400).
+
+**Same 100 again with the three fixes (2026-12-20, `cards-trial2`):** `pick_cards.py ... --same <old _list.json>`. `page_kind.py` sends assay tables, drill logs and garbled pages as images (308 of 738 pages) and drops oil and
+gas wells by their words (1 dropped, 99 left); the reader flags the rest as `topic: not mineral` (3 more; 41H13NE9555 is only maps with an oil permit). 2.71M reader tokens against 2.06M (+31%), ~6 min with 10 at once; meter 69% -> 71%
+with other work running. Readability good 41 (33), poor 1 (14). `why_stopped` 13 -> 4: none is about a hole ending, but it also dropped a fair one (52B14SW0097: no conductors, no further work); the rule now allows those.
+Image-read numbers cannot be checked against the scanned text (287 of 2,029), so look at pages by eye. 14 image pages of 11 reports checked: all right except 31C11SW0035 (faint figures; silver typed over a "Sludge gold" heading was called gold, two values
+misread; corrected by hand in the file). Still missed: 52G14SE0117 p.11 ">1% molybdenite over 2 to 4 inches".
+**The first run did have wrong numbers:** 20000007819 gave the lab's reference sample (Micro Deval 13.4, absorption 0.32) for the report's own (18.9, 0.73); 42A09SE0116 had 0.05 oz/ton for 0.03. Both right in the second run.
+**20000001924:** the 1.17% Cu sample shares the certificate but the report's log names only RX376607 (0.006% Cu). Don't show 1.17% as that claim's result. Compare runs with `compare_cards.py <old> <new> found`.
+The prompt lines on overtyped headings, reference columns and shared certificates were added after this run and are untested.
+
+### 5,000 download finished (2026-12-21)
+5,000 reports / 5,701 PDFs / 36 GB / 289,743 pages, 267,751 with text; 49 reports have no text at all (need OCR or images), no damaged files. 127 listed reports unobtainable
+(83 no record page, 42 no PDF link, 2 not on server). The download stopped three times on "10 failures in a row" (PC asleep or a network drop); re-running the same command resumes.
+The 500-report summary set is prepared in `D:\OreBrain-reports\ontario\cards-500\` (`pick_cards.py ... 500 --skip cards-trial2/in/_list.json`; picked when ~1,500 reports were indexed);
+reading waits for the weekly reset on Graham's word.
+
+### Free metals map of the 5,000 (2026-12-21)
+`python tag_metals.py <text.db> <tags.json>` (~17 min) then `python make_metal_map.py <tags.json> <out.html>`. Page: `Knowledge Base\2026-12-21-ontario-reports-by-metal.html`.
+Tags: the province's `AssessmentFiles.Commodities` where given (1,530 of 5,000), else word counts (1,219), else none (2,251, mostly geophysics with no metal named).
+Lessons from hand checks: company and place names ("Lake Shore Gold Corp.", "Gold Fields", "Copper Cliff", "Cobalt Group") made false tags, so they are cut before counting;
+talc / aggregate / feldspar / mica / "graphitic" are mostly rock words, so Industrial comes only from the list and Graphite needs "flake graphite" or "graphite deposit" etc.
+Assay columns ("Au ppb", "g/t Au") count 3 each. Test where both exist: word tags include a listed metal 1,021 of 1,102; the top word tag is listed 919 of 1,102.
+
+### OCR of scan-only reports and map over 10,046 reports (2026-12-22)
+- `python ocr_notext.py D:/OreBrain-reports/ontario/pdf D:/OreBrain-reports/ontario/text.db 8`: Tesseract on every report with no text layer (pages turned upright first); 116 files, 3,677 of 3,938 pages got text, ~2.5 h on this PC. Logged in table `ocr`; safe to re-run. Backup before it: `text-before-ocr.db`.
+- Re-tagged everything in `text.db` (10,046 reports: the 5,000 + the area downloads): listed 2,937, words 2,608, none 4,501. Word tags include a listed metal 1,974 of 2,110 where both exist.
+- New `NAME3` rule: "Cobalt conglomerate / sediments / series / camp / area", "town of / from / near Cobalt" are the rock unit or the town, not the metal (they had pushed Cobalt to 335 main tags; now 240, mostly the real Cobalt camp).
+- Map: `Knowledge Base/2026-12-22-ontario-reports-by-metal.html`; the title count now comes from the data. Old 5,000 tags kept as `map/tags-5000.json`.
+- Known-camp check (2026-12-22, reports within 15 km, first main metal): Red Lake, Timmins, Hemlo, Pickle Lake gold; Elliot Lake, Bancroft uranium; Attawapiskat diamonds; Lac des Iles PGE; Sudbury nickel/PGE; Manitouwadge copper-zinc; Cobalt cobalt-silver. Cobalt's 66 Diamonds are real (Lake Timiskaming kimberlite work, 1990s-2020s). Kirkland Lake town has only 2 reports within 15 km (patented ground); within 30 km it is gold-led. Weak: Kidd Creek (4 of 16 tagged, mixed), Ring of Fire (copper first, no chromite tag).
+- Decade slider (2026-12-22): bar at the bottom of the map; slide or Play (1.6 s a decade), "build up" shows every decade so far; reports with no year are hidden while a decade is on; shows the top 3 metals of the decade.
+- Pitch pictures (2026-12-22): `Knowledge Base/2026-12-22-decade-shots/` = animated GIF of the decades (1930s-2020s) + stills (1980s, 2000s, 2020s, all built up), side panel hidden, legend added. Made by `shoot_decades.py <out folder>` (Playwright + installed Chrome, headless) against the map page served on http://127.0.0.1:18431/ (`python -m http.server 18431` in a folder holding only a copy of the page as index.html; port 8765 is the Outlook mail search). Public data only: fine to show Ore Group.
+
+### 500 short summaries (2026-12-22, Haiku, `cards-500`)
+Graham: "dont wait till 8 ... do it now" and "remove 80% limit" (meter was 32%). 50 helpers of 10 reports (10, then 20, then 20 at once), ~3-6 min a round, ~11.8M helper tokens; weekly meter 32% -> 34%.
+All 500 written. Quality: good 133, partly readable 350, poor 17. 9 marked not mineral. Every field cited; 3 reports (20000004988, 52N07SW0025, 52L09NE2001) cite pages they were not given (probably printed page numbers): flagged CHECK in `doubts`.
+Numbers: 8,835 in cards; 1,177 read from images (check by eye), 133 on another given page, 107 not found (1.2%). One image card checked by eye (52H05SW0009 p.2 drill log): all figures right.
+Page: `Knowledge Base/2026-12-22-report-summaries-500.html`. One helper noted 52J02SE9282 p.4 is a Manitoba log filed in the wrong report (not used).
+
+### 2,000 more short summaries (2026-12-22, Haiku, `cards-2000`)
+Graham: "Do the next 2,000". `pick_cards.py ... 2000 --skip picks/skip-for-2000.json` (the 600 earlier card reports + held reports); 2,000 reports, 14,953 pages, 3,738 page images; 7 oil/gas reports left out. **The picker hung 45+ min** on the old summary-heading regex (`^\W*...\W*`, catastrophic backtracking on long dotted lines, found with py-spy); now bounded (`\W{0,12}`), ~1 3/4 h for 2,000.
+200 helpers of 10 (about 20 at once, ~2-5 min each, 200-320k tokens each, ~50M in all); weekly meter 2% -> 7% (after the reset).
+All 2,000 written. Quality: good 634, partly readable 1,290, poor 76; 12 not mineral. Fixed after: 13 cards used "id.pdf" or "id-3" as the report id (mapped back), 20000003213 cited "id.pdf" for "id-3.pdf" (renamed). 3 cards cite one page not given (20000022595, 41K16SE0028, 20000001218): CHECK in `doubts`.
+Numbers: 35,595 in cards; 3,576 read from images, 501 on another given page, 446 not found (1.3%, in 247 cards). Checked by eye: 41N01SW0054 p.3 "2.1% Cu over two feet" right; 53C04NW0001 p.12 drill log values right (missed a hand note "Au composite 50 ppb").
+Page: `Knowledge Base/2026-12-22-report-summaries-2000.html`. Helper notes worth a look: 52H06SW0019 p.1 approval letter belongs to another file; 20000008391 cover and body from different reports; 52J05NE0001 depth 180 vs 1800 ft.
+
+**Summaries on the metals map (2026-12-23, Graham: "Put them on the map"):** `make_metal_map.py <tags.json> <out.html> [card folders...]` (later folder wins). Page `Knowledge Base/2026-12-23-ontario-reports-by-metal.html`: 2,599 dots with a summary have a black ring; the pop-up adds Summary / Found / Recommended with pages, readability and doubts; tick "only reports with an AI summary" (no-metal ones show grey). Built with cards-trial2, cards-500, cards-2000.
+
 ## Ontario surveys layer, step 1 (2026-12-24/25, free, no AI)
 Graham: "If the information is in the assessment credits its public so put in the ontario laywers. Allow clients to add thier own data. Start with step 1."
 - First the Kirkland Lake belt PDFs (`App_Data/reports-belt`, 4,352 files) were added to `text.db` (`index_text.py`): now 61,598 reports, 3.9 M pages. An index `ix_pageinfo_file_page` was added to text.db (page look-ups by file + page were full scans).

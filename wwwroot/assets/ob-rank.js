@@ -7,6 +7,9 @@
   function n(x) { return x == null ? '' : Number(x).toLocaleString('en-CA'); }
   function pl(k, one, many) { return k + ' ' + (k === 1 ? one : (many || one + 's')); }
   function day(d) { return d ? String(d).slice(0, 10) : ''; }
+  // days from today to a claim's due date (2026-12-24, Graham: "Need days left"); negative = already past
+  function daysTo(d) { if (!d) return null; var t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((new Date(String(d).slice(0, 10) + 'T00:00:00') - t) / 864e5); }
+  function daysLeft(d) { var k = daysTo(d); return k == null ? '' : k < 0 ? (-k).toLocaleString() + ' days ago' : k === 0 ? 'today' : k.toLocaleString() + ' day' + (k === 1 ? '' : 's') + ' left'; }
   function link(url, text) { return url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text); }
   function afri(id, text) { return window.OBFacts ? window.OBFacts.cite(id, 1, text || id) : esc(text || id); }
   var STATUS = { 'Past Producing Mine With Reserves': 'Past mine (reserves)', 'Past Producing Mine Without Reserves': 'Past mine', 'Past Producing Mine': 'Past mine',
@@ -206,7 +209,7 @@
   // ---------- report layout (2026-12-24, Graham: "Lots of data, hard to read" → "Do all eight") ----------
   // One screen of tiles first, a one-line takeaway under each heading, tables behind folds, a section menu that stays on screen,
   // and the read results as ONE table with the same figure printed in several reports shown once.
-  var GRADE = { A: '#1b7a3a', B: '#4f8f2a', C: '#b58a00', D: '#c2621b', E: '#9a3a2a' };
+  var GRADE = { A: '#9a3a2a', B: '#c2621b', C: '#b58a00', D: '#4f8f2a', E: '#1b7a3a' };
   function chip(grade, score) { return grade ? '<span class="rk-chip" style="background:' + (GRADE[grade] || '#7b8794') + '">' + grade + '</span>' + (score != null ? ' <small>' + score + '</small>' : '') : ''; }
   function bar(pct, colour) { return '<span class="rk-bar"><i style="width:' + Math.max(0, Math.min(100, +pct || 0)) + '%;' + (colour ? 'background:' + colour : '') + '"></i></span>'; }
   function topPct(better) { var t = Math.round((100 - better) * 10) / 10; return t < 0.1 ? '0.1' : String(t); }
@@ -360,8 +363,9 @@
     if (w.files && w.files > w.readCount) g.push([(w.files - w.readCount) + ' of the ' + w.files + ' reports on this ground haven\'t been read by Ore Brain yet.', 'rk-s-work']);
     if (lowCount) g.push([pl(lowCount, 'value') + ' in the reports were hard to read and are left out until a person checks them.', 'rk-s-read']);
     if (!d.heat || !d.heat.cells) g.push(['No heat map for this part of Ontario yet.', 'rk-s-heat']);
-    var due = d.tenure.pieces.filter(function (p) { return p.due && p.due >= today && p.due <= soon; }).length;
-    if (due) g.push([pl(due, 'claim') + ' on this ground ' + (due === 1 ? 'is' : 'are') + ' due within a year: the holder must file work or pay, or ' + (due === 1 ? 'it lapses' : 'they lapse') + '.', 'rk-s-hold']);
+    var dueP = d.tenure.pieces.filter(function (p) { return p.due && day(p.due) >= today && day(p.due) <= soon; }), due = dueP.length;
+    var first = dueP.reduce(function (m, p) { return !m || p.due < m ? p.due : m; }, null);
+    if (due) g.push([pl(due, 'claim') + ' on this ground ' + (due === 1 ? 'is' : 'are') + ' due within a year' + (first ? ' (' + (due === 1 ? '' : 'first ') + day(first) + ', ' + daysLeft(first) + ')' : '') + ': the holder must file work or pay, or ' + (due === 1 ? 'it lapses' : 'they lapse') + '.', 'rk-s-hold']);
     if (!g.length) return '';
     return '<div class="rk-gaps"><h4>Gaps, and where to look</h4><ul>' + g.map(function (x) {
       return '<li>' + esc(x[0]).replace(/report (\S+), p\. (\d+)/, function () { return afri(x[2], 'report ' + x[2]) + ', ' + afriPage(x[2], x[3]); }) + ' <a href="#' + x[1] + '" data-to="' + x[1] + '" class="rk-see">see ›</a></li>';
@@ -476,6 +480,41 @@
     });
   }
   var SHORT = { '"Where to look" heat map': 'Heat map', 'Mineral records on and around it': 'Mineral records', 'Work filed with the province': 'Work filed', 'Results read from those reports': 'Results read', 'How this report was made': 'Sources', 'Neighbours within 2 km': 'Neighbours', 'Compare sizes': 'Compare sizes' };
+  // the report's ground in 3D (2026-12-24, Graham: "pre program 3d viewers for each of the properties tied to each report", "light weight"): only a link with the
+  // box set (ground + 0.5 km, at most 10 km a side round its middle, Terrain.ParseBox's limit), nothing fetched or stored ahead. Signed-in rank page only:
+  // /demo and /r/{token} visitors can't open 3D.
+  function url3d(d) {
+    if (!/^\/map\/rank/i.test(location.pathname) || !d.bbox) return '';
+    var b = d.bbox, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, k = 111.2, cl = Math.cos(cy * Math.PI / 180);
+    var hw = Math.min(4.95, (b[2] - b[0]) * k * cl / 2 + 0.5) / (k * cl), hh = Math.min(4.95, (b[3] - b[1]) * k / 2 + 0.5) / k;
+    var name = d.unit ? d.unit.name : d.township ? d.township + (/township/i.test(d.township) ? '' : ' township') : 'Report ground';
+    return '/map/3d?box=' + [cx - hw, cy - hh, cx + hw, cy + hh].map(function (v) { return v.toFixed(4); }).join(',') + '&t=' + encodeURIComponent(name + ' (Rank report)') + olParam(d.outline, cy);
+  }
+  // the report's outline for the 3D link (ob-rank3d.js draws it): rings as "lon,lat;…" split by "|", simplified (Douglas-Peucker) until the whole is
+  // under ~400 points, so the link stays short. d.outline = polygons of rings of [lat, lon].
+  function olParam(outline, lat) {
+    if (!outline || !outline.length) return '';
+    var kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 111.2;
+    function dp(pts, tol) {
+      if (pts.length < 3) return pts;
+      var keep = new Array(pts.length); keep[0] = keep[pts.length - 1] = true;
+      (function rec(i, j) {
+        var ax = pts[i][1] * kx, ay = pts[i][0] * ky, bx = pts[j][1] * kx, by = pts[j][0] * ky, L = Math.hypot(bx - ax, by - ay), m = -1, at = -1;
+        for (var k = i + 1; k < j; k++) {
+          var px = pts[k][1] * kx, py = pts[k][0] * ky, dd = L === 0 ? Math.hypot(px - ax, py - ay) : Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / L;
+          if (dd > m) { m = dd; at = k; }
+        }
+        if (m > tol) { keep[at] = true; rec(i, at); rec(at, j); }
+      })(0, pts.length - 1);
+      return pts.filter(function (p, i) { return keep[i]; });
+    }
+    var rings = [].concat.apply([], outline), out, tol = 0.005;   // km
+    for (var t = 0; t < 12; t++, tol *= 2) {
+      out = rings.map(function (r) { return dp(r, tol); }).filter(function (r) { return r.length >= 3; });
+      if (out.reduce(function (s, r) { return s + r.length; }, 0) <= 400) break;
+    }
+    return '&ol=' + out.map(function (r) { return r.map(function (p) { return p[1].toFixed(5) + ',' + p[0].toFixed(5); }).join(';'); }).join('|');
+  }
   function draw(d) {
     var toc = [];
     function sec(id, title, take) { toc.push([id, title]); return '<section id="' + id + '" class="rk-sec"><h3>' + title + '</h3>' + (take ? '<p class="rk-take">' + take + '</p>' : ''); }
@@ -489,7 +528,8 @@
     var repeats = gold.filter(function (x) { return x.items.length > 1; });
     var best = gold[0];
 
-    var h = '<div class="rk-tools"><button class="btn" type="button" onclick="window.print()">Print / save as PDF</button><button class="btn" type="button" id="rk-copy">Copy link</button></div>';
+    var h = '<div class="rk-tools">' + (url3d(d) ? '<a class="btn" href="' + url3d(d) + '" target="_blank" rel="noopener" title="Opens this ground in 3D. Nothing is made ahead: a first visit to new ground fetches the terrain from Ontario (1-3 min).">3D view</a>' : '') +
+      '<button class="btn" type="button" onclick="window.print()">Print / save as PDF</button><button class="btn" type="button" id="rk-copy">Copy link</button></div>';
     h += '<h2>' + esc(d.unit ? d.unit.name : d.township ? d.township + (/township/i.test(d.township) ? '' : ' township') : 'Property report') + '</h2>';
     if (d.unit) h += '<p class="rk-unit">' + (d.unit.kind === 'part' ? 'A ~20 km part (' + esc(d.unit.part) + ') of a bigger property: <a href="/map/ranks?whole=' + encodeURIComponent(d.unit.whole) + '">see every part and its letters</a> · ' : '') +
       (d.unit.kind === 'private' ? 'Ground held by a private person (never named). ' : '') + 'Made ahead from our tables and the daily claim list (no live MLAS question). <a href="/map/ranks">All properties ›</a></p>';
@@ -532,29 +572,63 @@
     h += '</div></div>';
 
     var tiles = [];
+    var nextDue = hs.reduce(function (m, x) { return x.due && (!m || x.due < m) ? x.due : m; }, null);
     tiles.push(tile('rk-s-rec', mines.length ? String(mines.length) : String(rec.count), mines.length ? 'past or present mine' + (mines.length === 1 ? '' : 's') + ' within 5 km' : 'mineral records within 5 km', rec.on ? rec.on + ' on the ground' : 'none on the ground', mines.length ? 'good' : '', mines.length ? 'Mines nearby: these rocks have made ore before.' : 'No mine nearby on the record.'));
     if (g.fault) tiles.push(tile('rk-s-geo', g.fault.m === 0 ? 'Crosses' : n(g.fault.m) + ' m', g.fault.m === 0 ? 'a mapped fault crosses it' : 'to the nearest mapped fault', g.read && g.read[0] ? 'geology best for ' + esc(g.read[0].name.toLowerCase()) : '', g.fault.m < 1000 ? 'good' : '', g.fault.m <= 500 ? 'Close: gold often follows faults.' : g.fault.m < 2000 ? 'Fairly close.' : 'Far for a gold target.'));
     if (d.heat && d.heat.cells) tiles.push(tile('rk-s-heat', 'Top ' + topPct(d.heat.best) + '%', 'best heat-map square in its belt', d.heat.top10 + '% of its squares in the top 10%', d.heat.best >= 90 ? 'good' : '', 'Better than ' + d.heat.best + '% of the belt\'s squares.'));
     tiles.push(tile('rk-s-drill', String(on.count), 'drill hole' + (on.count === 1 ? '' : 's') + ' on the ground', on.count ? (on.last ? 'last in ' + on.last : '') + (on.since2000 ? ', ' + on.since2000 + ' since 2000' : '') : nr.count + ' within 1 km', on.count && !on.since2000 ? 'warn' : '', !on.count ? 'Untested on the public record.' : on.deepest && on.deepest < 100 ? 'Shallow and old: deeper is untested.' : on.since2000 ? 'Tested recently.' : 'Tested, but not since 2000.'));
     if (best) tiles.push(tile('rk-s-read', '~' + gptText(best.gpt) + ' g/t', 'best gold figure read', best.on ? 'on this ground' : 'place not confirmed', best.on ? 'good' : 'warn', best.gpt >= 5 ? 'High grade, if it is confirmed.' : best.gpt >= 1 ? 'Ore grade in bulk, if confirmed.' : 'Low grade.'));
-    tiles.push(d.quick ? tile('rk-s-hold', '…', 'pieces of tenure', 'asking MLAS') : tile('rk-s-hold', String(t.count), 'piece' + (t.count === 1 ? '' : 's') + ' of tenure', t.count ? pl(hs.length, 'holder') + (hs[0] && hs[0].due ? ', next due ' + esc(hs[0].due.slice(0, 4)) : '') : 'none on MLAS today', '', t.count ? 'Held ground must be bought or optioned.' : 'Not held today: check if it is open.'));
+    tiles.push(d.quick ? tile('rk-s-hold', '…', 'pieces of tenure', 'asking MLAS') : tile('rk-s-hold', String(t.count), 'piece' + (t.count === 1 ? '' : 's') + ' of tenure', t.count ? pl(hs.length, 'holder') + (nextDue ? ', next due ' + esc(day(nextDue)) + ' (' + daysLeft(nextDue) + ')' : '') : 'none on MLAS today', nextDue && daysTo(nextDue) <= 90 ? 'warn' : '', t.count ? 'Held ground must be bought or optioned.' : 'Not held today: check if it is open.'));
+    // more cards (2026-12-24, Graham: "More bullet points. Cards ect"): all from data every report already carries, so stored reports get them too
+    if (!d.quick && nextDue) { var dl = daysTo(nextDue); tiles.push(tile('rk-s-hold', dl < 0 ? 'Past' : n(dl), dl < 0 ? 'next claim was due ' + esc(day(nextDue)) : 'day' + (dl === 1 ? '' : 's') + ' until a claim is due', dl < 0 ? '' : esc(day(nextDue)), dl <= 90 ? 'warn' : '', dl <= 365 ? 'Holder must file work or pay, or it lapses.' : 'No claim due within a year.')); }
+    if (nr.count || on.count) tiles.push(tile('rk-s-drill', n(nr.count), 'drill hole' + (nr.count === 1 ? '' : 's') + ' within 1 km', nr.count ? (nr.last ? 'last in ' + nr.last : '') + (nr.metres ? (nr.last ? ' · ' : '') + n(nr.metres) + ' m drilled' : '') : '', nr.count ? 'good' : '', nr.count ? 'Neighbours have drilled close by.' : 'Nobody has drilled close by.'));
+    var workLast = w.years && w.years.length ? w.years[w.years.length - 1][0] : null;
+    tiles.push(tile('rk-s-work', n(w.files), 'work report' + (w.files === 1 ? '' : 's') + ' filed on the ground', w.files ? (workLast ? 'latest ' + workLast + ' · ' : '') + n(w.readCount) + ' read by Ore Brain' : 'none on file', w.files && workLast && workLast < 2000 ? 'warn' : w.files ? 'good' : '', !w.files ? 'No exploration filed here.' : workLast >= 2015 ? 'Worked recently.' : workLast >= 2000 ? 'Worked since 2000.' : 'Not worked since ' + workLast + '.'));
+    var rock0 = g.rocks && g.rocks[0];
+    if (rock0) tiles.push(tile('rk-s-geo', Math.round(rock0.pct) + '%', esc((rock0.rock || rock0.name).toLowerCase()), esc(rock0.name) + (rock0.eon ? ' · ' + esc(rock0.eon) : ''), /maficvolc|ultramafic|ironfm|felsicvolc/.test(rock0.group) ? 'good' : '', g.rocks.length > 1 ? (g.rocks.length - 1) + ' other rock' + (g.rocks.length === 2 ? '' : 's') + ' on the ground.' : 'One rock across the ground.'));
+    var nearRec = rec.list.filter(function (x) { return !x.on; })[0];
+    if (nearRec && !rec.on) tiles.push(tile('rk-s-rec', nearRec.km + ' km', 'to the nearest mineral record', esc(nearRec.name || 'unnamed') + (nearRec.primary ? ' · ' + esc(nearRec.primary) : ''), nearRec.km <= 1 ? 'good' : '', esc(nearRec.status || '')));
+    if (rec.on) tiles.push(tile('rk-s-rec', n(rec.on), 'mineral record' + (rec.on === 1 ? '' : 's') + ' on the ground', n(rec.count) + ' within 5 km', 'good', 'Something was found right here.'));
+    tiles.push(tile('rk-s-sum', n(d.ha) + ' ha', 'ground in this report', d.district ? esc(d.district) + ' district' : '', '', d.ha < 50 ? 'Small: room for one target.' : d.ha < 500 ? 'Room for a few targets.' : 'Big: room for many targets.'));
     h += '<div class="rk-tiles">' + tiles.join('') + '</div>';
 
-    if (d.plus.length || d.minus.length) h += '<div class="rk-pm"><div class="rk-plus"><h4>In its favour</h4><ul>' + (d.plus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') +
-      '</ul></div><div class="rk-minus"><h4>Against, or still unknown</h4><ul>' + (d.minus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') + '</ul></div></div>';
+    // more bullets, the same way: the server's points first, then these
+    var plus = d.plus.slice(), minus = d.minus.slice();
+    if (rec.count) plus.push(pl(rec.count, 'mineral record') + ' within 5 km' + (rec.on ? ', ' + rec.on + ' on the ground' : ''));
+    if (nr.count && !on.count) plus.push(n(nr.count) + ' drill holes within 1 km' + (nr.last ? ' (last in ' + nr.last + ')' : '') + ': the ground next door has been tested');
+    if (nr.metals && nr.metals.length) plus.push('Holes nearby were logged for ' + nr.metals.slice(0, 4).map(function (m) { return m.name; }).join(', '));
+    // one name per firm: the same firm is often spelt two ways in the drill-hole table (Metals Creek Resources Corp / Metal Creek Resc)
+    var seenF = {}, firms = (nr.firms || []).filter(function (f) { var k = f.name.toLowerCase().replace(/[^a-z]/g, '').replace(/s/g, '').slice(0, 8); return seenF[k] ? false : (seenF[k] = true); });
+    if (firms.length) plus.push('Drilled nearby by ' + firms.slice(0, 3).map(function (f) { return f.name; }).join(', '));
+    if (w.files) plus.push(pl(w.files, 'work report') + ' filed on the ground' + (workLast ? ', the latest in ' + workLast : ''));
+    if (best && best.on) plus.push('Gold figure of about ' + gptText(best.gpt) + ' g/t read from a report on this ground');
+    if (d.heat && d.heat.cells && d.heat.top10 >= 50) plus.push(d.heat.top10 + '% of its heat-map squares are in the top 10% of the belt');
+    if (g.faults > 1) plus.push(g.faults + ' mapped faults cross the ground');
+    if (nextDue && daysTo(nextDue) >= 0 && daysTo(nextDue) <= 365) plus.push('A claim falls due in ' + n(daysTo(nextDue)) + ' days (' + day(nextDue) + '): if the holder lets it go, it opens');
+    if (t.count) minus.push('Held by ' + pl(hs.length, 'holder') + ': it must be bought or optioned');
+    if (!w.files) minus.push('No work report filed on the ground');
+    else if (workLast && workLast < 2000) minus.push('No work filed on the ground since ' + workLast);
+    if (w.files > w.readCount) minus.push((w.files - w.readCount) + ' of ' + w.files + ' reports not read by Ore Brain yet');
+    if (!nr.count && !on.count) minus.push('No drill hole within 1 km either');
+    if (!rec.count) minus.push('No mineral record within 5 km');
+    if (d.ha < 50) minus.push('Small ground (' + n(d.ha) + ' ha): room for about one target');
+    if (!d.heat || !d.heat.cells) minus.push('No heat map here yet');
+
+    if (plus.length || minus.length) h += '<div class="rk-pm"><div class="rk-plus"><h4>In its favour</h4><ul>' + (plus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') +
+      '</ul></div><div class="rk-minus"><h4>Against, or still unknown</h4><ul>' + (minus.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') || '<li>Nothing stands out</li>') + '</ul></div></div>';
     h += gaps(d, best, lowCount);
     h += '<div id="rk-map"></div><p class="rk-note">Yellow outline: the ground in this report. Switch layers at the top right: heat-map squares, report work areas, bedrock, drill holes (dark = on the ground), mineral records (diamonds, coloured by grade), claims today. The ◎ buttons in the tables below show a place here.</p>';
     h += '</section>';
 
     // ---------- who holds it ----------
     var holdTake = d.quick ? 'Asking the province\'s claims service (MLAS): this part fills in by itself.' : !t.count ? 'No claim, lease, patent or licence on MLAS here today.'
-      : hs.length === 1 ? 'All ' + pl(t.count, 'piece') + ' held by one holder (' + esc(hs[0].name) + ')' + (hs[0].due ? '; next claim due ' + esc(hs[0].due) + '.' : '.')
+      : hs.length === 1 ? 'All ' + pl(t.count, 'piece') + ' held by one holder (' + esc(hs[0].name) + ')' + (hs[0].due ? '; next claim due ' + esc(day(hs[0].due)) + ', ' + daysLeft(hs[0].due) + '.' : '.')
       : pl(t.count, 'piece') + ' among ' + hs.length + ' holders; the largest is ' + esc(hs[0].name) + ' with ' + hs[0].pieces + '.';
     h += sec('rk-s-hold', 'Who holds it', '<span id="rk-hold-take">' + holdTake + '</span>');
     if (d.quick) h += '<div id="rk-prog-hold"></div>';
     else if (!t.count) h += '<p>That does not make it open for staking: check the province\'s staking grid and any withdrawal or park first.</p>';
-    else h += '<table><tr><th>Holder</th><th class="num">Pieces</th><th>Kinds</th><th>Next claim due</th></tr>' + hs.slice(0, 12).map(function (x) {
-        return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.pieces + '</td><td>' + esc(Object.keys(x.kinds).map(function (k) { return x.kinds[k] + ' ' + k + (x.kinds[k] === 1 ? '' : 's'); }).join(', ')) + '</td><td>' + esc(x.due || '') + '</td></tr>';
+    else h += '<table><tr><th>Holder</th><th class="num">Pieces</th><th>Kinds</th><th>Next claim due</th><th class="num">Days left</th></tr>' + hs.slice(0, 12).map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td class="num">' + x.pieces + '</td><td>' + esc(Object.keys(x.kinds).map(function (k) { return x.kinds[k] + ' ' + k + (x.kinds[k] === 1 ? '' : 's'); }).join(', ')) + '</td><td>' + esc(day(x.due)) + '</td><td class="num">' + (x.due ? (daysTo(x.due) < 0 ? 'past' : daysTo(x.due).toLocaleString()) : '') + '</td></tr>';
       }).join('') + '</table>' + (hs.length > 12 ? '<p class="rk-note">and ' + (hs.length - 12) + ' more holders.</p>' : '') + '<p class="rk-note">Per MLAS read ' + day(t.read) + '. People are never named.</p>';
     h += '</section>';
     h += sec('rk-s-near', 'Neighbours within 2 km', '<span id="rk-near-take">Reading the holder map…</span>') + '<div id="rk-near-body"></div></section>';

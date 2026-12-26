@@ -153,9 +153,9 @@
   }
   // the detail row: what the stored report says, in short
   var cache = {};
-  function loadOne(r) {
-    if (cache[r.key]) return;
-    api('/api/ranks/r/' + encodeURIComponent(r.key)).then(function (d) { cache[r.key] = d; fill(r); }, function () { cache[r.key] = { failed: true }; fill(r); });
+  function loadOne(r, then) {   // then(d) once the stored report is here (at once when cached)
+    if (cache[r.key]) { if (then && !cache[r.key].failed) then(cache[r.key]); return; }
+    api('/api/ranks/r/' + encodeURIComponent(r.key)).then(function (d) { cache[r.key] = d; fill(r); if (then) then(d); }, function () { cache[r.key] = { failed: true }; fill(r); });
   }
   function fill(r) { var el = out.querySelector('.rks-more[data-k="' + CSS.escape(r.key) + '"]'); if (el) el.innerHTML = more(r, cache[r.key]); }
   function li(a) { return a && a.length ? '<ul>' + a.slice(0, 5).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '<p class="muted">none</p>'; }
@@ -185,12 +185,37 @@
   }
   // the ground in 3D, in a new tab (2026-12-25, Graham: "open on 3d map but new tab"): same box and outline as the report's "3D view" button (url3d / olParam
   // in ob-rank.js): ground + 0.5 km, at most 10 km a side round its middle (Terrain.ParseBox's limit); outline simplified to ~400 points.
+  // Ground wider than the 10 km window (2026-12-25, Graham picked "centre on the best spot"): the window goes round the best graded record (on it or within 1 km),
+  // else the hottest heat-map square, else the middle; kept on the ground (centre clamped to its box). Title says so ("best 10 km of 27").
   function url3d(r, d) {
-    if (!d.bbox) return '';
+    if (!d || !d.bbox) return '';
     var b = d.bbox, cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, k = 111.2, cl = Math.cos(cy * Math.PI / 180);
-    var hw = Math.min(4.95, (b[2] - b[0]) * k * cl / 2 + 0.5) / (k * cl), hh = Math.min(4.95, (b[3] - b[1]) * k / 2 + 0.5) / k;
-    return '/map/3d?box=' + [cx - hw, cy - hh, cx + hw, cy + hh].map(function (v) { return v.toFixed(4); }).join(',') + '&t=' + encodeURIComponent(r.name + ' (Rank report)') + olParam(d.outline, cy);
+    var wKm = (b[2] - b[0]) * k * cl, hKm = (b[3] - b[1]) * k, big = wKm + 1 > 9.9 || hKm + 1 > 9.9;
+    var hw = Math.min(4.95, wKm / 2 + 0.5) / (k * cl), hh = Math.min(4.95, hKm / 2 + 0.5) / k, t = r.name + ' (Rank report)';
+    if (big) {
+      var s = best3d(d);
+      if (s) { cx = Math.max(b[0] + hw - 0.5 / (k * cl), Math.min(b[2] - hw + 0.5 / (k * cl), s[1])); cy = Math.max(b[1] + hh - 0.5 / k, Math.min(b[3] - hh + 0.5 / k, s[0])); }
+      var across = Math.round(Math.max(wKm, hKm)); if (across > 10) t = r.name + ' (best 10 km of ' + across + ')';
+    }
+    return '/map/3d?box=' + [cx - hw, cy - hh, cx + hw, cy + hh].map(function (v) { return v.toFixed(4); }).join(',') + '&t=' + encodeURIComponent(t) + olParam(d.outline, cy);
   }
+  function best3d(d) {   // [lat, lon] or null
+    var rec = d.rating && d.rating.record;
+    if (rec && rec.lat != null) return [rec.lat, rec.lon];
+    var sq = ((d.heat || {}).squares || []).slice().sort(function (a, b) { return b[2] - a[2]; })[0];
+    return sq ? [sq[0], sq[1]] : null;
+  }
+  // the ground's border on this page's map (2026-12-25, Graham: "Draw the border on the ranked page map"): one at a time; fit = zoom to it (row opened)
+  var focus = null, focusKey = '';
+  function showGround(r, d, fit) {
+    if (!map || !d || !d.outline || !d.outline.length) return;
+    if (focus) map.removeLayer(focus);
+    focus = L.featureGroup([L.polygon(d.outline, { color: '#fff', weight: 5, opacity: .8, fill: false, interactive: false }),
+      L.polygon(d.outline, { color: '#d62728', weight: 2.5, fillOpacity: .1, interactive: false })]).addTo(map);
+    focusKey = r.key;
+    if (fit) map.fitBounds(focus.getBounds(), { padding: [30, 30], maxZoom: 13 });
+  }
+  function hideGround(key) { if (focus && focusKey === key) { map.removeLayer(focus); focus = null; focusKey = ''; } }
   function olParam(outline, lat) {
     if (!outline || !outline.length) return '';
     var kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 111.2;
@@ -407,14 +432,22 @@
     var shown = pts.slice().sort(function (a, b) { var ga = LET.indexOf(lt(a)), gb = LET.indexOf(lt(b)); return (ownOf(a) ? 1 : 0) - (ownOf(b) ? 1 : 0) || (gb < 0 ? 9 : gb) - (ga < 0 ? 9 : ga); });   // best letters drawn last, on top; the set's own ground above all
     shown.forEach(function (r) {
       var g = lt(r), c = GRADE[g] || '#9aa3ad';
-      L.circleMarker([r.lat, r.lon], { radius: Math.max(3, Math.min(14, 2 + Math.sqrt(r.ha) / 18)), color: ownOf(r) ? (SET.colour || '#d9a441') : nearOf(r) ? (SET.nbr || '#3d8bd9') : '#1f2937', weight: ownOf(r) || nearOf(r) ? 3 : .6, fillColor: c, fillOpacity: g ? .85 : .45 })
-        .bindTooltip((ownOf(r) ? '★ ' : nearOf(r) ? '◆ ' : '') + esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (gl(r) || '–'))
+      var mk = L.circleMarker([r.lat, r.lon], { radius: Math.max(3, Math.min(14, 2 + Math.sqrt(r.ha) / 18)), color: ownOf(r) ? (SET.colour || '#d9a441') : nearOf(r) ? (SET.nbr || '#3d8bd9') : '#1f2937', weight: ownOf(r) || nearOf(r) ? 3 : .6, fillColor: c, fillOpacity: g ? .85 : .45 });
+      // the dot's card: border drawn on open, both map links (2026-12-25, Graham); the 3D link waits for the stored report (its box and outline)
+      mk.bindTooltip((ownOf(r) ? '★ ' : nearOf(r) ? '◆ ' : '') + esc(r.name) + ' · found ' + (r.found || '–') + ' · geology ' + (gl(r) || '–'))
         .bindPopup(function () {
+          loadOne(r, function (d) { showGround(r, d, false); if (mk.isPopupOpen() && !mk._ob3d) { mk._ob3d = 1; mk.setPopupContent(card()); } });
+          return card();
+        }).addTo(dots);
+      function card() {
+          var d = cache[r.key], u3 = d && !d.failed ? url3d(r, d) : '';
           return '<div class="rks-pop"><b>' + esc(r.name) + '</b><br>' + esc(r.company || '') + (r.town ? ' · ' + esc(r.town) : '') + ' · ' + n(Math.round(r.ha)) + ' ha<br>' +
             "What's been found " + chip(r.found) + (r.top != null ? ' top ' + r.top + '%' : '') + ' · Geology' + (st.metal ? ' (' + esc(metalName().toLowerCase()) + ')' : '') + ' ' + chip(gl(r), true) + (gp(r) != null ? ' beats ' + Math.round(gp(r)) + '%' : '') + '<br>' +
             n(r.holes) + ' holes · ' + n(r.files) + ' reports · ' + n(r.shows) + ' showings' + (daysLeft(r) != null ? ' · next claim due in <b>' + n(daysLeft(r)) + ' days</b> (' + esc(r.nextDue) + ')' : '') +
-            '<br><a href="/map/rank?unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">Open the report ›</a></div>';
-        }).addTo(dots);
+            '<br><a href="/map/rank?unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">Open the report ›</a>' +
+            ' · <a href="/map?at=' + r.lat + ',' + r.lon + '&unit=' + encodeURIComponent(r.key) + '" target="_blank" rel="noopener">Big map ›</a>' +
+            (u3 ? ' · <a href="' + u3 + '" target="_blank" rel="noopener">3D map ›</a>' : d ? '' : ' · <span class="muted">3D…</span>') + '</div>';
+      }
     });
     document.getElementById('rks-mapn').textContent = n(shown.length) + ' on the map' + (st.preset ? ' (' + PRESETS[st.preset].label.toLowerCase() + ')' : '');
   }
@@ -437,7 +470,9 @@
     out.querySelectorAll('.rks-parts').forEach(function (b) { b.addEventListener('click', function (e) { e.stopPropagation(); st.open[b.dataset.k] = !st.open[b.dataset.k]; draw(); }); });
     out.querySelectorAll('tr.rks-x').forEach(function (tr) { tr.addEventListener('click', function (e) {
       if (e.target.closest('a,button')) return;
-      var k = tr.dataset.k; st.open[k] = !st.open[k]; if (st.open[k] && byKey[k] && byKey[k].kind !== 'whole') loadOne(byKey[k]);
+      var k = tr.dataset.k; st.open[k] = !st.open[k];
+      if (st.open[k] && byKey[k] && byKey[k].kind !== 'whole') loadOne(byKey[k], function (d) { if (st.open[k]) showGround(byKey[k], d, true); });
+      else if (!st.open[k]) hideGround(k);
       var y = window.scrollY; draw(); window.scrollTo(0, y);
     }); });
     Object.keys(st.open).forEach(function (k) { if (st.open[k] && byKey[k] && byKey[k].kind !== 'whole') loadOne(byKey[k]); });

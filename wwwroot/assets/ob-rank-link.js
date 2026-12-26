@@ -6,6 +6,13 @@
   var map = window.obMap;
   if (!map || !window.L) return;
   function url(ll, r) { return '/map/rank?lat=' + ll.lat.toFixed(5) + '&lon=' + ll.lng.toFixed(5) + '&r=' + r; }
+  // the pin's 3D view (2026-12-25, Graham: "1-5"): a plain /map/3d?box= link, the ring + 0.5 km each side, the ring drawn on the ground (ob-rank3d.js);
+  // nothing is fetched until it is opened. Same box rule as url3d() in ob-rank.js: keep alike.
+  function url3d(ll, r) {
+    var h = Math.min(r + 0.5, 4.95), dy = h / 110.57, dx = h / (111.32 * Math.cos(ll.lat * Math.PI / 180)), f = function (v) { return v.toFixed(5); }, pts = [];
+    for (var i = 0; i <= 48; i++) { var a = i / 48 * 2 * Math.PI; pts.push(f(ll.lng + Math.cos(a) * r / (111.32 * Math.cos(ll.lat * Math.PI / 180))) + ',' + f(ll.lat + Math.sin(a) * r / 110.57)); }
+    return '/map/3d?box=' + [f(ll.lng - dx), f(ll.lat - dy), f(ll.lng + dx), f(ll.lat + dy)].join(',') + '&t=' + encodeURIComponent('Rank pin ' + ll.lat.toFixed(4) + ', ' + ll.lng.toFixed(4) + ' (' + r + ' km)') + '&ol=' + pts.join(';');
+  }
   map.on('contextmenu', function (e) {
     var q = e.latlng.lat.toFixed(5) + ',' + e.latlng.lng.toFixed(5);
     L.popup({ maxWidth: 260 }).setLatLng(e.latlng).setContent('<div style="font-size:13px"><b>' + q + '</b><br><a href="' + url(e.latlng, 1) + '">Rank 1 km round this spot</a> · <a href="' + url(e.latlng, 0.5) + '">0.5 km</a></div>').openOn(map);
@@ -39,6 +46,11 @@
     '.ob-rank-tip .mm { color:#f2b631; } .ob-rank-card .cpm { display:block; width:100%; margin:4px 0 6px; font:500 12.5px "Segoe UI",sans-serif; background:#fff; border:1px solid #b8c2cc; border-radius:5px; padding:5px; cursor:pointer; } .ob-rank-card .cpm.ok { border-color:#1a7f37; color:#1a7f37; }' +
     '.ob-rank-tip { position:absolute; z-index:1001; display:none; pointer-events:none; max-width:300px; background:rgba(22,35,47,.95); color:#fff; font:500 12.5px/1.35 "Segoe UI",system-ui,sans-serif; padding:7px 10px; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.35); }' +
     '.ob-rank-tip .L { float:left; width:26px; height:26px; margin:1px 8px 0 0; border-radius:5px; display:grid; place-items:center; font:700 16px/1 "Segoe UI",sans-serif; color:#fff; } .ob-rank-tip small { display:block; color:#cfd8df; font-weight:400; margin-top:2px; }' +
+    '.ob-rank-card .cp { display:block; width:100%; border:1px solid #c9d2db; background:#fff; color:#16232f; font:600 13px/1 "Segoe UI",sans-serif; padding:7px 10px; border-radius:5px; margin:0 0 6px; cursor:pointer; } .ob-rank-card .cp:hover { background:#f2f5f8; } .ob-rank-card .cpbox { display:block; width:100%; box-sizing:border-box; font:12px/1.3 Consolas,monospace; padding:5px; margin:-2px 0 6px; border:1px solid #f2b631; border-radius:4px; } .ob-rank-card .cp.ok { background:#2ea043; border-color:#2ea043; color:#fff; }' +
+    '.ob-rank-card .go3 { display:block; text-align:center; background:#fff; color:#16232f; border:1px solid #16232f; font-weight:600; text-decoration:none; padding:7px 10px; border-radius:5px; margin:0 0 6px; } .ob-rank-card .go3:hover { background:#f2f5f8; }' +
+    '.ob-rank-hint .sw { display:flex; gap:4px; margin-top:6px; pointer-events:auto; } .ob-rank-hint .sw button { border:1px solid rgba(255,255,255,.3); background:none; color:#d5dde4; font:500 12px/1 "Segoe UI",system-ui,sans-serif; padding:5px 9px; border-radius:4px; cursor:pointer; }' +
+    '.ob-rank-hint .sw button:hover { background:rgba(255,255,255,.18); } .ob-rank-hint .sw button.on { background:#f2b631; border-color:#f2b631; color:#16232f; font-weight:600; } .ob-rank-hint .sw .z { align-self:center; color:#f2b631; font-size:12px; margin-left:4px; }' +
+    '.ob-rank-hint.geo .m { display:none; }' +
     '.ob-rank-card .go { display:block; text-align:center; background:#16232f; color:#fff; font-weight:600; text-decoration:none; padding:8px 10px; border-radius:5px; margin:2px 0 6px; } .ob-rank-card .go:hover { background:#24394c; }';
   document.head.appendChild(css);
 
@@ -47,11 +59,14 @@
     on = v; btn.classList.toggle('on', v); rail.classList.toggle('ob-rank-mode', v); btn.setAttribute('aria-pressed', v); box.classList.toggle('ob-rank-drop', v);
     if (v && !hint) {
       hint = L.DomUtil.create('div', 'ob-rank-hint', box);
-      hint.innerHTML = 'Click the map to rank a spot · click again for another · Esc or Rank to stop<span class="k">Squares = the letter Rank gives there:' +
-        'ABCDE'.split('').map(function (g) { return '<i style="background:' + GC[g] + '"></i>' + g; }).join('') + ' · clear = nothing graded nearby</span>' +
+      hint.innerHTML = 'Click the map to rank a spot · click again for another · Esc or Rank to stop<span class="k"></span>' +
+        // which letter the squares show (2026-12-25, Graham: "1-5"): what's been found (graded records) or what the geology offers (Services/RankGeoGrid.cs)
+        '<span class="sw" role="group" aria-label="What the squares show"><button type="button" data-g="found">What\'s been found</button><button type="button" data-g="geo">What the geology offers</button><span class="z"></span></span>' +
         '<span class="m" role="group" aria-label="Which metal the squares show">' + FAM.map(function (f) { return '<button type="button" data-m="' + f[0] + '" aria-pressed="' + (f[0] === gMetal) + '"' + (f[0] === gMetal ? ' class="on"' : '') + '>' + f[1] + '</button>'; }).join('') + '</span>';
       L.DomEvent.disableClickPropagation(hint); L.DomEvent.disableScrollPropagation(hint);
       hint.querySelector('.m').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) metal(b.getAttribute('data-m')); });
+      hint.querySelector('.sw').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.getAttribute('data-g') !== gMode) { gMode = b.getAttribute('data-g'); grades(false); grades(true); } swSync(); });
+      swSync();
     }
     if (!v && hint) { hint.remove(); hint = null; }
     if (!v) { tipHide(); share(null); }
@@ -63,6 +78,50 @@
   // record inside the ring, else within 1 km of it (RankProperty's rule; points from /api/geo/rankgrades, Services/RankGrades.cs). Zoomed out, where a square
   // is wider than that, it shows the best record anywhere in it. "Where to look" stays on under it (2026-12-25, Graham: "Both together"), so the squares are
   // see-through (40%, 55% when the heat map is off) and the Heat map rail button stays lit.
+  // ---- geology mode: each ~1 km square in the geology letter of that very spot (RankGeoGrid.cs), in 1-degree squares of 100 x 100 cells, rows from the south,
+  // '.' = no bedrock mapped. A pin's card takes the best spot in its ring, so it can read a letter higher. Zoom 8+ only (a 1-degree square takes 2-8 s the first time).
+  var gMode = 'found', geoTiles = {}, geoDone = {}, geoLayer = null;
+  function swSync() {
+    if (!hint) return;
+    hint.classList.toggle('geo', gMode === 'geo');
+    hint.querySelectorAll('.sw button').forEach(function (b) { var o = b.getAttribute('data-g') === gMode; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o); });
+    hint.querySelector('.sw .z').textContent = gMode === 'geo' && map.getZoom() < 8 ? 'Zoom in to see it' : '';
+    hint.querySelector('.k').innerHTML = (gMode === 'geo' ? 'Squares = the geology letter of that spot:' : 'Squares = the letter Rank gives there:') +
+      'ABCDE'.split('').map(function (g) { return '<i style="background:' + GC[g] + '"></i>' + g; }).join('') + (gMode === 'geo' ? ' · on geology alone; a pin\'s ring takes its best spot' : ' · clear = nothing graded nearby');
+  }
+  map.on('zoomend', swSync);
+  function geoTile(lo, la) {
+    var k = lo + ',' + la;
+    if (!geoTiles[k]) geoTiles[k] = fetch('/api/geo/rankgeo?lon=' + lo + '&lat=' + la, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) { geoDone[k] = d.g || ''; return geoDone[k]; })
+      .catch(function (st) { if (st === 404 || st === 403) { geoDone[k] = ''; return ''; } delete geoTiles[k]; return ''; });   // a server without the layer: ask once, show nothing
+    return geoTiles[k];
+  }
+  function geoAt(lat, lng) {   // undefined = not loaded yet, null = nothing there, else the letter
+    var lo = Math.floor(lng), la = Math.floor(lat), g = geoDone[lo + ',' + la]; if (g === undefined) return undefined; if (!g) return null;
+    var c = g.charAt(Math.min(99, Math.floor((lat - la) * 100)) * 100 + Math.min(99, Math.floor((lng - lo) * 100))); return c && c !== '.' ? c : null;
+  }
+  function makeGeoLayer() {
+    if (!map.getPane('obRankGrades')) { var pn = map.createPane('obRankGrades'); pn.style.zIndex = 390; pn.style.pointerEvents = 'none'; }
+    var G = L.GridLayer.extend({
+      createTile: function (c, done) {
+        var t = document.createElement('canvas'), sz = this.getTileSize(); t.width = sz.x; t.height = sz.y;
+        var nw = map.unproject(c.scaleBy(sz), c.z), se = map.unproject(c.add([1, 1]).scaleBy(sz), c.z), ask = [];
+        for (var lo = Math.floor(nw.lng); lo <= Math.floor(se.lng - 1e-9); lo++) for (var la = Math.floor(se.lat); la <= Math.floor(nw.lat - 1e-9); la++) ask.push(geoTile(lo, la));
+        Promise.all(ask).then(function () {
+          var g = t.getContext('2d'), cell = 4, org = c.scaleBy(sz), dLng = (se.lng - nw.lng) / sz.x;
+          g.globalAlpha = heatLayers().length ? 0.4 : 0.55;
+          for (var py = 0; py < sz.y; py += cell) {
+            var lat = map.unproject(org.add([0, py + cell / 2]), c.z).lat;
+            for (var px = 0; px < sz.x; px += cell) { var l1 = geoAt(lat, nw.lng + (px + cell / 2) * dLng); if (!l1) continue; g.fillStyle = GC[l1] || '#6b7785'; g.fillRect(px, py, cell, cell); }
+          }
+          done(null, t);
+        });
+        return t;
+      }
+    });
+    return new G({ pane: 'obRankGrades', minZoom: 8, maxNativeZoom: 18, keepBuffer: 1 });
+  }
   var GC = { A: '#b42318', B: '#d4762c', C: '#c99a06', D: '#4c9a2a', E: '#1a7f37' };   // A red so it stands out, E green so it melts into the forest (Graham 2026-12-25)
   // ---- metal choice (2026-12-25, Graham: "Build both"): the squares and the label can show one metal group only (Grading's five families). The letter is
   // still the record's place on the whole table, so a gold square says what the card would say if the gold record were the best one there; the card itself
@@ -133,10 +192,13 @@
     return on ? { p: on, d: dOn, inside: true } : nr ? { p: nr, d: dNr, inside: false } : null;
   }
   function tipShow() {
-    tipRaf = 0; if (!tipAt || !on || !gPts) return;
+    tipRaf = 0; if (!tipAt || !on || !gPts && gMode !== 'geo') return;
     if (!tip) tip = L.DomUtil.create('div', 'ob-rank-tip', box);
-    var b = bestAt(tipAt.ll), h;
-    if (b) {
+    var b = gMode === 'geo' ? null : bestAt(tipAt.ll), h, gl = gMode === 'geo' ? geoAt(tipAt.ll.lat, tipAt.ll.lng) : null;
+    if (gMode === 'geo') {
+      h = map.getZoom() < 8 ? '<b>Zoom in to see the geology letter</b>' : gl === undefined ? '<b>Working out the geology here…</b>' : !gl ? '<b>No bedrock mapped here</b><small>A lake, or outside the province\'s bedrock map</small>'
+        : '<span class="L" style="background:' + (GC[gl] || '#6b7785') + '">' + esc(gl) + '</span><b>What the geology offers here: ' + esc(gl) + '</b><small>On geology alone: mines of the kind 1-10 km away, host rock, nearest fault, nearest rock contact. A pin\'s card takes the best spot in its ring.</small>';
+    } else if (b) {
       var p = b.p, top = Math.max(0.1, Math.round(1000 * p[2] / (gOf || 1)) / 10);
       h = '<span class="L" style="background:' + (GC[p[3]] || '#6b7785') + '">' + esc(p[3]) + '</span><b>What\'s been found: ' + esc(p[3]) + '</b> · place ' + num(p[2]) + ' of ' + num(gOf) + ' (top ' + top + '%)' +
         '<small>' + esc(p[4] || 'Record') + (p[5] ? ', ' + esc(p[5]) : '') + ' · ' + (b.d < 0.05 ? 'right here' : (Math.round(b.d * 10) / 10) + ' km away') +
@@ -149,11 +211,12 @@
   }
   function famName() { var f = FAM.filter(function (x) { return x[0] === gMetal; })[0]; return f ? f[1] : ''; }
   function tipHide() { tipAt = null; if (tip) tip.style.display = 'none'; }
-  map.on('mousemove', function (e) { if (!on || !gPts) return; tipAt = { ll: e.latlng, pt: e.containerPoint }; if (!tipRaf) tipRaf = requestAnimationFrame(tipShow); });
+  map.on('mousemove', function (e) { if (!on || !gPts && gMode !== 'geo') return; tipAt = { ll: e.latlng, pt: e.containerPoint }; if (!tipRaf) tipRaf = requestAnimationFrame(tipShow); });
   map.on('mouseout movestart zoomstart', tipHide);
-  map.on('overlayadd overlayremove', function () { if (gLayer && map.hasLayer(gLayer)) setTimeout(function () { gLayer.redraw(); }, 0); });
+  map.on('overlayadd overlayremove', function () { [gLayer, geoLayer].forEach(function (l) { if (l && map.hasLayer(l)) setTimeout(function () { l.redraw(); }, 0); }); });
   function grades(v) {
-    if (!v) { if (gLayer && map.hasLayer(gLayer)) map.removeLayer(gLayer); return; }
+    if (!v) { if (gLayer && map.hasLayer(gLayer)) map.removeLayer(gLayer); if (geoLayer && map.hasLayer(geoLayer)) map.removeLayer(geoLayer); return; }
+    if (gMode === 'geo') { if (!geoLayer) geoLayer = makeGeoLayer(); geoLayer.addTo(map); return; }
     if (gPts) { if (!gLayer) gLayer = makeLayer(); gLayer.addTo(map); return; }
     if (gLoading) return; gLoading = true;
     fetch('/api/geo/rankgrades', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) {
@@ -176,6 +239,9 @@
       '<div class="b" role="group" aria-label="Size round the pin">' + [0.5, 1, 2].map(function (r) { return '<button type="button" class="sz' + (r === lastR ? ' on' : '') + '" data-r="' + r + '" aria-pressed="' + (r === lastR) + '">' + r + ' km</button>'; }).join('') + '</div>' +
       '<div class="ob-rank-sum" id="ob-rank-sum-' + my + '"></div>' +
       '<a class="go" id="ob-rank-go-' + my + '" href="' + url(ll, lastR) + '" target="_blank" rel="noopener">Open the full report ›</a>' +
+      '<a class="go3" id="ob-rank-3d-' + my + '" href="' + url3d(ll, lastR) + '" target="_blank" rel="noopener" title="New tab. New ground takes 1-3 minutes to load the first time">3D view of this ring ›</a>' +
+      // Copy link (2026-12-25, Graham: "Add Copy link"): the full report's address at the size picked, to paste into an email
+      '<button type="button" class="cp" id="ob-rank-cp-' + my + '">Copy link</button>' +
       // map link (2026-12-25, Graham: "Build both"): this map with Rank on, the pin, the size and the metal (the address bar holds it too)
       '<button type="button" class="cpm" id="ob-rank-cpm-' + my + '">Copy link to this map spot</button>' +
       '<small>Opens in a new tab, so this map stays as it is. Click the map again to rank another spot.</small></div>');
@@ -210,11 +276,26 @@
     var card = document.getElementById('ob-rank-card-' + my); if (!card) return;
     card.querySelectorAll('.sz').forEach(function (b) { var on = +b.getAttribute('data-r') === r; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     document.getElementById('ob-rank-go-' + my).href = url(ll, r);
+    var g3 = document.getElementById('ob-rank-3d-' + my); if (g3) g3.href = url3d(ll, r);
     if (ring) ring.setRadius(r * 1000);
     var el = document.getElementById('ob-rank-sum-' + my); el.innerHTML = '<p class="wait">Reading the public record for ' + r + ' km round it… (a few seconds, up to half a minute for new ground)</p>'; el.setAttribute('data-r', r);
     quick(ll, my, r);
     if (pin) share(pin.getLatLng());
   }
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('.ob-rank-card .cp'); if (!c) return;
+    var go = document.getElementById(c.id.replace('-cp-', '-go-')); if (!go) return;
+    var link = go.href;   // already absolute and follows the size picked
+    function done(ok) {
+      if (!ok) {   // the browser refused: show the link picked out, ready for Ctrl+C
+        var box = document.getElementById(c.id + '-box') || c.insertAdjacentElement('afterend', Object.assign(document.createElement('input'), { id: c.id + '-box', readOnly: true, className: 'cpbox' }));
+        box.value = link; box.focus(); box.select(); return;
+      }
+      c.textContent = 'Copied ✓'; c.classList.add('ok'); clearTimeout(c._t); c._t = setTimeout(function () { c.textContent = 'Copy link'; c.classList.remove('ok'); }, 2000);
+    }
+    function old() { var t = document.createElement('textarea'); t.value = link; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (x) { } t.remove(); done(ok); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(link).then(function () { done(true); }, old); else old();
+  });
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.ob-rank-card .sz'); if (!b) return;
     var card = b.closest('.ob-rank-card'), my = +card.id.replace('ob-rank-card-', ''); if (my !== seq || !pin) return;

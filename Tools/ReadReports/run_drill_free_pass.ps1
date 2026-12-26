@@ -1,4 +1,4 @@
-# Free script pass over the new drilling reports (Graham 2026-12-22: "do what you recommend"). No AI, no meter.
+﻿# Free script pass over the new drilling reports (Graham 2026-12-22: "do what you recommend"). No AI, no meter.
 # Waits for the drilling download + word search update (fetch-drill.log ends in DONE), then:
 #  1. pick_drill_pages.py over all of list 04, skipping the 3,216 reports the first pass already picked  -> picks\drill-pages-2.csv
 #  2. drill_table.py (App_Data\belt-read) on year >= 2005 text pages, skipping reports already read and area 3 -> App_Data\reads\drill-script-2\sonnet
@@ -18,7 +18,7 @@ Say 'waiting for the drilling download and word search (fetch-drill.log DONE)'
 while ($true) {
     $t = Get-Content "$ont\fetch-drill.log" -Tail 3 -ErrorAction SilentlyContinue | Out-String
     $running = Get-CimInstance Win32_Process -Filter "name='powershell.exe' or name='python.exe'" |
-        Where-Object { $_.CommandLine -match 'run_drill_download|fetch_ontario|index_text\.py' }
+        Where-Object { $_.CommandLine -match 'run_drill_download|ontario-list-05|index_text\.py' }   # list 05 only: the list 06 download may still run
     if (($t -match 'DONE') -and -not $running) { break }
     Start-Sleep -Seconds 900
 }

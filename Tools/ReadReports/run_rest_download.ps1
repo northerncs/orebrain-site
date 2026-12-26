@@ -1,7 +1,7 @@
-# The best 15,000 non-drilling Ontario reports, area by area (Graham 2026-12-22: "Queue the 15,000, can you do now").
+﻿# The best 15,000 non-drilling Ontario reports, area by area (Graham 2026-12-22: "Queue the 15,000, can you do now").
 # Runs BESIDE the drilling download (run_drill_download.ps1), so it keeps its own manifest (ontario-manifest-06.csv) and log;
-# merge_manifest_06.py adds that manifest to ontario-manifest.csv once both have ended. Same PDF folder, same 260 GB cap for the
-# folder, and the fetcher stops by itself when D: has under 150 GB free. Keeps the PC awake. Safe to start again: it resumes.
+# merge_manifest_06.py adds that manifest to ontario-manifest.csv once both have ended. Same PDF folder; both stop when D: has under 50 GB free
+# (Graham 2026-12-23). Keeps the PC awake. Safe to start again: it resumes.
 # Start detached:  Start-Process powershell -WindowStyle Hidden -ArgumentList '-ExecutionPolicy Bypass -File "<this file>"'
 $ErrorActionPreference = 'Continue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -14,9 +14,9 @@ Add-Type -Namespace Win -Name Power -MemberDefinition '[DllImport("kernel32.dll"
 [Win.Power]::SetThreadExecutionState(0x80000001) | Out-Null
 function Say($s) { Add-Content -Path $log -Value ("{0:yyyy-MM-dd HH:mm} {1}" -f (Get-Date), $s) }
 
-Say 'START rest download (list 06, best 15,000 non-drilling, area order, max 260 GB folder)'
+Say 'START rest download (list 06, best 15,000 non-drilling, area order, until D: has 50 GB free)'
 Push-Location $here
-& $py -u fetch_ontario.py "$kb\ontario-list-06-rest-areas.csv" $pdf "$kb\ontario-manifest-06.csv" 999999 --max-gb 260 *>> $log
+& $py -u fetch_ontario.py "$kb\ontario-list-06-rest-areas.csv" $pdf "$kb\ontario-manifest-06.csv" 999999 --max-gb 2000 --min-free-gb 50 *>> $log
 Say "fetch ended (exit $LASTEXITCODE)"
 Pop-Location
 Say 'DONE (word search: the drilling job indexes the folder when it ends; if this one ends later, run index_text.py again)'

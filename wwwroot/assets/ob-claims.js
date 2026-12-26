@@ -133,9 +133,15 @@ function obClaims(map, o) {
         '<div style="margin-top:6px">' + (h.box ? '<button type="button" class="btn sm" data-a="all">Show all its ground</button> ' : '') + '<button type="button" class="btn sm" data-a="off">Show everyone</button></div>';
       card.querySelectorAll('button').forEach(function (b) { b.addEventListener('click', function () { if (b.getAttribute('data-a') === 'off') { find.value = ''; single(null); } else fit(h); }); });
     }
+    // "Show only this holder" means only it (2026-12-24, Graham: "show only dome mine still shows stardust and kirkland gold"): the set's own
+    // red ground and names and the other sets' cyan ground step aside too, and come back with "Show everyone"
+    map.getContainer().classList.toggle('ob-who-solo', i !== null);
     blocks.setStyle(style); draw(); label();
     if (h && zoom) fit(h);
   }
+  (function () { var st = document.createElement('style');
+    st.textContent = '.ob-who-solo .leaflet-whoother-pane, .ob-who-solo .ob-redline, .ob-who-solo .ob-glow, .ob-who-solo .ob-label.ob-own { display:none !important; }';
+    document.head.appendChild(st); })();
   function facts(h) {
     return 'In all of Ontario: ' + num(h.ha) + ' ha' + (h.type === 'private' ? '' : ', ' + esc(pieces(h.pieces))) + '.' +
       (h.due ? '<br>' + num(h.due) + ' claim' + (h.due === 1 ? '' : 's') + ' due within 6 months.' : '') + (h.shared ? '<br>' + num(h.shared) + ' held with someone else.' : '') +
@@ -221,7 +227,7 @@ function obClaims(map, o) {
   });
 
   // ---- the other highlight sets' own ground (2026-12-22, Graham: "Highlight Eby-Otto"): only sets this login may open (/api/set/others),
-  // a cyan glowing outline and a "name · set" label, one tick each under the Claims filters; never clickable, so a click still reaches the claim ----
+  // a cyan glowing outline (no label since 2026-12-24), one tick each under the Claims filters; never clickable, so a click still reaches the claim ----
   map.createPane('whoother'); map.getPane('whoother').style.zIndex = 460; map.getPane('whoother').style.pointerEvents = 'none';
   var others = {}, othersAsked = false;
   function loadOthers() {
@@ -231,9 +237,8 @@ function obClaims(map, o) {
       var svg = L.svg({ pane: 'whoother' }), box = $('ob-who-sets'), html = '';
       d.features.forEach(function (f) {
         var s = f.properties.slug, g = others[s] || (others[s] = { name: f.properties.set, layer: L.layerGroup() });
+        // outline only: the "name · set" labels were taken off (2026-12-24, Graham: "Dont have these labels" - they covered the set's own names)
         L.geoJSON(f, { renderer: svg, interactive: false, style: { color: '#00b8d4', weight: 1.8, opacity: .8, fill: false, className: 'ob-other-glow' } }).addTo(g.layer);
-        if (f.properties.lat != null) L.circleMarker([f.properties.lat, f.properties.lon], { renderer: svg, radius: 0, stroke: false, fill: false, interactive: false })
-          .bindTooltip(esc(f.properties.name) + ' <small>· ' + esc(f.properties.set) + '</small>', { permanent: true, direction: 'right', className: 'ob-label ob-other', offset: [6, 0] }).addTo(g.layer);
       });
       Object.keys(others).forEach(function (s) {
         html += '<label class="ob-lay-sub"><input type="checkbox" data-other="' + esc(s) + '" checked> <i class="sw" style="background:#00b8d4"></i>' + esc(others[s].name) + '’s ground</label>';
