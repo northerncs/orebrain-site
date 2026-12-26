@@ -6,6 +6,17 @@ nav.ob-rail button.on { color:#f2b631; }
 nav.ob-rail .ic { width:20px; height:20px; flex:none; font-size:0; color:transparent; background:var(--ic, #c9d3de); -webkit-mask:var(--im) center/20px 20px no-repeat; mask:var(--im) center/20px 20px no-repeat; }
 nav.ob-rail .ob-rail-fold .ic, nav.ob-rail .ob-rail-fold { font-size:17px; }
 @media (max-width: 760px) { nav.ob-rail { width:auto; padding:5px; } nav.ob-rail button, nav.ob-rail a { font-size:14px; padding:6px 8px; } }
+/* tablet (2026-12-26, phone/tablet check): at 768 px the rail + panel left the map or 3D view ~240 px wide. Here the rail is icons with a small
+   label under each (74 px), the panel 300 px, and the 3D Cuts box drops to the bottom so it no longer covers Reset / Center / From above. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  nav.ob-rail { width:74px; padding:8px 4px; }
+  nav.ob-rail button, nav.ob-rail a { flex-direction:column; gap:3px; font-size:11px; line-height:1.15; padding:6px 2px; white-space:normal; text-align:center; }
+  nav.ob-rail .ob-rail-fold { width:44px; }
+  body #ob-pop { width:300px; }
+  body .ob3-side { width:290px; }
+  body .ob3-cuts { top:auto; bottom:10px; left:130px; right:calc(var(--dw) + 56px); width:auto; max-width:none; }
+  body .ob3-btns { right:calc(var(--dw) + 10px); }
+}
 nav.ob-rail button[data-v="props"] .ic, nav.ob-rail button[data-v="prop"] .ic { --ic:#f2b631; --im:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/%3E%3Cpath d='M4 22v-7'/%3E%3C/svg%3E"); }
 nav.ob-rail button[data-v="targets"] .ic, nav.ob-rail button[data-v="m:targets"] .ic { --ic:#3fd08f; --im:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E"); }
 nav.ob-rail button[data-v="m:minerals"] .ic { --ic:#f5c518; --im:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12l4 6-10 13L2 9z'/%3E%3Cpath d='M11 3 8 9l4 13 4-13-3-6'/%3E%3Cpath d='M2 9h20'/%3E%3C/svg%3E"); }
