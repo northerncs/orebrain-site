@@ -263,7 +263,10 @@
     function keyMdi() {
       return Object.keys(MDI).map(function (k) { return '<div>' + kDot(MDI[k]) + KEYW[k] + '</div>'; }).join('');
     }
-    var kcss = document.createElement('style'); kcss.textContent = '.ob3-key { font-size:12.5px; color:var(--muted, #5b6168); margin:2px 0 8px 26px; line-height:1.75; } .ob3-key-c { font-size:12.5px; color:#5b6168; line-height:1.75; margin-top:14px; padding-top:8px; border-top:1px solid rgba(128,128,128,.25); } .ob3-key-c b { color:#1d1d1b; font-weight:600; }'; document.head.appendChild(kcss);
+    var kcss = document.createElement('style'); kcss.textContent = '.ob3-key { font-size:12.5px; color:var(--muted, #5b6168); margin:2px 0 8px 26px; line-height:1.75; } .ob3-key-c { font-size:12.5px; color:#5b6168; line-height:1.75; margin-top:14px; padding-top:8px; border-top:1px solid rgba(128,128,128,.25); } .ob3-key-c b { color:#1d1d1b; font-weight:600; }' +
+      // the panel on its own layer (2026-12-25, Graham: "some screen sizes go wonky": on a scaled screen Chrome left the old menu's heading
+      // painted under the new one after a menu switch). Not on phones: there the card inside is position:fixed, which a layer would trap.
+      ' @media (min-width:761px) { .ob3-side { will-change:transform; } }'; document.head.appendChild(kcss);
     [['l-holes', 'drilling', keyHoles], ['l-mdi', 'minerals', keyMdi]].forEach(function (k) {
       var d = document.createElement('div'); d.className = 'ob3-key'; d.setAttribute('data-m', k[1]); d.innerHTML = k[2]();
       $(k[0]).closest('label').insertAdjacentElement('afterend', d);
@@ -911,13 +914,18 @@
         trace(rings(f.geometry), true); ctx.globalAlpha = h && h.type === 'private' ? .3 : .45; ctx.fillStyle = c; ctx.fill('evenodd');
         ctx.globalAlpha = 1; ctx.strokeStyle = darker(c); ctx.lineWidth = 1.4 * u; ctx.stroke();
       });
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 ' + Math.round(16 * u) + 'px "Segoe UI",system-ui,sans-serif';
+      // names: subtle, as kirklandgold.com (2026-12-25, Graham: "land labels look wonky": big outlined capitals, the same name again and
+      // again, cut by the red lines). Now small white text with a soft dark edge, blocks of 80 ha+, one per holder within ~2.5 km.
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '600 ' + Math.round(11 * u) + 'px "Segoe UI",system-ui,sans-serif';
+      var seen = {}, gap = 2500 * PX;
       claims.slice().sort(function (a, b) { return b.properties.ha - a.properties.ha; }).forEach(function (f) {   // biggest blocks first, never on top of each other
-        var h = claimBook.holders[f.properties.h]; if (!h || h.type === 'private' || f.properties.ha < 40) return;
-        var q = xz([f.properties.at[1], f.properties.at[0]]), x = (q[0] + W / 2) * PX, y = (q[1] + D / 2) * PX, t = shortName(h.name).toUpperCase(), w = ctx.measureText(t).width + 8 * u, hh = 22 * u;
+        var h = claimBook.holders[f.properties.h]; if (!h || h.type === 'private' || f.properties.ha < 80) return;
+        var q = xz([f.properties.at[1], f.properties.at[0]]), x = (q[0] + W / 2) * PX, y = (q[1] + D / 2) * PX, t = shortName(h.name), w = ctx.measureText(t).width + 10 * u, hh = 18 * u;
         if (x < 0 || y < 0 || x > pic.width || y > pic.height) return;
+        if ((seen[t] || []).some(function (p) { return Math.hypot(p[0] - x, p[1] - y) < gap; })) return;
         var r = [x - w / 2, y - hh / 2, x + w / 2, y + hh / 2]; if (put.some(function (p) { return r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1]; })) return; put.push(r);
-        ctx.lineWidth = 3.5 * u; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(t, x, y); ctx.fillStyle = darker(h.colour); ctx.fillText(t, x, y);
+        (seen[t] = seen[t] || []).push([x, y]);
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3 * u; ctx.strokeStyle = 'rgba(10,14,20,.7)'; ctx.strokeText(t, x, y); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillText(t, x, y);
       });
     }
     (function () {
