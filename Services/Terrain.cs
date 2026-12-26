@@ -196,10 +196,21 @@ public static class Terrain
             var holes = (await db.DrillHoles.AsNoTracking().Where(x => x.Lat >= s && x.Lat <= n && x.Lon >= w && x.Lon <= e).ToListAsync(ct))
                 .Where(x => In(Utm(x.Lat, x.Lon, a.Zone))).ToList();
             var (gold, note) = await PackGold.ReadAsync(db, env, holes, ct);
+            // the same hole under two spellings (2026-12-25, Graham: "Fix the duplicates"): MG04-03 / MG-04-03, MG04-1 / MG-04-01..., one log filed in two
+            // reports, plotted ~800 m apart by the province with lengths and directions that do not always agree. One hole = names equal once dashes,
+            // spaces and leading zeros go, collars within 2 km, and the same best sample (from within 0.2 m, value within 2%: ppb vs oz/t rounding)
+            var kept = new List<(PackGold.GoldHole G, PackGold.Sample B)>();
+            bool OneHole(PackGold.GoldHole g, PackGold.Sample b)
+            {
+                var k = HoleKey(g.Name);
+                double M(PackGold.GoldHole o) => double.Hypot((o.Lat - g.Lat) * 111000, (o.Lon - g.Lon) * 111000 * Math.Cos(g.Lat * Math.PI / 180));
+                if (kept.Any(o => HoleKey(o.G.Name) == k && M(o.G) < 2000 && Math.Abs(o.B.From - b.From) < 0.2 && Math.Abs(o.B.Gpt - b.Gpt) <= 0.02 * Math.Max(o.B.Gpt, b.Gpt))) return false;
+                kept.Add((g, b)); return true;
+            }
             var best = gold.Where(g => g.Samples.Count > 0)
                 .Select(g => new { g, b = g.Samples.OrderByDescending(x => x.Gpt).ThenByDescending(x => x.To - x.From).First() })
                 .Where(x => x.b.Gpt >= 0.1).OrderByDescending(x => x.b.Gpt)
-                .DistinctBy(x => x.g.Name.Trim().ToUpperInvariant()).Take(10)   // 0.1 g/t+, one per hole name (the province lists some holes twice)
+                .Where(x => OneHole(x.g, x.b)).Take(10)   // 0.1 g/t+, one line per hole (the province lists some holes twice)
                 .Select(x => new { id = x.g.Id, name = x.g.Name, from = x.b.From, to = x.b.To, gpt = x.b.Gpt, report = x.b.Report, page = x.b.Page, @checked = x.b.Checked })
                 .ToList();
             return Results.Json(new { note, holes = gold.Count(g => g.Samples.Count > 0), samples = gold.Sum(g => g.Samples.Count), checkedOnly = PropertyFacts.CheckedOnly, best });
@@ -227,6 +238,10 @@ public static class Terrain
             return Results.Json(new { note, samples = ss.Count, over1 = ss.Count(x => x.Gpt >= 1), checkedOnly = PropertyFacts.CheckedOnly, best });
         }).RequireAuthorization("DataRoom");
     }
+
+    // a hole name for comparing: upper case, letters and digit groups only, leading zeros off ("MG-04-01" and "MG04-1" -> "MG|4|1")
+    static string HoleKey(string name) => string.Join("|", System.Text.RegularExpressions.Regex.Matches(name.ToUpperInvariant(), "[A-Z]+|[0-9]+")
+        .Select(m => char.IsDigit(m.Value[0]) ? m.Value.TrimStart('0') is { Length: > 0 } t ? t : "0" : m.Value));
 
     // ---------- Ontario's image services ----------
     static async Task<byte[]> Ground(Area a)
