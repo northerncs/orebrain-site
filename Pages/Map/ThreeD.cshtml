@@ -14,7 +14,13 @@
     // or a box drawn on /map, or a best target's block: ?box=west,south,east,north (checked, at most 10 km a side) &t=its title
     // or one property's pack (2026-12-23, property packs stage 2): ?prop=<slug> from Admin › Properties; its box, its name, and ob-pack.js
     var packProp = Request.Query["prop"].ToString() is { Length: > 0 } ps ? await OreBrain.Services.PropertyPacks.FindAsync(HttpContext, Db, ps) : null;
-    var qbox = Request.Query["box"].ToString();   // a pack resized with the 3D drag corners keeps ?prop= and brings its own ?box= (2026-12-25)
+    // a set's property pack opens only under a set that holds it as its own ground (2026-12-25, Graham: "fix please"; sets stay apart): under any other
+    // set, ?prop=kirkland-west would show Ore Group's ground with Kirkland Gold's layers. It becomes a ?p= that isn't here: the set's first own property
+    // and the switch notice below, which comes back to the pack after switching
+    string? packAway = null;
+    if (packProp is { Source: "set" } && (set is null || !await Db.HighlightProperties.AnyAsync(x => x.SetId == set.Id && x.Name == packProp.Name && !x.IsNeighbour)))
+    { packAway = packProp.Slug; want = packProp.Name; packProp = null; }
+    var qbox = packAway is not null ? "" : Request.Query["box"].ToString();   // a pack resized with the 3D drag corners keeps ?prop= and brings its own ?box= (2026-12-25)
     var box = OreBrain.Services.Terrain.ParseBox(packProp is not null && qbox.Length == 0 ? await OreBrain.Services.PropertyPacks.Box3dAsync(Db, packProp, Request.Query["at"]) : qbox);
     var boxText = box is null ? null : string.Join(",", box.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     var title = packProp?.Name ?? Request.Query["t"].ToString().Trim();
@@ -226,7 +232,7 @@ else
           {
             <form method="post" action="/set/switch">
               <input type="hidden" name="__RequestVerificationToken" value="@Af.GetAndStoreTokens(HttpContext).RequestToken">
-              <input type="hidden" name="slug" value="@holdsIt.Slug"><input type="hidden" name="back" value="/map/3d?p=@Uri.EscapeDataString(missing)">
+              <input type="hidden" name="slug" value="@holdsIt.Slug"><input type="hidden" name="back" value="@(packAway is not null ? "/map/3d?prop=" + Uri.EscapeDataString(packAway) : "/map/3d?p=" + Uri.EscapeDataString(missing))">
               <b>@missing</b> is in @holdsIt.Name's set, not @(set?.Name ?? "this one")'s. @(name is null ? "" : "This view shows " + name + " instead.")
               <div class="b"><button type="submit" class="go">Switch to @holdsIt.Name</button><button type="button" onclick="this.closest('.ob3-wrong').remove()">Stay on @(set?.Name ?? "this set")</button></div>
             </form>
