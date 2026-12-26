@@ -48,6 +48,15 @@ public static class SetCheck
         return list;
     }
 
+    /// <summary>The main holders' names of a property's claims (as on the register: "Private holder" for people): 10%+ of the claims,
+    /// each counted by the holder's share of it. Used here and by the ★ on /map/ranks (AllReports), so both agree.</summary>
+    public static List<string> MainNames(List<(string? Holders, string? Clients)> claims)
+    {
+        var all = claims.Select(c => Holders(c.Holders, c.Clients).DistinctBy(w => w.Client).ToList()).ToList();
+        return all.SelectMany(x => x).GroupBy(w => w.Client).Where(g => g.Sum(w => w.Share) * 10 >= Math.Max(1, claims.Count))
+            .Select(g => g.First().Name).Distinct().ToList();
+    }
+
     static string IgnorePath(IWebHostEnvironment env, int setId) => Path.Combine(env.ContentRootPath, "App_Data", "set-check", setId + ".json");
     public static HashSet<string> Ignored(IWebHostEnvironment env, int setId)
     {

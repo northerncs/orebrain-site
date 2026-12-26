@@ -447,13 +447,13 @@ public static class AllReports
             var raw = await db.HighlightProperties.AsNoTracking().Where(p => p.SetId == set.Id && p.Outline != null)
                 .Select(p => new { p.Id, p.Name, p.IsNeighbour, p.Outline, Nums = p.Claims.Select(c => c.Kind == "patent" ? "PAT-" + c.Number : c.Kind == "lease" ? "LEA-" + c.Number : c.Number).ToList() }).ToListAsync();
             var nums = raw.SelectMany(p => p.Nums).Distinct().ToList();
-            var who = (await db.MlasClaims.AsNoTracking().Where(m => nums.Contains(m.TenureId)).Select(m => new { m.TenureId, m.Holders }).ToListAsync())
-                .GroupBy(m => m.TenureId).ToDictionary(g => g.Key, g => g.First().Holders ?? "");
+            var who = (await db.MlasClaims.AsNoTracking().Where(m => nums.Contains(m.TenureId)).Select(m => new { m.TenureId, m.Holders, m.Clients }).ToListAsync())
+                .GroupBy(m => m.TenureId).ToDictionary(g => g.Key, g => (g.First().Holders, g.First().Clients));
             static string Clean(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"\s*\(\d+(\.\d+)?%\)\s*$", "").Trim().ToLowerInvariant();
             var props = raw.Select(p =>
             {
-                var c = p.Nums.Where(who.ContainsKey).SelectMany(n => who[n].Split(';').Select(Clean)).Where(x => x.Length > 0).ToList();
-                var held = c.GroupBy(x => x).Where(g => g.Count() * 10 >= Math.Max(1, p.Nums.Count(who.ContainsKey))).Select(g => g.Key).ToHashSet();
+                // main holders by Set check's rule (10%+ of the property, each claim counted by the holder's share), so ★ and Set check agree
+                var held = SetCheck.MainNames(p.Nums.Where(who.ContainsKey).Select(n => who[n]).ToList()).Select(Clean).ToHashSet();
                 return (p.Name, p.IsNeighbour, Held: held, Shape: PreparedGeometryFactory.Prepare(p.Outline!));
             }).ToList();
             var ix = await LoadAsync(env);
