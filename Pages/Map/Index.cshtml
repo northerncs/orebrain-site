@@ -560,22 +560,15 @@ else
     var shortList = window.obShortList ? obShortList(map, { esc: esc }) : null;   // the two area short lists, Admins only (wwwroot/assets/ob-shortlist.js)
     var ownGroup = window.obSetDataMap ? obSetDataMap(map) : null;   // the set's own grid lines etc. (wwwroot/assets/ob-setdata.js)
     // A set's own drill holes that are also in the province's database drew twice (2026-12-25, Bulk additions for Graham: "Yes, do both"; Kirkland Gold: 103 of its 120).
-    // While a set's holes row is on, the public collars it covers are left out: same province hole number (`ogs_hole` in the set's collar file), else a collar
-    // within 15 m with the same year or a length within 1 m (the public layer sends no hole name). Untick the set's holes and they come back. Planned holes cover nothing.
-    var drillData = null, holeFc = {}, cover = { ogs: {}, pts: [] };
+    // While a set's holes row is on, the public collars it covers are left out. The rule is ob-setdata.js `obSetDataHoleCover`, shared with 3D (Graham: "Yes, swap it"):
+    // same province hole number (`ogs_hole`), else a collar within 15 m with the same year or a length within 1 m. Untick the set's holes and they come back. Planned holes cover nothing.
+    var drillData = null, holeFc = {}, covered = function () { return false; };
     var holeRows = ((ownGroup && ownGroup.rows) || []).filter(function (r) { return (window.OB_SETDATA || []).some(function (d) { return 'sd' + d.id === r.id && d.kind === 'holes'; }); });
     function coverNow() {
-      cover = { ogs: {}, pts: [] };
-      holeRows.forEach(function (r) { if (!map.hasLayer(r.layer) || !holeFc[r.id]) return; holeFc[r.id].features.forEach(function (f) {
-        var p = f.properties.p || {}, g = f.geometry || {}, c = g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[0] : null;
-        if (+p.ogs_hole) cover.ogs[+p.ogs_hole] = 1; else if (c) cover.pts.push({ lon: c[0], lat: c[1], y: parseInt(p.year, 10) || null, m: +p.length || null }); }); });
+      var on = holeRows.filter(function (r) { return map.hasLayer(r.layer) && holeFc[r.id]; }).map(function (r) { return holeFc[r.id]; });
+      var c = on.length && window.obSetDataHoleCover ? obSetDataHoleCover(on) : null;
+      covered = c ? function (f) { var q = f.properties, ll = f.geometry.coordinates; return c(q.id, ll[1], ll[0], q.y, q.m); } : function () { return false; };
       drawDrill();
-    }
-    function covered(f) {
-      var q = f.properties; if (cover.ogs[q.id]) return true;
-      var ll = f.geometry.coordinates, k = 111320 * Math.cos(ll[1] * Math.PI / 180);
-      return cover.pts.some(function (h) { var dx = (ll[0] - h.lon) * k, dy = (ll[1] - h.lat) * 110540;
-        return dx * dx + dy * dy <= 225 && ((h.y && q.y === h.y) || (h.m && q.m && Math.abs(q.m - h.m) <= 1)); });
     }
     function drawDrill() {
       if (!drillData) return;
